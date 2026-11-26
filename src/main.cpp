@@ -1474,9 +1474,8 @@ void schematicWorkflowTests(int& failures) {
     int first = app.doc.addPart("resistor", {}, {1000, 1000}).id;
     int second = app.doc.addPart("resistor", {}, {4000, 1000}).id;
     app.in.keys = {SDLK_W};
-    app.in.mods = SDL_KMOD_ALT;
     app.handleShortcuts();
-    check(app.tool == TOOL_WIRE, "Alt+W selects the configurable schematic wire tool", failures);
+    check(app.tool == TOOL_WIRE, "W selects the configurable schematic wire tool", failures);
     app.in.endFrame();
     app.in.mods = 0;
     Vec2 from = app.toScreen(app.doc.part(first)->pinPos(1, SCH));
@@ -1553,11 +1552,16 @@ void schematicWorkflowTests(int& failures) {
     check(app.doc.part(first)->place[SCH].rot == afterRotation, "unbinding rotation also disables the Space alias", failures);
     app.in.endFrame();
     app.binds = defaultBindings();
+    int beforeR = app.doc.part(first)->place[SCH].rot;
+    app.in.keys = {SDLK_R};
+    app.handleShortcuts();
+    check(app.doc.part(first)->place[SCH].rot != beforeR, "R stays a second rotate key next to Space", failures);
+    app.in.endFrame();
+    app.binds = defaultBindings();
     app.ui.focusField("workflow-test-field", false);
     std::string fieldText = "";
     app.ui.textField("workflow-test-field", Rect(0, 0, 200, 30), fieldText);
     app.in.keys = {SDLK_W};
-    app.in.mods = SDL_KMOD_ALT;
     app.handleShortcuts();
     check(app.tool == TOOL_SELECT, "text field focus prevents schematic shortcuts from firing", failures);
     app.ui.clearFocus();
@@ -3290,8 +3294,25 @@ void keyTests(int& failures) {
     printf("  undo %s, redo %s, unbound %s\n", chordToToken(d.chord[(int)Action::Undo]).c_str(),
            chordToText(d.chord[(int)Action::Redo]).c_str(), chordToText(KeyChord()).c_str());
     check(roundTrip, "every binding survives a round trip through its config.toml text", failures);
-    check(chordToText(d.chord[(int)Action::Redo]) == "Ctrl+Shift+Z" && chordToText(KeyChord()) == tr("keys.unbound"),
-          "a binding is shown as Ctrl+Shift+Z, and an empty one as \"not bound\"", failures);
+    check(chordToText(d.chord[(int)Action::Redo]) == "Ctrl+Y" && chordToText(KeyChord()) == tr("keys.unbound"),
+          "a binding is shown as Ctrl+Y, and an empty one as \"not bound\"", failures);
+    check(d.chord[(int)Action::Rotate].key == SDLK_SPACE && d.chord[(int)Action::Flip].key == SDLK_X &&
+              d.chord[(int)Action::FlipVertical].key == SDLK_Y && d.chord[(int)Action::ToolWire].key == SDLK_W &&
+              !d.chord[(int)Action::ToolWire].alt,
+          "the common shortcuts follow LCEDA Pro (Space rotate, X/Y flip, W wire)", failures);
+    {
+        App v;
+        v.scratchSession = true;
+        v.view = SCH;
+        int id = v.doc.addPart("resistor", {}, {3000, 4000}).id;
+        Vec2 a = v.doc.part(id)->pinPos(0, SCH), b = v.doc.part(id)->pinPos(1, SCH);
+        v.selParts = {id};
+        v.flipSelectionVertical();
+        Vec2 a2 = v.doc.part(id)->pinPos(0, SCH), b2 = v.doc.part(id)->pinPos(1, SCH);
+        check(std::fabs(a2.x - a.x) < 0.01 && std::fabs(b2.x - b.x) < 0.01 &&
+                  std::fabs((a2.y + a.y) - (a.y + b.y)) < 0.01,
+              "vertical flip mirrors the part around its centre", failures);
+    }
 
     KeyChord c;
     check(chordFromText("alt+left", &c) && c.key == SDLK_LEFT && c.alt && !c.ctrl && !c.shift,

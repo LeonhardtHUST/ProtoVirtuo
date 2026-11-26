@@ -981,6 +981,7 @@ void App::runAction(Action a) {
         case Action::Paste: paste(); break;
         case Action::Rotate: rotateSelection(in.shift() ? -1 : 1); break;
         case Action::Flip: flipSelection(); break;
+        case Action::FlipVertical: flipSelectionVertical(); break;
         case Action::AddBend: addBendAtPointer(); break;
         case Action::ViewBB: setView(BB); break;
         case Action::ViewSCH: setView(SCH); break;
@@ -1056,6 +1057,24 @@ void App::flipSelection() {
         if (!p || !p->inView(view) || p->def->isBoard || p->locked) continue;
         Vec2 c = p->worldBounds(view).center();
         p->place[view].flip = !p->place[view].flip;
+        p->place[view].pos += c - p->worldBounds(view).center();
+        if (snapToGrid) snapPart(*p, view, gridSize(view));
+    }
+    doc.syncWireEnds();
+    retidyAround(selParts);
+    changed();
+}
+
+// Vertical mirror: horizontal flip plus a half turn (V(x,y) = H(rot180(x,y))).
+void App::flipSelectionVertical() {
+    if (selParts.empty()) return;
+    checkpoint();
+    for (int id : selParts) {
+        PartInst* p = doc.part(id);
+        if (!p || !p->inView(view) || p->def->isBoard || p->locked) continue;
+        Vec2 c = p->worldBounds(view).center();
+        p->place[view].flip = !p->place[view].flip;
+        p->place[view].rot = (p->place[view].rot + 2) % 4;
         p->place[view].pos += c - p->worldBounds(view).center();
         if (snapToGrid) snapPart(*p, view, gridSize(view));
     }
@@ -1567,7 +1586,7 @@ void App::handleShortcuts() {
         return;
     }
     bool c = in.cmd(), sh = in.shift();
-    if (view == SCH && tool == TOOL_SELECT && !selParts.empty() && in.key(SDLK_SPACE) &&
+    if (tool == TOOL_SELECT && !selParts.empty() && in.key(SDLK_SPACE) &&
         !c && !(in.mods & SDL_KMOD_ALT) && !in.down && !in.pressed && drag == DRAG_NONE &&
         binds.chord[(int)Action::Rotate] == defaultBindings().chord[(int)Action::Rotate]) {
         bool canRotate = false;
@@ -1588,7 +1607,8 @@ void App::handleShortcuts() {
     for (auto k : in.keys) {
         if (c) {
             switch (k) {
-                case SDLK_Y: redo(); break;  // Ctrl+Y is a second redo, as in most editors
+                case SDLK_Y: redo(); break;  // LCEDA Pro redo, also the default binding
+                case SDLK_Z: if (sh) redo(); break;  // Ctrl+Shift+Z stays as an alias
                 case SDLK_O: openDialog(); break;
                 case SDLK_N: newDoc(); break;
                 case SDLK_H: if (sh) openHistory(); break;
@@ -1606,6 +1626,9 @@ void App::handleShortcuts() {
         }
         switch (k) {
             case SDLK_T: tidyCommand(); break;
+            case SDLK_R:  // LCEDA keeps R as a second rotate key next to Space
+                if (!selParts.empty()) rotateSelection(sh ? -1 : 1);
+                break;
             case SDLK_N:  // pin mode: start a logical net from the selected pins
                 if (!selPins.empty()) startNetFromPins();
                 break;

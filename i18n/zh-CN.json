@@ -119,8 +119,8 @@
   "insp.label.notes": "备注",
   "insp.label.trace_width": "走线宽度",
   "insp.label.clearance": "间距",
-  "insp.btn.rotate_left": "⟲ 逆时针",
-  "insp.btn.rotate_right": "顺时针 ⟳",
+  "insp.btn.rotate_left": "逆时针",
+  "insp.btn.rotate_right": "顺时针",
   "insp.btn.flip": "翻转",
   "insp.btn.write_program": "编写程序…",
   "insp.btn.edit_program": "编辑程序…",
@@ -1664,5 +1664,6 @@
   "selbar.clear_names": "清除名称",
   "toast.net_joined": "已加入网络“{0}”",
   "toast.net_no_targets": "还没有可加入的命名网络",
-  "toast.net_no_labels": "所选引脚没有网络名称"
+  "toast.net_no_labels": "所选引脚没有网络名称",
+  "action.flip_vertical": "垂直翻转"
 }

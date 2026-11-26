@@ -86,19 +86,22 @@ Bindings defaultBindings() {
         b.chord[(int)a] = KeyChord{key, ctrl, shift, alt};
     };
     set(Action::Undo, SDLK_Z, true);
-    set(Action::Redo, SDLK_Z, true, true);
+    set(Action::Redo, SDLK_Y, true);  // LCEDA Pro redo; Ctrl+Shift+Z stays as a built-in alias
     set(Action::Delete, SDLK_DELETE);
     set(Action::Copy, SDLK_C, true);
     set(Action::Paste, SDLK_V, true);
-    set(Action::Rotate, SDLK_R);  // Shift+R turns the other way, see actionUsesShift
-    set(Action::Flip, SDLK_F);
+    // LCEDA Pro defaults: Space/R rotate, X flips horizontally and Y vertically.
+    // Space is deferred to the tap-and-release gesture so Space+drag still pans.
+    set(Action::Rotate, SDLK_SPACE);
+    set(Action::Flip, SDLK_X);
+    set(Action::FlipVertical, SDLK_Y);
     // Adding a bend point starts on the middle button (see Bindings::mouse), so no key.
     set(Action::AddBend, 0);
     set(Action::ViewBB, SDLK_1, true);
     set(Action::ViewSCH, SDLK_2, true);
     set(Action::ViewPCB, SDLK_3, true);
     set(Action::ToolSelect, SDLK_ESCAPE);  // leaves a shape tool, otherwise clears the selection
-    set(Action::ToolWire, SDLK_W, false, false, true);
+    set(Action::ToolWire, SDLK_W);  // LCEDA Pro: W draws a wire / trace
     set(Action::ToolShape, 0);
     set(Action::ToolText, 0);
     set(Action::Save, SDLK_S, true);  // Shift+S saves as, see actionUsesShift
@@ -124,14 +127,17 @@ bool chordMatches(const KeyChord& c, const Input& in) {
 bool actionUsesShift(Action a) { return a == Action::Rotate || a == Action::Save; }
 
 int actionFor(const Bindings& b, const Input& in) {
-    for (int i = 0; i < kActionCount; i++)
+    for (int i = 0; i < kActionCount; i++) {
+        if (i == (int)Action::Rotate && b.chord[i].key == SDLK_SPACE) continue;  // handled as a tap gesture
         if (chordMatches(b.chord[i], in)) return i;
+    }
     // Shift-tolerant second pass, for the actions that treat Shift as a variant of
     // themselves (rotate the other way, save as). Everything else stays exact, so
     // Ctrl+Shift+Z is not mistaken for Ctrl+Z.
     for (int i = 0; i < kActionCount; i++) {
         const KeyChord& c = b.chord[i];
         if (!c.bound() || !actionUsesShift((Action)i)) continue;
+        if (i == (int)Action::Rotate && c.key == SDLK_SPACE) continue;
         if (c.ctrl != in.cmd() || c.alt != ((in.mods & SDL_KMOD_ALT) != 0)) continue;
         if (in.key(c.key)) return i;
     }
@@ -198,6 +204,7 @@ const char* actionId(Action a) {
         case Action::Paste: return "paste";
         case Action::Rotate: return "rotate";
         case Action::Flip: return "flip";
+        case Action::FlipVertical: return "flip_vertical";
         case Action::AddBend: return "add_bend";
         case Action::ViewBB: return "view_bb";
         case Action::ViewSCH: return "view_sch";

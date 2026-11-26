@@ -17,6 +17,7 @@ enum class Action : int {
     Paste,
     Rotate,
     Flip,
+    FlipVertical,
     AddBend,
     ViewBB,
     ViewSCH,

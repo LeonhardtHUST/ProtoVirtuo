@@ -339,6 +339,7 @@ public:
     void deleteSelection();
     void rotateSelection(int dir);
     void flipSelection();
+    void flipSelectionVertical();
     void copySelection(bool cut);
     void paste();
     void duplicate();

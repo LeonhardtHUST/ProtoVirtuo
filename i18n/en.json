@@ -119,8 +119,8 @@
   "insp.label.notes": "Notes",
   "insp.label.trace_width": "Trace width",
   "insp.label.clearance": "Clearance",
-  "insp.btn.rotate_left": "⟲ Rotate",
-  "insp.btn.rotate_right": "Rotate ⟳",
+  "insp.btn.rotate_left": "CCW",
+  "insp.btn.rotate_right": "CW",
   "insp.btn.flip": "Flip",
   "insp.btn.write_program": "Write a program…",
   "insp.btn.edit_program": "Edit program…",
@@ -1664,5 +1664,6 @@
   "selbar.clear_names": "Clear names",
   "toast.net_joined": "Joined net “{0}”",
   "toast.net_no_targets": "There are no named nets to join yet",
-  "toast.net_no_labels": "The selected pins have no net name"
+  "toast.net_no_labels": "The selected pins have no net name",
+  "action.flip_vertical": "Flip vertically"
 }

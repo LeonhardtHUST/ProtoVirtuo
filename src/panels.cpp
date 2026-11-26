@@ -28,6 +28,23 @@ std::string lower(std::string s) {
     for (auto& c : s) c = (char)std::tolower((unsigned char)c);
     return s;
 }
+
+// A normal button with a fixed-size icon on the left and the label right after it,
+// both vertically centred. The rotate labels used to carry their arrow glyphs (one
+// prefix, one suffix), which made the two buttons look uneven.
+bool iconLabelButton(UI& ui, Gfx& g, const std::string& id, Rect r, const char* icon, const std::string& label,
+                     bool enabled, const std::string& tip) {
+    bool clicked = ui.button(id, r, "", BTN_NORMAL, false, enabled);
+    float s = ui.s;
+    uint32_t col = enabled ? ui.th.text : withAlpha(ui.th.textDim, 120);
+    float px = std::min(17 * s, std::max(8 * s, r.h - 14 * s));
+    float gx = r.x + 8 * s;
+    g.text({gx, r.center().y}, icon, px, col, 0);
+    float tx = gx + g.textWidth(icon, px) + 5 * s;
+    g.text({tx, r.center().y}, g.ellipsize(label, 12.5f * s, r.r() - tx - 6 * s), 12.5f * s, col, 0);
+    ui.tooltip(r, tip);
+    return clicked;
+}
 #if defined(__APPLE__)
 const char* kCmd = "⌘";
 #else
@@ -516,8 +533,12 @@ void App::drawInspector(Rect r) {
                 g.text({x, y + 10 * s}, posLine, 12.5f * s, ui.th.text, 0, FONT_MONO);
                 y += 26 * s;
                 float bw = (w - 12 * s) / 3;
-                if (ui.button("rotl", Rect(x, y, bw, rowH), tr("insp.btn.rotate_left"), BTN_NORMAL, false, !p->def->isBoard)) rotateSelection(-1);
-                if (ui.button("rotr", Rect(x + bw + 6 * s, y, bw, rowH), tr("insp.btn.rotate_right"), BTN_NORMAL, false, !p->def->isBoard)) rotateSelection(1);
+                if (iconLabelButton(ui, g, "rotl", Rect(x, y, bw, rowH), "⟲", tr("insp.btn.rotate_left"), !p->def->isBoard,
+                                    tr("insp.btn.rotate_left") + "  Shift+Space"))
+                    rotateSelection(-1);
+                if (iconLabelButton(ui, g, "rotr", Rect(x + bw + 6 * s, y, bw, rowH), "⟳", tr("insp.btn.rotate_right"), !p->def->isBoard,
+                                    tr("insp.btn.rotate_right") + "  Space"))
+                    rotateSelection(1);
                 if (ui.button("flip", Rect(x + 2 * (bw + 6 * s), y, bw, rowH), tr("insp.btn.flip"), BTN_NORMAL, false, !p->def->isBoard)) flipSelection();
                 y += rowH + 6 * s;
             } else {
@@ -869,8 +890,12 @@ void App::drawInspector(Rect r) {
         g.text({x, y + 14 * s}, trn("insp.msg.items_selected", (long long)nsel), 16 * s, ui.th.text, 0);
         y += 40 * s;
         float bw = (w - 12 * s) / 3;
-        if (ui.button("mrotl", Rect(x, y, bw, rowH), tr("insp.btn.rotate_left"))) rotateSelection(-1);
-        if (ui.button("mrotr", Rect(x + bw + 6 * s, y, bw, rowH), tr("insp.btn.rotate_right"))) rotateSelection(1);
+        if (iconLabelButton(ui, g, "mrotl", Rect(x, y, bw, rowH), "⟲", tr("insp.btn.rotate_left"), true,
+                            tr("insp.btn.rotate_left") + "  Shift+Space"))
+            rotateSelection(-1);
+        if (iconLabelButton(ui, g, "mrotr", Rect(x + bw + 6 * s, y, bw, rowH), "⟳", tr("insp.btn.rotate_right"), true,
+                            tr("insp.btn.rotate_right") + "  Space"))
+            rotateSelection(1);
         if (ui.button("mflip", Rect(x + 2 * (bw + 6 * s), y, bw, rowH), tr("insp.btn.flip"))) flipSelection();
         y += rowH + 6 * s;
         if (ui.button("mdup", Rect(x, y, w, rowH), tr("insp.btn.duplicate"))) duplicate();
