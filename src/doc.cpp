@@ -3,6 +3,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <ctime>
 #include <set>
@@ -76,7 +77,8 @@ void Document::clear() {
     wires.clear();
     notes.clear();
     annos.clear();
-    images.clear();  // a new design starts with no pictures
+    netLabels.clear();  // a new design starts with no named nets
+    images.clear();     // a new design starts with no pictures
     rules = DesignRules();
     touch();
 }
@@ -380,9 +382,86 @@ void Document::removePart(int id) {
     for (auto& w : wires)
         for (auto& e : w.ends)
             if (e.part == id) e = WireEnd();
+    netLabels.erase(std::remove_if(netLabels.begin(), netLabels.end(), [&](const NetLabel& l) { return l.part == id; }), netLabels.end());
     normalizeGroups();  // a group that lost a member may no longer be one
     touch();
 }
+
+// ---------------------------------------------------------------------------
+// Named nets: a name on a pin, shared by every pin that carries it.
+// ---------------------------------------------------------------------------
+
+static std::string lowerNetName(const std::string& s) {
+    std::string o = s;
+    for (char& c : o) c = (char)std::tolower((unsigned char)c);
+    return o;
+}
+
+static std::string cleanNetName(const std::string& raw) {
+    std::string s;
+    for (char c : raw) {
+        if ((unsigned char)c < ' ') continue;     // never store control characters
+        if (c == '\t') c = ' ';
+        s += c;
+    }
+    size_t a = s.find_first_not_of(' '), b = s.find_last_not_of(' ');
+    s = a == std::string::npos ? std::string() : s.substr(a, b - a + 1);
+    if ((int)s.size() > Document::kNetNameMax) s = s.substr(0, (size_t)Document::kNetNameMax);
+    return s;
+}
+
+std::string Document::netLabel(int partId, int pin) const {
+    for (auto& l : netLabels)
+        if (l.part == partId && l.pin == pin) return l.name;
+    return std::string();
+}
+
+static bool sameNameFold(const std::string& a, const std::string& b) {
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); i++)
+        if (std::tolower((unsigned char)a[i]) != std::tolower((unsigned char)b[i])) return false;
+    return true;
+}
+
+void Document::setNetLabel(int partId, int pinIndex, const std::string& raw) {
+    const PartInst* p = part(partId);
+    if (!p || !p->def || pinIndex < 0 || pinIndex >= (int)p->def->pins.size()) return;
+    std::string name = cleanNetName(raw);
+    // Net names are case-insensitive in this tool: naming a pin "gnd" when "GND"
+    // exists joins that net instead of creating a second, nearly identical one. Power
+    // symbols are the strongest spelling, so their capitalisation is reused.
+    for (auto& l : netLabels)
+        if (l.name != name && sameNameFold(l.name, name)) { name = l.name; break; }
+    for (auto& p : parts) {
+        if (!p.def || p.def->netProp.empty()) continue;
+        std::string sym = p.prop(p.def->netProp);
+        if (!sym.empty() && sameNameFold(sym, name)) { name = sym; break; }
+    }
+    for (auto it = netLabels.begin(); it != netLabels.end(); ++it)
+        if (it->part == partId && it->pin == pinIndex) {
+            if (name.empty()) { netLabels.erase(it); touch(); }
+            else if (it->name != name) { it->name = name; touch(); }
+            return;
+        }
+    if (name.empty()) return;
+    netLabels.push_back({partId, pinIndex, name});
+    touch();
+}
+
+void Document::labelPins(const std::vector<NetLabel>& pins, const std::string& name) {
+    std::string clean = cleanNetName(name);
+    if (clean.empty()) return;
+    for (auto& l : pins) setNetLabel(l.part, l.pin, clean);
+}
+
+void Document::clearNetLabels(const std::string& name) {
+    std::string clean = cleanNetName(name);
+    if (clean.empty()) return;
+    netLabels.erase(std::remove_if(netLabels.begin(), netLabels.end(), [&](const NetLabel& l) { return l.name == clean; }),
+                    netLabels.end());
+    touch();
+}
+
 
 void Document::removeWire(int id) {
     wires.erase(std::remove_if(wires.begin(), wires.end(), [&](const Wire& w) { return w.id == id; }), wires.end());
@@ -418,7 +497,9 @@ static Vec2 vecOf(const Json& j) { return {j[(size_t)0].f(), j[(size_t)1].f()}; 
 Json Document::toJson(bool full, bool withImages) const {
     Json j = Json::object();
     j.set("format", kFileFormat);
-    j.set("version", kFileVersion);
+    // Only designs that actually use named nets claim the newer format; the rest stay
+    // readable by older builds.
+    j.set("version", netLabels.empty() ? 3 : kFileVersion);
     j.set("app", std::string("designElectronics ") + kAppVersion);
     if (!uid.empty()) j.set("uid", uid);
     j.set("title", title);
@@ -501,6 +582,23 @@ Json Document::toJson(bool full, bool withImages) const {
         warr.push(o);
     }
     j.set("wires", warr);
+
+    // Named nets: written sorted so two saves of the same design are byte-identical.
+    if (!netLabels.empty()) {
+        std::vector<NetLabel> nl = netLabels;
+        std::sort(nl.begin(), nl.end(), [](const NetLabel& a, const NetLabel& b) {
+            return a.part < b.part || (a.part == b.part && a.pin < b.pin);
+        });
+        Json nla = Json::array();
+        for (auto& l : nl) {
+            Json o = Json::object();
+            o.set("part", l.part);
+            o.set("pin", l.pin);
+            o.set("name", l.name);
+            nla.push(o);
+        }
+        j.set("netLabels", nla);
+    }
 
     Json narr = Json::array();
     for (auto& n : notes) {
@@ -685,6 +783,19 @@ bool Document::fromJson(const Json& j, std::string* err) {
         maxId = std::max(maxId, a.id);
         d.annos.push_back(a);
     }
+    // Named nets (v4). Older files have none; entries whose part or pin is gone are
+    // dropped, and a pin keeps at most one name (the last one in the file wins).
+    for (auto& o : j["netLabels"].items()) {
+        const PartInst* p = d.part(o["part"].i());
+        int pin = o["pin"].i();
+        if (!p || !p->def || pin < 0 || pin >= (int)p->def->pins.size()) continue;
+        std::string name = cleanNetName(o["name"].str());
+        if (name.empty()) continue;
+        bool replaced = false;
+        for (auto& l : d.netLabels)
+            if (l.part == p->id && l.pin == pin) { l.name = name; replaced = true; break; }
+        if (!replaced) d.netLabels.push_back({p->id, pin, name});
+    }
     // Pictures: read the bytes an image annotation refers to. The store is content
     // addressed and immutable within a session, so entries already in memory are
     // kept (an undo snapshot carries keys only — dropping the bytes here would blank
@@ -808,14 +919,26 @@ void Connectivity::build(const Document& doc) {
                 });
             }
         }
-        // named nets (ground / power / net labels) are connected within the view too
+        // named nets (ground / power symbols) and user net labels are connected
+        // within the view too: same name = same net, no wire needed.
+        // Net names are case-insensitive: "gnd" and "GND" are the same net, so a user
+        // label spelled casually still joins the ground symbol.
         std::map<std::string, int> namedInView;
         for (auto& p : doc.parts) {
             if (!p.inView(v) || p.def->netProp.empty() || p.def->pins.empty()) continue;
-            std::string name = p.prop(p.def->netProp);
+            std::string name = lowerNetName(p.prop(p.def->netProp));
             int nd = partBase_[p.id];
             auto it = namedInView.find(name);
             if (it == namedInView.end()) namedInView[name] = nd;
+            else both(it->second, nd);
+        }
+        for (auto& l : doc.netLabels) {
+            const PartInst* p = doc.part(l.part);
+            if (!p || !p->def || !p->inView(v) || l.pin < 0 || l.pin >= (int)p->def->pins.size() || l.name.empty()) continue;
+            int nd = partBase_[l.part] + l.pin;
+            std::string key = lowerNetName(l.name);
+            auto it = namedInView.find(key);
+            if (it == namedInView.end()) namedInView[key] = nd;
             else both(it->second, nd);
         }
         // wires
@@ -843,14 +966,26 @@ void Connectivity::build(const Document& doc) {
         viewRoot_[v].resize((size_t)n);
         for (int i = 0; i < n; i++) viewRoot_[v][(size_t)i] = uf.find(i);
     }
-    // named nets (ground symbols, power labels, net labels)
+    // Named nets (ground symbols, power labels, net labels). The key is case-folded,
+    // so "gnd" and "GND" are one net; the display spelling is chosen separately below.
     std::map<std::string, int> named;
     for (auto& p : doc.parts) {
         if (!p.def || p.def->netProp.empty() || p.def->pins.empty()) continue;
-        std::string name = p.prop(p.def->netProp);
+        std::string key = lowerNetName(p.prop(p.def->netProp));
         int nd = partBase_[p.id];
-        auto it = named.find(name);
-        if (it == named.end()) named[name] = nd;
+        auto it = named.find(key);
+        if (it == named.end()) named[key] = nd;
+        else global.unite(it->second, nd);
+    }
+    // User labels join the same name map, so a pin labelled GND really is the ground
+    // net of the GND symbols, and a label shared by two views is one net everywhere.
+    for (auto& l : doc.netLabels) {
+        const PartInst* p = doc.part(l.part);
+        if (!p || !p->def || l.pin < 0 || l.pin >= (int)p->def->pins.size() || l.name.empty()) continue;
+        int nd = partBase_[l.part] + l.pin;
+        std::string key = lowerNetName(l.name);
+        auto it = named.find(key);
+        if (it == named.end()) named[key] = nd;
         else global.unite(it->second, nd);
     }
 
@@ -877,13 +1012,66 @@ void Connectivity::build(const Document& doc) {
         globalNet_[(size_t)wn] = it == rootToNet.end() ? -1 : it->second;
     }
     numNets_ = (int)netPins_.size();
-    netNames_.assign((size_t)numNets_, "");
-    for (auto& kv : named) {
-        int net = globalNet_[(size_t)kv.second];
-        if (net >= 0 && netNames_[(size_t)net].empty()) netNames_[(size_t)net] = kv.first;
+    // User labels per net: sorted and de-duplicated, so a net shorted to two labels
+    // can be reported (and shown joined) instead of silently dropping one.
+    netLabelsOf_.assign((size_t)numNets_, {});
+    for (auto& l : doc.netLabels) {
+        const PartInst* p = doc.part(l.part);
+        if (!p || !p->def || l.pin < 0 || l.pin >= (int)p->def->pins.size() || l.name.empty()) continue;
+        int nd = partBase_[l.part] + l.pin;
+        int net = globalNet_[(size_t)nd];
+        if (net < 0) continue;
+        auto& names = netLabelsOf_[(size_t)net];
+        if (std::find(names.begin(), names.end(), l.name) == names.end()) names.push_back(l.name);
     }
+    for (auto& names : netLabelsOf_) std::sort(names.begin(), names.end());
+    // Symbol names (GND / VCC / netProp parts) win over labels: the simulator looks
+    // for "GND" by name and exports use the name as a node/key, so netName() must stay
+    // a single token. All user labels of the net are still available (netLabelsOf) and
+    // the UI shows them through netDisplayName().
+    netNames_.assign((size_t)numNets_, "");
+    netSymbolName_.assign((size_t)numNets_, "");
+    for (auto& p : doc.parts) {
+        if (!p.def || p.def->netProp.empty() || p.def->pins.empty()) continue;
+        int net = globalNet_[(size_t)partBase_[p.id]];
+        if (net >= 0 && netSymbolName_[(size_t)net].empty()) netSymbolName_[(size_t)net] = p.prop(p.def->netProp);
+    }
+    // The generated N<k> names must not collide with a name the user (or a symbol)
+    // already gave another net: "N1" is a common net name in datasheets.
+    std::set<std::string> taken;
+    for (auto& names : netLabelsOf_) for (auto& n : names) taken.insert(lowerNetName(n));
+    for (auto& n : netSymbolName_) if (!n.empty()) taken.insert(lowerNetName(n));
     int k = 1;
-    for (int i = 0; i < numNets_; i++) if (netNames_[(size_t)i].empty()) netNames_[(size_t)i] = "N" + std::to_string(k++);
+    for (int i = 0; i < numNets_; i++) {
+        if (!netSymbolName_[(size_t)i].empty()) { netNames_[(size_t)i] = netSymbolName_[(size_t)i]; continue; }
+        const auto& labels = netLabelsOf_[(size_t)i];
+        if (labels.empty()) {
+            std::string name;
+            do { name = "N" + std::to_string(k++); } while (taken.count(lowerNetName(name)) > 0);
+            netNames_[(size_t)i] = name;
+            taken.insert(lowerNetName(name));
+            continue;
+        }
+        netNames_[(size_t)i] = labels.front();  // sorted: one deterministic token
+    }
+}
+
+std::string Connectivity::netDisplayName(int net) const {
+    if (net < 0) return "?";
+    std::string base = netName(net);
+    const auto& labels = netLabelsOf(net);
+    if (labels.empty()) return base;
+    std::string joined;
+    for (size_t i = 0; i < labels.size(); i++) joined += (i ? " / " : "") + labels[i];
+    return joined == base ? base : base + " (" + joined + ")";
+}
+
+int Connectivity::netByName(const std::string& name) const {
+    if (name.empty()) return -1;
+    for (int i = 0; i < numNets_; i++)
+        for (auto& l : netLabelsOf_[(size_t)i]) if (l == name) return i;
+    for (int i = 0; i < numNets_; i++) if (netNames_[(size_t)i] == name) return i;
+    return -1;
 }
 
 int Connectivity::netOf(int partId, int pin) const {

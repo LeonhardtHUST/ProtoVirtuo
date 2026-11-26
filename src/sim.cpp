@@ -24,14 +24,26 @@ namespace {
 // Linear system
 // ---------------------------------------------------------------------------
 struct Stamp {
+    // One recorded stamp, so the current flowing through a device can be computed from
+    // the final solution (see the replay in step()). `part` attributes it to its model.
+    struct Rec {
+        int kind = 0;  // 0 conductance, 1 current source, 2 VCCS, 3 controlled output
+        int part = -1;
+        int a = -1, b = -1, cp = -1, cn = -1;
+        double x = 0, y = 0;  // cond: g / cur: amps / vccs: gm, i0 / lin: go, k0
+        std::vector<std::pair<int, double>> terms;  // lin: the driven voltage terms
+    };
     std::vector<double> G, I;
     int n = 0;
-    void init(int nn) { n = nn; G.assign((size_t)n * n, 0); I.assign((size_t)n, 0); }
+    int owner = -1;         // part whose model is being stamped (-1: infrastructure)
+    std::vector<Rec> recs;  // cleared by init(), replayed after the solve
+    void init(int nn) { n = nn; G.assign((size_t)n * n, 0); I.assign((size_t)n, 0); owner = -1; recs.clear(); }
     double& g(int r, int c) { return G[(size_t)r * n + c]; }
     // Node -1 is ground; node -2 is a floating (unconnected) pin and any element touching it is ignored.
     static bool fl(int n) { return n == -2; }
     void cond(int a, int b, double gg) {
         if (fl(a) || fl(b)) return;
+        if (owner >= 0) recs.push_back({0, owner, a, b, -1, -1, gg, 0, {}});
         if (a >= 0) g(a, a) += gg;
         if (b >= 0) g(b, b) += gg;
         if (a >= 0 && b >= 0) { g(a, b) -= gg; g(b, a) -= gg; }
@@ -39,6 +51,7 @@ struct Stamp {
     // current source pushing i amps out of a, into b
     void cur(int a, int b, double i) {
         if (fl(a) || fl(b)) return;
+        if (owner >= 0) recs.push_back({1, owner, a, b, -1, -1, i, 0, {}});
         if (a >= 0) I[(size_t)a] -= i;
         if (b >= 0) I[(size_t)b] += i;
     }
@@ -47,6 +60,7 @@ struct Stamp {
     // Controlled output: drives `out` towards  sum(c_k * V(n_k)) + k0  through 1/go (current from true ground)
     void lin(int out, const std::vector<std::pair<int, double>>& terms, double k0, double go) {
         if (out < 0) return;
+        if (owner >= 0) recs.push_back({3, owner, out, -1, -1, -1, go, k0, terms});
         g(out, out) += go;
         for (auto& t : terms) if (t.first >= 0) g(out, t.first) -= go * t.second;
         I[(size_t)out] += go * k0;
@@ -54,6 +68,7 @@ struct Stamp {
     // VCCS: current gm*(V(cp)-V(cn)) + i0 flowing from node a to node b through the device
     void vccs(int a, int b, int cp, int cn, double gm, double i0) {
         if (fl(a) || fl(b)) return;
+        if (owner >= 0) recs.push_back({2, owner, a, b, cp, cn, gm, i0, {}});
         if (a >= 0) { if (cp >= 0) g(a, cp) += gm; if (cn >= 0) g(a, cn) -= gm; I[(size_t)a] -= i0; }
         if (b >= 0) { if (cp >= 0) g(b, cp) -= gm; if (cn >= 0) g(b, cn) += gm; I[(size_t)b] += i0; }
     }
@@ -445,6 +460,7 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                     const std::string& m = d.sim;
                     const Params& P = paramsFor(&d);
                     auto& ps = ST[p.id];
+                    S.owner = p.id;  // every stamp of this model belongs to this part
                     if (m == "resistor") S.cond(Nid(p, "pin0"), Nid(p, "pin1"), 1 / std::max(1e-3, parseSI(p.prop("resistance"), 220)));
                     else if (m == "potentiometer") {
                         double r = std::max(1.0, parseSI(p.prop("resistance"), 10000));
@@ -746,6 +762,7 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                         }
                     }
                 }
+                S.owner = -1;  // nothing outside the part loop may be attributed to a part
                 if (!S.solve(x)) { solveFailed = true; break; }
 
                 // -------------------- UPDATE discrete states --------------------
@@ -1144,6 +1161,52 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
     if (solveFailed) {
         res.message = tr("sim.no_solution");
         return res;
+    }
+
+    // ---- per-part currents (used by the return-path analysis) ----
+    // Replay the last stamp set with the final node voltages. Every stamp was issued by
+    // one part model, so the current that model pushes into each net follows directly;
+    // KCL then holds at every net, including the reference node (mapped to gndNet) that
+    // vsrc/lin models return their current through.
+    res.gndNet = gnd;
+    if (gnd >= 0) {
+        std::unordered_map<int, int> netOfNode;  // node index -> net id
+        netOfNode.reserve(nodeOf.size());
+        for (auto& kv : nodeOf) netOfNode[kv.second] = kv.first;
+        auto vAt = [&](int nd) -> double { return nd >= 0 ? x[(size_t)nd] : 0.0; };
+        std::map<int, std::map<int, double>> cur;  // part -> net -> amps (into the net)
+        auto addNet = [&](int part, int net, double amps) {
+            if (part < 0 || net < 0 || std::fabs(amps) < 1e-15) return;
+            cur[part][net] += amps;
+        };
+        auto addNode = [&](int part, int nd, double amps) {
+            if (part < 0 || nd == FLOAT) return;
+            if (nd == -1) { addNet(part, gnd, amps); return; }  // stamped against the reference
+            auto it = netOfNode.find(nd);
+            if (it != netOfNode.end()) addNet(part, it->second, amps);
+        };
+        for (auto& rec : S.recs) {
+            if (rec.kind == 0) {  // conductance a -> b
+                double i = rec.x * (vAt(rec.a) - vAt(rec.b));
+                addNode(rec.part, rec.a, -i);
+                addNode(rec.part, rec.b, +i);
+            } else if (rec.kind == 1) {  // current source pushing i out of a, into b
+                addNode(rec.part, rec.a, -rec.x);
+                addNode(rec.part, rec.b, +rec.x);
+            } else if (rec.kind == 2) {  // VCCS a -> b, controlled by cp/cn
+                double i = rec.x * (vAt(rec.cp) - vAt(rec.cn)) + rec.y;
+                addNode(rec.part, rec.a, -i);
+                addNode(rec.part, rec.b, +i);
+            } else if (rec.kind == 3) {  // controlled output: current comes from true ground
+                double target = rec.y;
+                for (auto& t : rec.terms) if (t.first >= 0) target += t.second * vAt(t.first);
+                double i = rec.x * (vAt(rec.a) - target);  // go * (Vout - target)
+                addNode(rec.part, rec.a, -i);
+                addNet(rec.part, gnd, +i);
+            }
+        }
+        res.partNetCurrent = std::move(cur);
+        res.currentsValid = true;
     }
     res.message = !anySource ? tr("sim.no_power") : (finalIters >= 59 ? tr("sim.unstable") : tr("sim.simulating"));
     for (auto& kv : nodeOf) res.netVoltage[(size_t)kv.first] = x[(size_t)kv.second];

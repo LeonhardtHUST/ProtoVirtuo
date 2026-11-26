@@ -185,6 +185,48 @@ public:
     std::set<int> simPressedLast;
     std::vector<DrcIssue> drcIssues;
     int drcRev = -1;
+
+    // ---- named nets (nets.cpp) ----
+    // Pins collected in "make a net from pins" mode; a click on a pin toggles it.
+    std::vector<NetLabel> netPick;
+    bool netPickMode = false;
+    std::string netDraftName;      // name being typed for the net under construction
+    std::string netFilter;         // Nets panel: filter text
+    std::string netRenameDraft;    // name being edited for the selected net
+    int netRenameFor = -1;         // net netRenameDraft belongs to
+    bool showNetNames = true;      // draw net names on the canvas
+    int netSel = -1;               // net selected in the Nets panel (return-path target)
+    int netAnchorPart = -1, netAnchorPin = -1;  // pin that keeps netSel stable when net ids shift
+    void startNetPick();
+    void cancelNetPick();
+    void toggleNetPickPin(int part, int pin);
+    void finishNetPick(const std::string& name);   // creates the logical net from netPick
+    // Names a whole net: labels its pins, so the name survives editing and reaches the
+    // inspector, netlist and SPICE export. A net named by a GND/VCC symbol refuses a
+    // different name — that symbol is the name's owner (see netSymbolName).
+    bool setNetName(int net, const std::string& name);
+    bool clearNetName(int net);                    // drops the user labels (symbol names stay)
+    void selectNet(int net);                       // selects the net's pins and wires
+    void rememberNetAnchor();                      // remembers a pin of netSel for rebuilds
+    void drawNetManager(Rect r);                   // nets.cpp (right panel tab / drawer)
+    void drawNetBadges(int v, const Camera& c, float zoom);   // labels/selection, canvas.cpp
+
+    // ---- return-path analysis (returnpath.cpp) ----
+    bool returnPathOn = false;     // show the current flow from the selected net to GND
+    ReturnPath returnPath;         // last analysis, drawn on the canvas
+    int returnPathRev = -1;        // document revision the analysis belongs to
+    int returnPathNet = -1;        // net it was computed for
+    double returnPathTime = -1;    // simulated time it was computed for
+    Uint64 returnPathTicks = 0;    // wall clock of the last computation (live update throttle)
+    void toggleReturnPath();       // toolbar/menu: show or hide the flow from netSel to GND
+    void refreshReturnPath();      // recompute when the design/simulation moved on
+    void drawReturnPathOverlay(int v, const Camera& c, float zoom);  // wires + arrows
+    void drawReturnPathLegend(Rect c, float& y);                     // status pill lines
+
+    // ---- powered (live) wiring: simulate while editing ----
+    bool liveWiring = false;
+    void toggleLiveWiring();
+    void resetCircuitUiState();   // new/loaded design: no simulation, net or flow state
     int activeLayer = TOP;
     bool showGrid = true;
     bool snapToGrid = true;
@@ -203,8 +245,9 @@ public:
         return layerShown(w.view, LY_WIRES);
     }
     // layers panel (panels_layers.cpp)
-    int rightTab = 0;            // 0 parts bin, 1 layers
+    int rightTab = 0;            // 0 parts bin, 1 layers, 2 nets, 3 AI
     bool drawerLayers = false;   // compact layout
+    bool drawerNets = false;     // compact layout: the Nets panel slides over the canvas
     std::string layerFilter;
     std::set<int> layerCollapsed;  // collapsed group ids (breadboard part ids; -1 wires, -2 notes)
     Uint64 lastLayerClick = 0;
@@ -303,6 +346,7 @@ public:
     void setPartProps(int partId, const Props& values);  // several properties, one undo step
     void bringToFront(bool front);
     void runAutoroute();
+    void runBreadboardAutoroute();
     void tidyCommand();
     void retidyAround(const std::set<int>& parts, const std::set<int>& skipWires = {});
     void runDrc();

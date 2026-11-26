@@ -718,7 +718,7 @@ void App::canvasInput() {
     fitPointTexts(view);
     Vec2 m = in.mouse;
     float s = ui.s;
-    bool drawerOpen = compact && (drawerParts || drawerInspector || drawerLayers || drawerAI);
+    bool drawerOpen = compact && (drawerParts || drawerInspector || drawerLayers || drawerAI || drawerNets);
     bool overCanvas = rCanvas.contains(m) && !ui.overBlocking(m) && !(drawerOpen && rRight.contains(m)) &&
                       !(simOn && simNotesRect.contains(m));  // the overlay's notes toggle
     Camera& c = cam[view];
@@ -843,6 +843,15 @@ void App::canvasInput() {
         canvasOwnsPointer = true;
         pressWorld = toWorld(m);
         pressHit = hitTest(m);
+        // Nets panel: while pins are being collected, a click on a pin adds it to (or
+        // removes it from) the net under construction instead of starting a drag.
+        if (!readOnly && netPickMode && pressHit.kind == Hit::PIN) {
+            toggleNetPickPin(pressHit.part, pressHit.pin);
+            canvasOwnsPointer = false;
+            drag = DRAG_NONE;
+            in.pressed = false;
+            return;
+        }
         // Usually handled on this press; finishPointer retains the same-frame release path for tests.
         if (!readOnly && !spaceDown && tool == TOOL_SELECT && in.doubleClick && (pressHit.kind == Hit::ANNO || pressHit.kind == Hit::ANNO_HANDLE)) {
             const Anno* anno = doc.anno(pressHit.anno);
@@ -1041,6 +1050,17 @@ std::vector<MenuItem> App::contextMenu(const Hit& h) {
                 m.insert(m.begin(), MenuItem::sep());
                 m.insert(m.begin(), item(tr(hp->code.empty() ? "ctx.write_program" : "ctx.edit_program"), [this, pid]() { openCode(pid); }));
             }
+        if (h.kind == Hit::PIN) {
+            int part = h.part, pin = h.pin;
+            m.push_back(item(tr("ctx.net_start_pin"), [this, part, pin]() {
+                rightTab = 2;                      // the Nets panel owns the naming UI
+                if (compact) { drawerNets = true; drawerParts = drawerInspector = drawerLayers = drawerAI = false; }
+                netPickMode = true;
+                netPick.clear();
+                netDraftName.clear();
+                toggleNetPickPin(part, pin);
+            }));
+        }
         if (compact) m.push_back(item(tr("ctx.inspector"), [this]() { drawerInspector = true; drawerParts = false; }));
         m.push_back(MenuItem::sep());
         m.push_back(item(tr("menu.edit.delete"), [this]() { deleteSelection(); }, "Del"));
@@ -1075,6 +1095,17 @@ std::vector<MenuItem> App::contextMenu(const Hit& h) {
                 changed();
             }));
         }
+        m.push_back(item(tr("ctx.net_select"), [this, wid]() {
+            ensureConn();
+            selectNet(conn.wireNet(wid));
+        }));
+        m.push_back(item(tr("ctx.return_path"), [this, wid]() {
+            ensureConn();
+            netSel = conn.wireNet(wid);
+            rememberNetAnchor();
+            returnPathOn = true;
+            returnPathRev = -1;
+        }));
         m.push_back(item(tr("ctx.tidy_wire"), [this]() { tidyCommand(); }));
         m.push_back(item(tr("insp.btn.straighten"), [this, wid]() {
             checkpoint();
@@ -1125,6 +1156,7 @@ std::vector<MenuItem> App::contextMenu(const Hit& h) {
         m.push_back(item(tr("menu.view.fit"), [this]() { fitView(view, rCanvas); }, "0"));
         m.push_back(item(tr("ctx.tidy_all"), [this]() { selWires.clear(); tidyCommand(); }));
         if (view == PCB) m.push_back(item(tr("tb.autoroute"), [this]() { runAutoroute(); }));
+        if (view == BB) m.push_back(item(tr("menu.routing.autowire_bb"), [this]() { runBreadboardAutoroute(); }));
     }
     return m;
 }
@@ -1566,6 +1598,9 @@ void App::drawCanvas(int v, const Camera& c, Rect vp, bool exporting) {
             drawDecorations((int)k + 1);
         }
         for (auto& w : doc.wires) if (w.view == v) drawWire(w);
+        // Current-flow highlight of the selected net: drawn over the wires, under the
+        // pin dots and part-level effects, so the glow reads as current in the wire.
+        if (!exporting && v != PCB) drawReturnPathOverlay(v, c, z);
         // schematic junction dots where 3+ things meet
         if (v == SCH) {
             std::map<std::pair<int, int>, int> cnt;
@@ -1654,6 +1689,7 @@ void App::drawCanvas(int v, const Camera& c, Rect vp, bool exporting) {
             g.strokeCircle(ctr, r, 2 * s, kSel);
         };
         if (hover.kind == Hit::PIN) ring(hover.part, hover.pin);
+        if (!exporting) drawNetBadges(v, c, z);   // net names, pick state, selected net
         if ((drag == DRAG_WIRE_NEW || drag == DRAG_WIRE_END) && wireTargetPart >= 0) ring(wireTargetPart, wireTargetPin);
         if (drag == DRAG_RUBBER) {
             Rect r = Rect::fromPoints(S(rubberA), S(rubberB));

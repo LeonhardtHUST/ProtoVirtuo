@@ -92,6 +92,13 @@ In the schematic, `Alt+W` enters wire mode: click the start and end points, with
 
 **Tools ▸ Simulation** groups start/stop, restart and simulation details. The bottom simulation button remains available.
 
+### Named nets, current flow and powered wiring
+
+- **Named nets** — the **Nets** tab on the right lists the design's nets. Press **Pick pins**, click pins on the canvas, type a name and press **Create net**: those pins are connected even without a wire. Existing nets can be renamed or have their name cleared. Names are case-insensitive, merge with GND/VCC symbols of the same name, and travel in the `.dez` file (format version 4).
+- **Breadboard auto-wiring** — **Auto-wire** in the breadboard toolbar (or **Routing ▸ Auto-wire breadboard**) lays out right-angle jumpers for every connection the view is still missing, coloured per net and routed around parts, pins and existing wires. Hand-drawn wires stay; wires from a previous run are re-laid.
+- **Return-path analysis** — while simulating, select a net in the **Nets** tab and turn on **Return path** (or the **Flow** toolbar button). The canvas glows the current along every wire on its way to GND, with dots moving in the direction of flow; the biggest branch is thicker and carries a current badge, and the status pills show the total return current and the largest branch. Inside a net, current splits over the wires by length, so parallel paths are not all-or-nothing.
+- **Powered wiring** — the **Live** toolbar button (or **Tools ▸ Simulation ▸ Powered wiring**) keeps the simulation running while you edit: wiring, moving parts or flipping a switch updates voltages, glow and the return-path highlight about five times a second, while shorts and overloads still show in the status area.
+
 ## All features
 
 An open-source electronics design app for **desktop and mobile**. Build a circuit on a virtual breadboard, draw

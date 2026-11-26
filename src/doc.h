@@ -12,9 +12,19 @@
 #include "partlib.h"
 
 constexpr const char* kFileFormat = "designElectronics";
-constexpr int kFileVersion = 3;  // 2 adds "annos"; 3 adds part "group" (hierarchy levels)
+// 2 adds "annos"; 3 adds part "group" (hierarchy levels); 4 adds "netLabels" (named nets)
+constexpr int kFileVersion = 4;
 constexpr const char* kFileExt = ".dez";
-constexpr const char* kAppVersion = "0.8.7";
+constexpr const char* kAppVersion = "0.9.0";
+
+// A user-given name on one pin. Pins that carry the same name are one net even
+// without a wire between them — a schematic-style net label. Names are matched
+// case-insensitively and merge with the named-net parts (GND / VCC symbols), so a
+// pin labelled "gnd" really joins the ground net; the symbol keeps its own spelling.
+struct NetLabel {
+    int part = -1, pin = -1;
+    std::string name;
+};
 
 struct PartInst {
     int id = 0;
@@ -110,6 +120,9 @@ public:
     std::vector<Wire> wires;
     std::vector<Note> notes;
     std::vector<Anno> annos;   // markup drawn over the design (never connected)
+    // Named nets: every entry names one pin. Equal names are logically connected
+    // (no wire needed) and merge with the netProp names of GND/VCC-style parts.
+    std::vector<NetLabel> netLabels;
     // Pictures used by image annotations, keyed by their content hash (imageKey).
     // Immutable in a session: importing the same picture twice stores it once.
     // Saved with the design (only the entries an annotation still points at), but
@@ -151,6 +164,17 @@ public:
     bool moveLevel(int partId, int dir);            // dir +1 = towards the front
     bool canMoveLevel(int partId, int dir) const;
     void normalizeGroups();                         // dissolve groups left with <2 members
+
+    // ---- named nets (logical connections) ---------------------------------
+    // The name on one pin (empty when unnamed). The stored name is trimmed and
+    // limited to kNetNameMax characters; "" clears the entry.
+    static constexpr int kNetNameMax = 48;
+    std::string netLabel(int part, int pin) const;
+    void setNetLabel(int part, int pin, const std::string& name);
+    // Names several pins at once (used when a net is created from a pin selection).
+    void labelPins(const std::vector<NetLabel>& pins, const std::string& name);
+    // Removes the name from every pin that carries it.
+    void clearNetLabels(const std::string& name);
 
     // Notes and annotations are layers too: each one moves within its own band (notes
     // under annotations), and only among the entries of its view. dir +1 = towards the front.
@@ -219,6 +243,24 @@ public:
     int viewGroup(int view, int partId, int pin) const;
     const std::vector<PinRef>& netPins(int net) const { return netPins_[net]; }
     std::string netName(int net) const { return net >= 0 && net < (int)netNames_.size() ? netNames_[net] : "?"; }
+    // User net labels (netLabels in the document) that landed on this net, sorted.
+    // Several names mean the design shorts two named nets; the panel shows them joined.
+    const std::vector<std::string>& netLabelsOf(int net) const {
+        static const std::vector<std::string> none;
+        return net >= 0 && net < (int)netLabelsOf_.size() ? netLabelsOf_[(size_t)net] : none;
+    }
+    bool netHasLabel(int net) const { return !netLabelsOf(net).empty(); }
+    // What the UI shows: the user labels when there are any, else the symbol name
+    // (GND / VCC / a custom netProp part) or the generated N<k>.
+    std::string netDisplayName(int net) const;
+    // The net carrying that user label, or -1. Also matches symbol names when unique.
+    int netByName(const std::string& name) const;
+    // The name a netProp part (GND / VCC symbol) gives this net; empty when the name
+    // comes from labels. Renaming such a net must not rewrite the symbol's property:
+    // the symbol is authoritative (the simulator looks for "GND" by name).
+    std::string netSymbolName(int net) const {
+        return net >= 0 && net < (int)netSymbolName_.size() ? netSymbolName_[(size_t)net] : std::string();
+    }
 
     // True if the pin is touched by anything in this view (wire end, another pin).
     bool pinConnectedInView(int view, int partId, int pin) const;
@@ -234,6 +276,8 @@ private:
     std::vector<unsigned char> touched_[NUM_VIEWS];
     std::vector<std::vector<PinRef>> netPins_;
     std::vector<std::string> netNames_;
+    std::vector<std::vector<std::string>> netLabelsOf_;  // user labels per net, sorted
+    std::vector<std::string> netSymbolName_;             // netProp name per net (may be empty)
     int node(int partId, int pin) const;
 };
 

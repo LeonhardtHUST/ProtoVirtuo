@@ -88,7 +88,7 @@ Rect App::inlineAnnoRect() {
         width = std::max(180 * ui.s, bottom.x - top.x);
         height = std::max(64 * ui.s, bottom.y - top.y);
     }
-    float rightEdge = compact && (drawerParts || drawerInspector || drawerLayers || drawerAI) ? rRight.x : rCanvas.r();
+    float rightEdge = compact && (drawerParts || drawerInspector || drawerLayers || drawerAI || drawerNets) ? rRight.x : rCanvas.r();
     float leftEdge = rCanvas.x;
     float topEdge = rCanvas.y;
     float bottomEdge = rCanvas.b();
@@ -249,7 +249,7 @@ bool App::annoToolInput() {
     if (drag == DRAG_ANNO) return false;
     Vec2 m = in.mouse;
     bool overCanvas = rCanvas.contains(m) && !ui.overBlocking(m) &&
-                      !(compact && (drawerParts || drawerInspector || drawerLayers || drawerAI) && rRight.contains(m));
+                      !(compact && (drawerParts || drawerInspector || drawerLayers || drawerAI || drawerNets) && rRight.contains(m));
 
     if (tool == TOOL_WIRE && view == SCH) {
         overCanvas = overCanvas && !(simOn && simNotesRect.contains(m));
@@ -492,7 +492,7 @@ void App::drawToolHint() {
     std::string hint = tr(tool == TOOL_TEXT ? "tool.hint.text" : tool == TOOL_WIRE ? (view == SCH ? "tool.hint.wire.sch" : "tool.hint.wire") : "tool.hint.shape");
     // Centre it in the part of the canvas that is not behind a drawer.
     Rect visible = rCanvas;
-    if (compact && (drawerParts || drawerInspector || drawerLayers || drawerAI) && rRight.x > rCanvas.x)
+    if (compact && (drawerParts || drawerInspector || drawerLayers || drawerAI || drawerNets) && rRight.x > rCanvas.x)
         visible.w = rRight.x - rCanvas.x;
     float w = std::min(g.textWidth(hint, 13.5f * s) + 40 * s, std::max(120.f * s, visible.w - 24 * s));
     Rect r(visible.center().x - w / 2, visible.b() - 46 * s, w, 32 * s);

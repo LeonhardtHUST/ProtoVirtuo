@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(designElectronics VERSION 0.8.7 LANGUAGES C CXX)
+project(designElectronics VERSION 0.9.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -41,6 +41,9 @@ set(DE_SOURCES
   src/anno.cpp
   src/router.cpp
   src/tidy.cpp
+  src/nets.cpp
+  src/bbrouter.cpp
+  src/returnpath.cpp
   src/drc.cpp
   src/sim.cpp
   src/arduino.cpp

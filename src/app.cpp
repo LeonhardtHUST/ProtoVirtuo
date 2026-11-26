@@ -185,7 +185,8 @@ void App::layout() {
         float rw = std::min(330 * s, (float)safe.w * 0.32f);
         rRight = Rect((float)(safe.x + safe.w) - rw, rTop.b(), rw, mid);
         rCanvas = Rect((float)safe.x, rTop.b(), rRight.x - safe.x, mid);
-        float binH = std::floor(mid * (rightTab == 2 ? 0.8f : rightTab == 1 ? 0.68f : 0.54f));  // layers and AI chat get more room
+        // The nets list and the AI chat both want room; layers a bit less.
+        float binH = std::floor(mid * ((rightTab == 2 || rightTab == 3) ? 0.8f : rightTab == 1 ? 0.68f : 0.54f));
         rBin = Rect(rRight.x, rRight.y, rRight.w, binH);
         rInspector = Rect(rRight.x, rRight.y + binH, rRight.w, mid - binH);
     } else {
@@ -206,6 +207,13 @@ void App::ensureConn() {
     if (connRev == doc.revision) return;
     conn.build(doc);
     connRev = doc.revision;
+    // Net ids are assigned by the order nets are met, so an edit can shift them.
+    // Follow the remembered pin instead of keeping a raw index.
+    if (netSel >= 0 && netAnchorPart >= 0) {
+        int n = conn.netOf(netAnchorPart, netAnchorPin);
+        if (n >= 0) netSel = n;
+        else { netSel = -1; netAnchorPart = netAnchorPin = -1; returnPathRev = -1; }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -285,6 +293,26 @@ void App::confirmDiscard(std::function<void()> then) {
                 }, true}});
 }
 
+// A new/loaded design starts with nothing running: no simulation, no net selection,
+// no return-path overlay. Called from every path that replaces the document.
+void App::resetCircuitUiState() {
+    simOn = false;
+    liveWiring = false;
+    sim = SimResult();
+    simRev = -1;
+    simPressed.clear();
+    netPick.clear();
+    netPickMode = false;
+    netDraftName.clear();
+    netSel = -1;
+    netAnchorPart = netAnchorPin = -1;
+    returnPath = ReturnPath();
+    returnPathRev = -1;
+    returnPathNet = -1;
+    returnPathTime = -1;
+    drcIssues.clear();
+}
+
 void App::newDoc() {
     confirmDiscard([this]() {
         clearCustomParts();
@@ -297,8 +325,7 @@ void App::newDoc() {
         redoStack.clear();
         selParts.clear(); selWires.clear(); selNotes.clear(); selAnnos.clear();
         for (auto& c : cam) c.valid = false;
-        simOn = false;
-        drcIssues.clear();
+        resetCircuitUiState();
     });
 }
 
@@ -323,8 +350,7 @@ bool App::restoreAutosave() {
     redoStack.clear();
     selParts.clear(); selWires.clear(); selNotes.clear(); selAnnos.clear();
     for (auto& c : cam) c.valid = false;
-    simOn = false;
-    drcIssues.clear();
+    resetCircuitUiState();
     startScreen = false;
     ensureAgentBridge();  // a design is on screen now: publish the bridge (see live.h)
     return true;
@@ -339,8 +365,7 @@ void App::startScreenNew() {
     redoStack.clear();
     selParts.clear(); selWires.clear(); selNotes.clear(); selAnnos.clear();
     for (auto& c : cam) c.valid = false;
-    simOn = false;
-    drcIssues.clear();
+    resetCircuitUiState();
     startScreen = false;
     ensureAgentBridge();  // a design is on screen now: publish the bridge (see live.h)
 }
@@ -457,8 +482,7 @@ bool App::loadFile(const std::string& path) {
     redoStack.clear();
     selParts.clear(); selWires.clear(); selNotes.clear(); selAnnos.clear();
     for (auto& c : cam) c.valid = false;
-    drcIssues.clear();
-    simOn = false;
+    resetCircuitUiState();
     ui.toast(trf("toast.opened", {doc.title}));
     return true;
 }
@@ -738,8 +762,7 @@ void App::loadExample(size_t i) {
         redoStack.clear();
         selParts.clear(); selWires.clear(); selNotes.clear(); selAnnos.clear();
         for (auto& c : cam) c.valid = false;
-        drcIssues.clear();
-        simOn = false;
+        resetCircuitUiState();
         ui.toast(trf("toast.loaded_example", {examples()[i].title}));
     });
 }
@@ -1285,6 +1308,18 @@ void App::runAutoroute() {
     ui.toast(r.message, 5);
 }
 
+// Breadboard auto-wiring: one orthogonal jumper per connection still missing. Wires it
+// made last time are re-laid, hand-drawn wires stay put (and are obstacles).
+void App::runBreadboardAutoroute() {
+    if (view != BB) setView(BB);
+    ensureConn();
+    checkpoint();
+    RouteResult r = autorouteBreadboard(doc, conn, true);
+    doc.touch();
+    ensureConn();
+    ui.toast(r.message, 5);
+}
+
 // Tidies the selected wires in this view, or all of them.
 void App::tidyCommand() {
     std::set<int> only;
@@ -1330,8 +1365,71 @@ void App::toggleSim() {
     simulator.reset();
     lastSimTicks = 0;
     simPressed.clear();
+    // Currents die with the simulation: the return-path overlay must not keep stale values.
+    returnPath = ReturnPath();
+    returnPathRev = -1;
+    if (!simOn) liveWiring = false;
     if (simOn && view == PCB) setView(BB);
     ui.toast(tr(simOn ? "toast.sim_on" : "toast.sim_off"));
+}
+
+// "Powered wiring": the simulation runs while the design is edited, so adding or
+// moving a wire shows its effect (voltages, glowing parts, current flow) immediately.
+void App::toggleLiveWiring() {
+    liveWiring = !liveWiring;
+    if (liveWiring) {
+        if (!simOn) {
+            simOn = true;
+            serialLog.clear();
+            simulator.reset();
+            lastSimTicks = 0;
+            simPressed.clear();
+        }
+        simRev = -1;
+        if (view == PCB) setView(BB);
+        ui.toast(tr("toast.live_on"));
+    } else {
+        ui.toast(tr("toast.live_off"));
+    }
+    returnPathRev = -1;
+}
+
+// Turn the return-path overlay on (picking the selected wire's net and starting the
+// simulation when needed, because a flow needs a solution) or off again.
+void App::toggleReturnPath() {
+    if (!returnPathOn) {
+        ensureConn();
+        if (netSel < 0 && !selWires.empty()) {
+            netSel = conn.wireNet(*selWires.begin());
+            rememberNetAnchor();
+        }
+        if (!simOn) toggleSim();
+    }
+    returnPathOn = !returnPathOn;
+    returnPathRev = -1;
+    ui.toast(tr(returnPathOn ? "toast.flow_on" : "toast.flow_off"));
+}
+
+// Recompute the return path when the design or the simulation moved on. Live wiring
+// needs it every few frames; otherwise once per edit/solution is enough.
+void App::refreshReturnPath() {
+    if (!returnPathOn || !simOn || netSel < 0) {
+        if (returnPath.ok || returnPathRev >= 0) returnPath = ReturnPath();
+        returnPathRev = -1;
+        return;
+    }
+    ensureConn();
+    Uint64 now = SDL_GetTicks();
+    bool first = returnPathRev < 0;
+    bool docMoved = returnPathRev != doc.revision || returnPathNet != netSel;
+    bool simMoved = std::fabs(sim.time - returnPathTime) > (liveWiring ? 0.08 : 0.5);
+    bool settled = now - returnPathTicks > 200;
+    if (!first && !(settled && (docMoved || simMoved))) return;
+    returnPath = analyseReturnPath(doc, conn, sim, netSel);
+    returnPathRev = doc.revision;
+    returnPathNet = netSel;
+    returnPathTime = sim.time;
+    returnPathTicks = now;
 }
 
 void App::setView(int v) {
@@ -1403,6 +1501,16 @@ void App::handleShortcuts() {
             case SDLK_EQUALS: case SDLK_PLUS: case SDLK_KP_PLUS: zoomAt(1.25f, rCanvas.center()); break;
             case SDLK_MINUS: case SDLK_KP_MINUS: zoomAt(0.8f, rCanvas.center()); break;
             case SDLK_0: fitView(view, rCanvas); break;
+            case SDLK_F2:  // rename the selected net in the Nets panel / drawer
+                if (netSel >= 0 && (rightTab == 2 || drawerNets)) {
+                    ensureConn();
+                    if (netSel < conn.numNets() && conn.netSymbolName(netSel).empty()) {
+                        netRenameFor = netSel;
+                        netRenameDraft = conn.netName(netSel);
+                        ui.focusField("net-rename-row", true);
+                    }
+                }
+                break;
             case SDLK_LEFT: case SDLK_RIGHT: case SDLK_UP: case SDLK_DOWN: {
                 if (selParts.empty() && selWires.empty() && selNotes.empty() && selAnnos.empty()) break;
                 float step = gridSize(view) * (sh ? 10 : 1);
@@ -1534,7 +1642,8 @@ SDL_AppResult App::event(const SDL_Event& e) {
             if (e.key.key == SDLK_SPACE && !ui.editingText()) spaceDown = true;
             if (e.key.key == SDLK_AC_BACK) {  // Android back button
                 if (ui.hasMenu()) ui.closeMenus();
-                else if (drawerParts || drawerInspector || drawerLayers || drawerAI) drawerParts = drawerInspector = drawerLayers = drawerAI = false;
+                else if (drawerParts || drawerInspector || drawerLayers || drawerAI || drawerNets)
+                    drawerParts = drawerInspector = drawerLayers = drawerAI = drawerNets = false;
             }
             break;
         case SDL_EVENT_KEY_UP:
@@ -1581,6 +1690,9 @@ SDL_AppResult App::iterate() {
         simRev = doc.revision;
         simPressedLast = simPressed;
     }
+    // Currents for the return-path overlay follow the simulation (and, in live-wiring
+    // mode, the edits that just changed the circuit).
+    refreshReturnPath();
     for (int v = 0; v < NUM_VIEWS; v++) if (!cam[v].valid) fitView(v, rCanvas);
 
     ui.begin();
@@ -1613,19 +1725,21 @@ SDL_AppResult App::iterate() {
     drawTopBar();
     if (!compact) {
         if (rightTab == 1) drawLayers(rBin);
-        else if (rightTab == 2) drawAIPanel(rBin);
+        else if (rightTab == 2) drawNetManager(rBin);
+        else if (rightTab == 3 && agentsSupported()) drawAIPanel(rBin);
         else drawPartsBin(rBin);
         drawInspector(rInspector);
-    } else if (drawerParts || drawerInspector || drawerLayers || drawerAI) {
+    } else if (drawerParts || drawerInspector || drawerLayers || drawerAI || drawerNets) {
         // drawers slide over the canvas
         g.fillRect(rCanvas, rgba(0, 0, 0, 50));
         g.fillRect({rRight.x - 6 * ui.s, rRight.y, 6 * ui.s, rRight.h}, rgba(0, 0, 0, 25));
         if (drawerParts) drawPartsBin(rRight);
         else if (drawerLayers) drawLayers(rRight);
+        else if (drawerNets) drawNetManager(rRight);
         else if (drawerAI) drawAIPanel(rRight);
         else drawInspector(rRight);
         if (in.pressed && rCanvas.contains(in.mouse) && !rRight.contains(in.mouse) && !ui.blocking() && binDrag < 0)
-            drawerParts = drawerInspector = drawerLayers = drawerAI = false;
+            drawerParts = drawerInspector = drawerLayers = drawerAI = drawerNets = false;
     }
     if (codeOpen && rCode.h > 0) drawCodePanel(rCode);
     drawToolbar();

@@ -174,6 +174,7 @@ std::vector<MenuItem> App::routingMenu() {
         item(tr("menu.routing.tidy_auto"), [this]() { autoTidy = !autoTidy; }, "", true, autoTidy),
         MenuItem::sep(),
         item(tr("menu.routing.autoroute"), [this]() { setView(PCB); runAutoroute(); }),
+        item(tr("menu.routing.autowire_bb"), [this]() { runBreadboardAutoroute(); }, "", true, view == BB),
         item(tr("menu.routing.clear"), [this]() {
             checkpoint();
             doc.wires.erase(std::remove_if(doc.wires.begin(), doc.wires.end(), [](const Wire& w) { return w.view == PCB && w.autorouted; }), doc.wires.end());
@@ -950,11 +951,12 @@ void App::drawToolbar() {
     std::vector<Tool> tools;
     bool anySel = !selParts.empty() || !selWires.empty() || !selNotes.empty() || !selAnnos.empty();
     if (compact) {
-        tools.push_back({"t-parts", "parts", tr("tb.parts"), [this]() { drawerParts = !drawerParts; drawerInspector = drawerLayers = false; }, drawerParts, true, tr("tip.parts_bin")});
-        tools.push_back({"t-layers", "layer", tr("tb.layers"), [this]() { drawerLayers = !drawerLayers; drawerInspector = drawerParts = drawerAI = false; }, drawerLayers, true, tr("tip.layers")});
+        tools.push_back({"t-parts", "parts", tr("tb.parts"), [this]() { drawerParts = !drawerParts; drawerInspector = drawerLayers = drawerNets = false; }, drawerParts, true, tr("tip.parts_bin")});
+        tools.push_back({"t-layers", "layer", tr("tb.layers"), [this]() { drawerLayers = !drawerLayers; drawerInspector = drawerParts = drawerAI = drawerNets = false; }, drawerLayers, true, tr("tip.layers")});
+        tools.push_back({"t-nets", "nets", tr("tb.nets"), [this]() { drawerNets = !drawerNets; drawerInspector = drawerParts = drawerLayers = drawerAI = false; }, drawerNets, true, tr("tip.nets")});
         if (agentsSupported())
-            tools.push_back({"t-ai", "bolt", tr("tb.ai"), [this]() { drawerAI = !drawerAI; drawerInspector = drawerParts = drawerLayers = false; }, drawerAI, true, tr("tip.ai")});
-        tools.push_back({"t-insp", "inspector", tr("tb.inspect"), [this]() { drawerInspector = !drawerInspector; drawerParts = drawerLayers = false; }, drawerInspector, true, tr("tip.inspector")});
+            tools.push_back({"t-ai", "bolt", tr("tb.ai"), [this]() { drawerAI = !drawerAI; drawerInspector = drawerParts = drawerLayers = drawerNets = false; }, drawerAI, true, tr("tip.ai")});
+        tools.push_back({"t-insp", "inspector", tr("tb.inspect"), [this]() { drawerInspector = !drawerInspector; drawerParts = drawerLayers = drawerAI = drawerNets = false; }, drawerInspector, true, tr("tip.inspector")});
     }
     // Drawing tools: one button per tool, the active one highlighted. Esc (or the
     // select button) leaves the tool and returns to plain selection.
@@ -976,10 +978,24 @@ void App::drawToolbar() {
         tools.push_back({"t-drc", "drc", tr("tb.drc"), [this]() { runDrc(); }, false, true, tr("tip.drc")});
     } else {
         tools.push_back({"t-sim", simOn ? "stop" : "play", tr(simOn ? "tb.stop" : "tb.simulate"), [this]() { toggleSim(); }, simOn, true, tr("tip.simulate")});
+        // Powered wiring, breadboard auto-wiring and the return-path overlay. On narrow
+        // screens the row cannot fit more labelled buttons, so they live in Tools ▸
+        // Simulation / Routing there (and the Nets panel has the overlay switch).
+        if (!compact) {
+            tools.push_back({"t-live", "bolt", tr(liveWiring ? "tb.live_on" : "tb.live"), [this]() { toggleLiveWiring(); }, liveWiring, true, tr("tip.live")});
+            if (view == BB)
+                tools.push_back({"t-bbroute", "route", tr("tb.autowire"), [this]() { runBreadboardAutoroute(); }, false, !readOnly,
+                                 tr("tip.autowire")});
+            tools.push_back({"t-flow", "flow", tr(returnPathOn ? "tb.flow_on" : "tb.flow"), [this]() { toggleReturnPath(); },
+                             returnPathOn, true, tr("tip.flow")});
+        }
     }
     tools.push_back({"t-share", "share", tr(compact ? "tb.share" : "tb.export"), [this]() {}, false, true, tr("tip.share")});
 
-    float bw = compact ? std::min(66 * s, r.w / (float)tools.size()) : 70 * s;
+    // More tools in a view (breadboard wiring, live simulation, return path) must not
+    // push the zoom controls off the bar: shrink the buttons when the row gets tight.
+    float bw = compact ? std::min(66 * s, r.w / (float)tools.size())
+                       : std::max(46 * s, std::min(70 * s, (r.w - 250 * s) / (float)tools.size()));
     float bh = r.h - 8 * s;
     float x = r.x + (compact ? (r.w - bw * (float)tools.size()) / 2 : 10 * s);
     for (auto& t : tools) {
@@ -1100,6 +1116,26 @@ void App::drawCanvasOverlay() {
                 }
         }
     }
+    // Return-path analysis: what flows where, and which branch carries the most.
+    if (returnPathOn) drawReturnPathLegend(c, y);
+    // Powered wiring: editing a live circuit is a deliberate mode, so it says so.
+    if (liveWiring) {
+        float pulse = (float)((SDL_GetTicks() / 450) % 2);
+        std::string msg = tr("overlay.live");
+        float w = g.textWidth(msg, 13 * s) + 34 * s;
+        Rect r(c.r() - w - 12 * s, c.y + 12 * s, w, 28 * s);
+        g.fillRoundRect(r, 14 * s, rgba(210, 120, 20, (int)(225 + 20 * pulse)));
+        g.fillCircle({r.x + 15 * s, r.center().y}, 4.5f * s, rgba(255, 245, 200));
+        g.text({r.x + 26 * s, r.center().y}, msg, 12.5f * s, rgba(255, 255, 255), 0);
+    }
+    // Pins are being collected for a new net: the canvas is in "pick" mode.
+    if (netPickMode && !readOnly) {
+        std::string msg = trf("overlay.net_pick", {std::to_string(netPick.size())});
+        float w = g.textWidth(msg, 13 * s) + 28 * s;
+        Rect r(c.x + 12 * s, c.b() - 40 * s, w, 29 * s);
+        g.fillRoundRect(r, 14 * s, rgba(70, 96, 160, 235));
+        g.text(r.center(), msg, 12.5f * s, rgba(255, 255, 255), 1);
+    }
     if (view == PCB && !readOnly) {
         std::string lt = trf("overlay.active_layer", {tr(activeLayer == TOP ? "insp.layer.top" : "insp.layer.bottom")});
         float w = g.textWidth(lt, 12.5f * s) + 24 * s;
@@ -1119,7 +1155,7 @@ void App::drawCanvasOverlay() {
             g.text(r.center(), m, 12.5f * s, rgba(255, 255, 255), 1);
         }
         Rect fit(c.r() - 50 * s, c.b() - 50 * s, 40 * s, 40 * s);
-        if (!(drawerParts || drawerInspector || drawerLayers || drawerAI) && !embedMode) {
+        if (!(drawerParts || drawerInspector || drawerLayers || drawerAI || drawerNets) && !embedMode) {
             g.fillRoundRect(fit, 20 * s, rgba(255, 255, 255, 235));
             g.strokeRoundRect(fit, 20 * s, std::max(1.f, s), ui.th.border);
             if (ui.iconButton("cfit", fit.inset(4 * s), "fit", "")) fitView(view, rCanvas);

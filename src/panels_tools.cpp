@@ -35,12 +35,21 @@ std::vector<MenuItem> App::toolsMenu() {
  m.push_back(it);
     }
     m.push_back(MenuItem::sep());
+    command(tr("tb.nets"), [this]() {
+        if (compact) drawerNets = true;
+        else rightTab = 2;
+    });
     MenuItem simulation;
     simulation.label = tr("menu.tools.simulation");
     simulation.children = {
         command(tr(simOn ? "menu.routing.stop_sim" : "menu.routing.start_sim"), [this]() { toggleSim(); }, !startScreen && !readOnly),
         command(tr("menu.tools.restart_sim"), [this]() { restartSimulation(); }, !startScreen && !readOnly && simOn),
         command(tr("menu.tools.simulation_details"), [this]() { openSimulationDetails(); }),
+        MenuItem::sep(),
+        command(tr(liveWiring ? "menu.tools.live_wiring_off" : "menu.tools.live_wiring"), [this]() { toggleLiveWiring(); },
+                !startScreen && !readOnly),
+        command(tr(returnPathOn ? "menu.tools.return_path_off" : "menu.tools.return_path"), [this]() { toggleReturnPath(); },
+                !startScreen && !readOnly),
     };
     m.push_back(std::move(simulation));
     return m;

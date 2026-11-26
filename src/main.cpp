@@ -1385,9 +1385,11 @@ void simulationMenuTests(int& failures) {
         return MenuItem{};
     };
     auto simulation = findSimulation();
-    check(simulation.children.size() == 3 && simulation.children[0].label == tr("menu.routing.start_sim"),
+    check(simulation.children.size() >= 3 && simulation.children[0].label == tr("menu.routing.start_sim") &&
+              simulation.children[1].label == tr("menu.tools.restart_sim") &&
+              simulation.children[2].label == tr("menu.tools.simulation_details"),
           "Tools groups start, restart and details under Simulation", failures);
-    if (simulation.children.size() != 3) return;
+    if (simulation.children.size() < 3) return;
     check(!simulation.children[1].enabled, "restart is unavailable before simulation starts", failures);
     simulation.children[0].action();
     check(app.simOn && findSimulation().children[0].label == tr("menu.routing.stop_sim"),
@@ -1423,6 +1425,20 @@ void simulationMenuTests(int& failures) {
     for (const auto& entry : app.routingMenu())
         if (entry.label == tr("menu.routing.start_sim") || entry.label == tr("menu.routing.stop_sim")) inRouting = true;
     check(!inRouting, "Routing no longer contains unrelated simulation commands", failures);
+    // Powered wiring and the return-path overlay live next to start/restart/details.
+    app.startScreen = false;
+    app.readOnly = false;
+    auto menu = findSimulation();
+    check(menu.children.size() == 6 && menu.children[4].label == tr("menu.tools.live_wiring") &&
+              menu.children[5].label == tr("menu.tools.return_path"),
+          "Simulation offers powered wiring and the return-path overlay", failures);
+    if (menu.children.size() == 6) {
+        menu.children[4].action();
+        check(app.liveWiring && app.simOn && findSimulation().children[4].label == tr("menu.tools.live_wiring_off"),
+              "powered wiring starts the simulation and flips the menu label", failures);
+        app.simOn = false;
+        app.liveWiring = false;
+    }
 }
 
 void schematicLabelTests(int& failures) {
@@ -1870,6 +1886,13 @@ int selftest() {
         std::string zip = std::string(tmp ? tmp : "") + "gerber_test.zip";
         std::string msg;
         check(exportGerberZip(d, c, zip, &msg), "Gerber zip export", failures);
+    }
+    // Features keep their tests next to the code (nets.cpp, bbrouter.cpp, returnpath.cpp).
+    {
+        TestFn test = [&](bool ok, const std::string& what) { check(ok, what.c_str(), failures); };
+        runNetTests(test);
+        runBbRouteTests(test);
+        runReturnPathTests(test);
     }
     partDataTests(failures);
     modelTests(failures);
@@ -3407,10 +3430,16 @@ struct Screenshot {
     std::string sheet;  // history | commit | account
     bool openCode = false;  // open the program panel of the first board
     bool welcome = false;   // --welcome: capture the first screen
+    int rightTab = -1;      // --right-tab N: which right panel (0 parts, 1 layers, 2 nets)
+    std::string netName;    // --net-name NAME: name the net of the selected wire (or that net)
+    std::string flowNet;    // --flow-net NAME: select that net and show its return path
+    std::string netPick;    // --net-pick "part:pin,part:pin": pins collected for a new net
+    bool live = false;      // --live: powered wiring on
+    bool bbRoute = false;   // --bb-route: auto-wire the breadboard
     std::string ai;         // --ai "prompt": run the AI tab with this message, capture when it finishes
     bool aiStarted = false;
     // scripted pointer events: frame -> (type, x, y) in window points
-    struct Ev { int frame; char type; float x, y; };
+    struct Ev { int frame; char type; double x, y; };
     std::vector<Ev> events;
 };
 
@@ -3582,6 +3611,12 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
         else if (a == "--sheet") g_shot.sheet = next();
         else if (a == "--font-size") g_shot.fontSize = std::atoi(next().c_str());
         else if (a == "--open-code") g_shot.openCode = true;
+        else if (a == "--right-tab") g_shot.rightTab = std::atoi(next().c_str());
+        else if (a == "--net-name") g_shot.netName = next();
+        else if (a == "--flow-net") g_shot.flowNet = next();
+        else if (a == "--net-pick") g_shot.netPick = next();
+        else if (a == "--live") g_shot.live = true;
+        else if (a == "--bb-route") g_shot.bbRoute = true;
         else if (a == "--ai") g_shot.ai = next();
         else if (a == "--events") {
             // "frame:d:x:y,frame:m:x:y,frame:u:x:y,frame:k:keycode:0"
@@ -3591,7 +3626,7 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
                 if (ch != ',') { cur += ch; continue; }
                 Screenshot::Ev e{};
                 char t = 0;
-                if (sscanf(cur.c_str(), "%d:%c:%f:%f", &e.frame, &t, &e.x, &e.y) == 4) { e.type = t; g_shot.events.push_back(e); }
+                if (sscanf(cur.c_str(), "%d:%c:%lf:%lf", &e.frame, &t, &e.x, &e.y) == 4) { e.type = t; g_shot.events.push_back(e); }
                 cur.clear();
             }
         }
@@ -3655,6 +3690,38 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
         if (g_shot.tidy) { for (int v = 0; v < NUM_VIEWS; v++) tidyWires(g_app->doc, v); g_app->doc.syncWireEnds(); g_app->doc.touch(); }
         if (g_shot.sim) g_app->simOn = true;
         if (g_shot.select >= 0 && g_shot.select < (int)g_app->doc.parts.size()) g_app->selParts = {g_app->doc.parts[(size_t)g_shot.select].id};
+        // Screenshot hooks for the net management and return-path features.
+        if (g_shot.rightTab >= 0) g_app->rightTab = g_shot.rightTab;
+        if (g_shot.bbRoute) g_app->runBreadboardAutoroute();
+        if (!g_shot.netName.empty()) {
+            g_app->ensureConn();
+            int net = g_app->conn.netByName(g_shot.netName);
+            if (net < 0 && !g_app->selWires.empty()) net = g_app->conn.wireNet(*g_app->selWires.begin());
+            if (net >= 0) { g_app->setNetName(net, g_shot.netName); g_app->netSel = net; }
+        }
+        if (!g_shot.flowNet.empty()) {
+            g_app->ensureConn();
+            int net = g_app->conn.netByName(g_shot.flowNet);
+            if (net >= 0) {
+                g_app->netSel = net;
+                g_app->rememberNetAnchor();
+                g_app->returnPathOn = true;
+                g_app->returnPathRev = -1;
+                if (!g_app->simOn) g_app->simOn = true;
+            }
+        }
+        if (!g_shot.netPick.empty()) {
+            g_app->startNetPick();
+            std::string spec = g_shot.netPick + ",";
+            std::string cur;
+            for (char ch : spec) {
+                if (ch != ',') { cur += ch; continue; }
+                int part = -1, pin = -1;
+                if (sscanf(cur.c_str(), "%d:%d", &part, &pin) == 2) g_app->toggleNetPickPin(part, pin);
+                cur.clear();
+            }
+        }
+        if (g_shot.live) g_app->toggleLiveWiring();
         if (g_shot.selectAnno >= 0 && g_shot.selectAnno < (int)g_app->doc.annos.size())
             g_app->selAnnos = {g_app->doc.annos[(size_t)g_shot.selectAnno].id};
         // screenshots are for sharing: no local file path or "Opened…" toast in them
@@ -3726,8 +3793,10 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
             if (g_shot.drawer == "parts") app->drawerParts = true;
             if (g_shot.drawer == "inspector") app->drawerInspector = true;
             if (g_shot.drawer == "layers") app->drawerLayers = true;
+            if (g_shot.drawer == "nets") app->drawerNets = true;
             if (g_shot.drawer == "layers-tab") app->rightTab = 1;
-            if (g_shot.drawer == "ai-tab") app->rightTab = 2;
+            if (g_shot.drawer == "nets-tab") app->rightTab = 2;
+            if (g_shot.drawer == "ai-tab") app->rightTab = 3;
             if (!g_shot.menu.empty()) {
                 std::vector<MenuItem> m = g_shot.menu == "file" ? app->fileMenu() : g_shot.menu == "view" ? app->viewMenu() : g_shot.menu == "tools" ? app->toolsMenu() : app->allMenus();
                 app->ui.openMenu(Rect(60 * app->ui.s, 8 * app->ui.s, 40 * app->ui.s, 36 * app->ui.s), m);
@@ -3763,7 +3832,7 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
             auto& S = g_uis;
             if (!app->frameTap) {
                 app->frameTap = [](SDL_Surface* s) { g_ui.frame(s); };
-                app->rightTab = 2;
+                app->rightTab = 3;
                 app->detectAgents();
                 if (!g_agentCmd.empty()) { app->agentKind = "custom"; app->agentCustomCommand = g_agentCmd; }
                 S.t0 = now;
@@ -3841,7 +3910,7 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
                 printf("design saved to %s\n", dez.c_str());
             }
         } else if (!g_shot.ai.empty()) {
-            app->rightTab = 2;
+            app->rightTab = 3;
             bool running = false, detected = false;
             std::map<std::string, std::string> paths;
             auto msgs = app->agentMessages(running, detected, paths);
