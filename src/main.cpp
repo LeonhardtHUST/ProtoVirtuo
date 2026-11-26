@@ -2228,6 +2228,31 @@ void hierarchyTests(int& failures) {
         e.removePart(two[1]);
         check(g > 0 && e.part(two[0])->group == 0, "removing a member dissolves a two-part group", failures);
     }
+    {   // a selection that spans several groups is regrouped, not refused
+        Document e;
+        examples()[0].build(e);
+        std::vector<int> p;
+        for (auto& q : e.parts) if (!q.def->isBoard && !q.def->isBreadboard) p.push_back(q.id);
+        if (p.size() >= 3) {
+            e.groupParts({p[0], p[1]});
+            App app;
+            app.scratchSession = true;
+            app.doc = e;
+            app.selParts = {p[1], p[2]};  // p[1] is grouped, p[2] is not
+            app.groupSelectedParts();
+            int g1 = app.doc.part(p[1])->group, g2 = app.doc.part(p[2])->group;
+            check(g1 > 0 && g1 == g2, "grouping a mixed selection puts it in one group", failures);
+            check(app.doc.part(p[0])->group == 0, "the old group loses the part that moved out", failures);
+            app.selParts = {p[0], p[1], p[2]};
+            app.groupSelectedParts();
+            check(app.doc.part(p[0])->group > 0 && app.doc.part(p[0])->group == app.doc.part(p[2])->group,
+                  "parts from different groups regroup together", failures);
+            app.selParts = {p[0]};
+            app.ungroupSelectedParts();
+            check(app.doc.part(p[0])->group == 0 && app.doc.part(p[1])->group == 0 && app.doc.part(p[2])->group == 0,
+                  "ungrouping the selection dissolves its whole group", failures);
+        }
+    }
     {   // a hand-edited file (or a removal) can leave members scattered: tidy them
         Document e;
         examples()[0].build(e);
@@ -3730,7 +3755,8 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
         if (g_shot.openCode)
             for (auto& p : g_app->doc.parts)
                 if (p.def->sim == "board" || p.def->sim == "mcu") { g_app->openCode(p.id); g_app->ui.toast("", 0); break; }
-        if (g_shot.sheet == "history") g_app->openHistory();
+        if (g_shot.sheet == "settings") g_app->openSettingsSheet();
+        else if (g_shot.sheet == "history") g_app->openHistory();
         else if (g_shot.sheet == "commit") g_app->openCommitSheet();
         else if (g_shot.sheet == "account") g_app->openGitHubAccount();
         else if (g_shot.sheet == "embed") g_app->openEmbedSheet();

@@ -69,6 +69,78 @@ void App::toggleNetPickPin(int partId, int pinIndex) {
     netPick.push_back({partId, pinIndex, std::string()});
 }
 
+// Pin selection -> the same naming flow the panel uses: the pins land in netPick and
+// the name field gets the focus, so "create a net from these pins" is one click away.
+void App::startNetFromPins() {
+    if (selPins.empty()) return;
+    ensureConn();
+    netPick.clear();
+    for (auto& pr : selPins) {
+        const PartInst* p = doc.part(pr.part);
+        if (p && p->def && pr.pin >= 0 && pr.pin < (int)p->def->pins.size()) netPick.push_back({pr.part, pr.pin, std::string()});
+    }
+    if (netPick.empty()) return;
+    netPickMode = true;
+    netDraftName.clear();
+    rightTab = 2;
+    if (compact) { drawerNets = true; drawerParts = drawerInspector = drawerLayers = drawerAI = false; }
+    selPins.clear();
+    ui.focusField("net-name-new", true);
+}
+
+// Pin selection -> put those pins on an existing named net. Only nets that already
+// carry a name (user label or GND/VCC symbol) are offered, so no generated N<k> gets
+// turned into a new label by accident.
+void App::openJoinNetMenu() {
+    if (selPins.empty()) return;
+    ensureConn();
+    std::vector<MenuItem> menu;
+    for (int n = 0; n < conn.numNets() && menu.size() < 24; n++) {
+        if (!conn.netHasLabel(n) && conn.netSymbolName(n).empty()) continue;
+        MenuItem it;
+        it.label = conn.netDisplayName(n);
+        it.action = [this, n]() {
+            ensureConn();
+            if (n < 0 || n >= conn.numNets()) return;
+            std::string name = conn.netName(n);
+            if (name.empty()) return;
+            std::vector<NetLabel> pins;
+            for (auto& pr : selPins) pins.push_back({pr.part, pr.pin, std::string()});
+            if (pins.empty()) return;
+            checkpoint();
+            doc.labelPins(pins, name);
+            changed();
+            ensureConn();
+            netSel = conn.netByName(name);
+            rememberNetAnchor();
+            ui.toast(trf("toast.net_joined", {name}));
+        };
+        menu.push_back(it);
+    }
+    if (menu.empty()) {
+        ui.toast(tr("toast.net_no_targets"));
+        return;
+    }
+    ui.openMenu(Rect(in.mouse.x, in.mouse.y, 0, 0), menu);
+}
+
+// Pin selection -> remove the user labels from those pins (a symbol's own name stays).
+void App::clearPinNames() {
+    if (selPins.empty()) return;
+    bool any = false;
+    for (auto& pr : selPins)
+        if (!doc.netLabel(pr.part, pr.pin).empty()) { any = true; break; }
+    if (!any) {
+        ui.toast(tr("toast.net_no_labels"));
+        return;
+    }
+    checkpoint();
+    for (auto& pr : selPins) doc.setNetLabel(pr.part, pr.pin, std::string());
+    changed();
+    ensureConn();
+    ui.toast(tr("toast.net_cleared"));
+}
+
 void App::finishNetPick(const std::string& name) {
     std::string clean = name;
     while (!clean.empty() && (clean.front() == ' ' || clean.front() == '\t')) clean.erase(clean.begin());
@@ -565,6 +637,40 @@ void runNetTests(const TestFn& check) {
     keep.clear();
     check(keep.netLabels.empty(), "clear() drops the previous design's net names");
     check(Json::parse(keep.serialize(true))["version"].i() == 3, "a cleared design writes version 3 again");
+
+    // Selection modifiers follow the setting, and pin-mode actions work on the selection.
+    {
+        App sel;
+        sel.scratchSession = true;
+        sel.in.mods = SDL_KMOD_LCTRL;
+        sel.preferCtrlForParts = true;
+        check(sel.selectionModifierMode() == 1, "Ctrl selects components with the default setting");
+        sel.in.mods = SDL_KMOD_LSHIFT;
+        check(sel.selectionModifierMode() == 2, "Shift selects pins with the default setting");
+        sel.preferCtrlForParts = false;
+        sel.in.mods = SDL_KMOD_LCTRL;
+        check(sel.selectionModifierMode() == 2, "the setting swaps the modifiers (Ctrl = pins)");
+        sel.in.mods = SDL_KMOD_LSHIFT;
+        check(sel.selectionModifierMode() == 1, "the setting swaps the modifiers (Shift = components)");
+        sel.in.mods = SDL_KMOD_NONE;
+        check(sel.selectionModifierMode() == 0, "no modifier means a plain click");
+    }
+    {
+        Document pd;
+        int pr = pd.addPart("resistor", {}, {0, 0}).id;
+        pd.setNetLabel(pr, 0, "P1");
+        App app;
+        app.scratchSession = true;
+        app.doc = pd;
+        app.ensureConn();
+        app.selPins = {PinRef{pr, 0}};
+        app.clearPinNames();
+        check(app.doc.netLabel(pr, 0).empty(), "clearing pin names removes the label");
+        app.selPins = {PinRef{pr, 0}, PinRef{pr, 1}};
+        app.startNetFromPins();
+        check(app.netPickMode && app.netPick.size() == 2 && app.rightTab == 2, "pin mode starts a net from the selection");
+        check(app.selPins.empty(), "starting a net hands the pins to the naming flow");
+    }
 
     // A user net called N1 must not make the generated names collide with it.
     Document clash;

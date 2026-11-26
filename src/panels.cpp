@@ -939,6 +939,123 @@ void App::drawInspector(Rect r) {
 }
 
 // ---------------------------------------------------------------------------
+// Selection mode bar: while a modifier (or a selection of one class) is active it
+// names the mode and offers the quick actions of that class, with their shortcuts.
+// ---------------------------------------------------------------------------
+
+void App::drawSelectionBar() {
+    selBarRect = Rect();
+    if (readOnly || startScreen || embedMode || ui.blocking()) return;
+    float s = ui.s;
+    auto& th = ui.th;
+    int objects = (int)(selParts.size() + selWires.size() + selNotes.size() + selAnnos.size());
+    int pins = (int)selPins.size();
+    int mode = 0;
+    if (pins > 0) mode = 2;
+    else if (objects > 0) mode = 1;
+    else mode = selectionModifierMode();  // modifier held, nothing selected yet
+    if (mode == 0) return;
+
+    struct Act {
+        std::string id, label, key;
+        std::function<void()> fn;
+        bool enabled = true;
+    };
+    std::vector<Act> acts;
+    if (mode == 1) {
+        int parts = 0, grouped = 0;
+        for (int id : selParts) {
+            const PartInst* p = doc.part(id);
+            if (!p || !p->def || p->def->isBoard || p->def->isBreadboard) continue;
+            parts++;
+            if (p->group > 0) grouped++;
+        }
+        acts.push_back({"selbar-del", tr("selbar.delete"), "Del", [this]() { deleteSelection(); }, objects > 0});
+        acts.push_back({"selbar-grp", tr("selbar.group"), "Ctrl+G", [this]() { groupSelectedParts(); }, parts >= 2});
+        acts.push_back({"selbar-ungrp", tr("selbar.ungroup"), "Ctrl+Shift+G", [this]() { ungroupSelectedParts(); }, grouped > 0});
+    } else {
+        bool anyNames = false;
+        for (auto& pr : selPins)
+            if (!doc.netLabel(pr.part, pr.pin).empty()) { anyNames = true; break; }
+        acts.push_back({"selbar-net", tr("selbar.new_net"), "N", [this]() { startNetFromPins(); }, pins > 0});
+        acts.push_back({"selbar-join", tr("selbar.join_net"), "J", [this]() { openJoinNetMenu(); }, pins > 0});
+        acts.push_back({"selbar-clear", tr("selbar.clear_names"), "Del", [this]() { clearPinNames(); }, anyNames});
+    }
+
+    std::string title = tr(mode == 1 ? "selbar.objects" : "selbar.pins");
+    int count = mode == 1 ? objects : pins;
+    std::string countText = count > 0 ? trf("selbar.count", {std::to_string(count)}) : std::string();
+    std::string hint = count > 0 ? std::string() : tr(mode == 1 ? "selbar.hint_objects" : "selbar.hint_pins");
+    float px = 13 * s, kx = 10.5f * s, titlePx = 13.5f * s;
+    float avail = std::max(200 * s, rCanvas.w - 20 * s);
+    bool showKeys = true;
+    // Narrow screens: shrink the text, then drop the shortcut chips (they stay in the
+    // tooltip); the actions themselves must never fall off the bar.
+    auto measure = [&](float sc, bool keys) {
+        float w = 24 * s + g.textWidth(title, titlePx * sc);
+        if (!countText.empty()) w += 10 * s + g.textWidth(countText, 11.5f * s * sc);
+        if (!hint.empty()) w += 12 * s + g.textWidth(hint, 11.5f * s * sc);
+        for (auto& a : acts)
+            w += 30 * s + g.textWidth(a.label, px * sc) + (keys ? g.textWidth(a.key, kx * sc) + 8 * s : 0);
+        return w + 10 * s;
+    };
+    float sc = 1.f;
+    float width = measure(sc, true);
+    while (width > avail && sc > 0.7001f) {
+        sc -= 0.1f;
+        width = measure(sc, true);
+    }
+    if (width > avail) {
+        showKeys = false;
+        sc = 1.f;
+        width = measure(sc, false);
+        while (width > avail && sc > 0.7001f) {
+            sc -= 0.1f;
+            width = measure(sc, false);
+        }
+    }
+    width = std::min(width, avail);
+    px *= sc;
+    kx *= sc;
+    titlePx *= sc;
+    float height = 38 * s;
+    Rect bar(rCanvas.center().x - width / 2, rCanvas.b() - height - 8 * s, width, height);
+    selBarRect = bar;
+    g.fillRoundRect(Rect(bar.x + 2 * s, bar.y + 3 * s, bar.w, bar.h), 19 * s, rgba(0, 0, 0, 26));
+    g.fillRoundRect(bar, 19 * s, rgba(26, 30, 40, 238));
+    g.strokeRoundRect(bar, 19 * s, std::max(1.f, s), withAlpha(th.accent, 180));
+    float x = bar.x + 12 * s;
+    g.text({x, bar.center().y}, title, titlePx, rgba(255, 255, 255), 0);
+    x += g.textWidth(title, titlePx) + 8 * s;
+    if (!countText.empty()) {
+        g.text({x, bar.center().y}, countText, 11.5f * s * sc, withAlpha(rgba(255, 255, 255), 160), 0);
+        x += g.textWidth(countText, 11.5f * s * sc) + 8 * s;
+    }
+    if (!hint.empty()) {
+        g.text({x, bar.center().y}, g.ellipsize(hint, 11.5f * s * sc, bar.r() - x - 12 * s), 11.5f * s * sc,
+               withAlpha(rgba(255, 255, 255), 150), 0);
+        return;
+    }
+    for (auto& a : acts) {
+        float lw = g.textWidth(a.label, px), kw = g.textWidth(a.key, kx);
+        float aw = lw + 30 * s + (showKeys ? kw + 8 * s : 0);
+        if (x + aw > bar.r() - 8 * s) aw = std::max(0.f, bar.r() - 8 * s - x);
+        Rect b(x, bar.y + 5 * s, aw, bar.h - 10 * s);
+        // Flat buttons on the dark bar, so the white label and the shortcut stay legible.
+        bool clicked = ui.button(a.id, b, "", BTN_FLAT, false, a.enabled);
+        if (ui.hovered(b) && a.enabled) g.fillRoundRect(b, 5 * s, withAlpha(rgba(255, 255, 255), 26));
+        uint32_t col = a.enabled ? rgba(255, 255, 255) : withAlpha(rgba(255, 255, 255), 80);
+        g.text({b.x + 8 * s, b.center().y}, g.ellipsize(a.label, px, b.w - 16 * s), px, col, 0);
+        if (showKeys)
+            g.text({b.r() - 8 * s, b.center().y}, a.key, kx, withAlpha(rgba(255, 255, 255), a.enabled ? 150 : 70), 2);
+        else
+            ui.tooltip(b, a.label + "  " + a.key);
+        if (clicked && a.enabled) a.fn();
+        x += aw + 6 * s;
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Bottom toolbar
 // ---------------------------------------------------------------------------
 
@@ -1161,5 +1278,6 @@ void App::drawCanvasOverlay() {
             if (ui.iconButton("cfit", fit.inset(4 * s), "fit", "")) fitView(view, rCanvas);
         }
     }
+    drawSelectionBar();
     drawInlineAnnoEditor();
 }

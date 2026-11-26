@@ -92,6 +92,14 @@ In the schematic, `Alt+W` enters wire mode: click the start and end points, with
 
 **Tools ▸ Simulation** groups start/stop, restart and simulation details. The bottom simulation button remains available.
 
+### Selecting and batch operations
+
+- **Lists** (Layers panel): a plain click selects that row; **Ctrl-click** toggles rows and **Shift-click** selects a range from the last click. This works for components, wires, notes and annotations.
+- **Canvas**: by default **Ctrl-click selects components and Shift-click selects pins**; swap them in **Tools ▸ Settings ▸ Selection**. While the modifier is held, the bar at the bottom of the canvas names the mode (**Component selection** / **Pin selection**). Clicking adds or removes an item; in component mode a pin click selects its parent part, and vice versa.
+- **Quick actions in the bar** (each button shows its shortcut; on narrow screens the shortcut chips shrink or move into the tooltip):
+  - Components: **Delete** (Del), **Group** (Ctrl+G), **Ungroup** (Ctrl+Shift+G). Grouping a mixed selection pulls those parts out of their old groups and makes one new group; old groups are tidied up and dissolved when fewer than two members remain.
+  - Pins: **New net** (N, jumps to the Nets panel to name them), **Join net** (J, pick an existing named net), **Clear names** (Del, drop the logical net names from the pins).
+
 ### Named nets, current flow and powered wiring
 
 - **Named nets** — the **Nets** tab on the right lists the design's nets. Press **Pick pins**, click pins on the canvas, type a name and press **Create net**: those pins are connected even without a wire. Existing nets can be renamed or have their name cleared. Names are case-insensitive, merge with GND/VCC symbols of the same name, and travel in the `.dez` file (format version 4).

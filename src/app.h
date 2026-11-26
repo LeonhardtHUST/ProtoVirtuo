@@ -93,6 +93,22 @@ public:
     int view = BB;
     Camera cam[NUM_VIEWS];
     std::set<int> selParts, selWires, selNotes, selAnnos;
+    // Pins are a separate selection class: the canvas can multi-select components
+    // (parts, wires, notes, annotations) or pins, never both at once.
+    std::set<PinRef> selPins;
+    bool preferCtrlForParts = true;  // setting selection.modifier: Ctrl=parts/Shift=pins
+    Rect selBarRect;                 // last drawn selection bar (the canvas ignores clicks there)
+    int layerAnchorRow = -1;         // Layers list range-select anchor
+    int layerAnchorView = -1;
+    std::string layerAnchorFilter;
+    void clearSelection();
+    void clearPinSelection();
+    int selectionModifierMode() const;   // 0 none, 1 components, 2 pins
+    void togglePinSelection(int part, int pin);
+    void toggleObjectSelection(const Hit& h);
+    void groupSelectedParts();           // selected parts become one group (mixed groups ok)
+    void ungroupSelectedParts();         // dissolve every group the selection touches
+    void drawSelectionBar();             // mode hint + quick actions above the toolbar
     CanvasTool tool = TOOL_SELECT;
     int inlineAnnoEdit = -1;
     Anno inlineAnnoOriginal;
@@ -198,6 +214,9 @@ public:
     int netSel = -1;               // net selected in the Nets panel (return-path target)
     int netAnchorPart = -1, netAnchorPin = -1;  // pin that keeps netSel stable when net ids shift
     void startNetPick();
+    void startNetFromPins();          // pin selection -> the Nets panel's naming flow
+    void openJoinNetMenu();           // pin selection -> label with an existing net name
+    void clearPinNames();             // pin selection -> remove its net names
     void cancelNetPick();
     void toggleNetPickPin(int part, int pin);
     void finishNetPick(const std::string& name);   // creates the logical net from netPick

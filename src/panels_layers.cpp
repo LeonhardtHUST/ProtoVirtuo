@@ -82,7 +82,7 @@ void App::drawLayers(Rect r) {
     // The level under the selection: every selected part has to sit on it.
     int rep = -1;
     bool sameLevel = true;
-    int ungrouped = 0, grouped = 0;
+    int selectable = 0, grouped = 0;
     for (int id : selParts) {
         const PartInst* p = doc.part(id);
         if (!p || !p->inView(view)) continue;
@@ -90,10 +90,10 @@ void App::drawLayers(Rect r) {
         if (rep < 0) { rep = id; }
         else if (doc.levelKey(rep) != key) sameLevel = false;
         if (p->group > 0) grouped++;
-        else ungrouped++;
+        if (p->def && !p->def->isBoard && !p->def->isBreadboard) selectable++;
     }
     if (!sameLevel) rep = -1;
-    bool canGroup = ungrouped >= 2 && grouped == 0;
+    bool canGroup = selectable >= 2;
     bool canUngroup = grouped > 0;
     // Notes and annotations are layers too: with no component selected, move the one
     // decoration that is selected within its own band.
@@ -124,27 +124,11 @@ void App::drawLayers(Rect r) {
         changed();
     }
     b.x += bw + gap;
-    if (ui.button("lh-group", b, tr("layers.group"), BTN_NORMAL, false, canGroup) && canGroup) {
-        std::vector<int> ids;
-        for (int id : selParts) {
-            const PartInst* p = doc.part(id);
-            if (p && p->inView(view) && p->group == 0) ids.push_back(id);
-        }
-        checkpoint();
-        if (!doc.groupParts(ids)) ui.toast(tr("layers.need_two"));
-        changed();
-    }
+    if (ui.button("lh-group", b, tr("layers.group"), BTN_NORMAL, false, canGroup) && canGroup)
+        groupSelectedParts();
     b.x += bw + gap;
-    if (ui.button("lh-ungroup", b, tr("layers.ungroup"), BTN_NORMAL, false, canUngroup) && canUngroup) {
-        std::set<int> gids;
-        for (int id : selParts) {
-            const PartInst* p = doc.part(id);
-            if (p && p->group > 0) gids.insert(p->group);
-        }
-        checkpoint();
-        for (int gid : gids) doc.ungroup(gid);
-        changed();
-    }
+    if (ui.button("lh-ungroup", b, tr("layers.ungroup"), BTN_NORMAL, false, canUngroup) && canUngroup)
+        ungroupSelectedParts();
     y += 34 * s;
 
     y += ui.wrappedText(Rect(r.x + pad, y, r.w - 2 * pad, 0), tr("layers.hint"), th.textDim, 11.5f * s) + 6 * s;
@@ -277,6 +261,99 @@ void App::drawLayers(Rect r) {
             rows.push_back({0, p.id, 0});
         }
     }
+    // The list follows the usual file-manager rules: plain click replaces the
+    // selection, Ctrl-click toggles rows, Shift-click selects a range from the anchor.
+    if (layerAnchorView != view || layerAnchorFilter != layerFilter) {
+        layerAnchorRow = -1;
+        layerAnchorView = view;
+        layerAnchorFilter = layerFilter;
+    }
+    struct Payload {
+        std::set<int> parts, wires, notes, annos;
+    };
+    auto payloadOf = [&](const Row& row) {
+        Payload out;
+        switch (row.kind) {
+            case 0: {  // an ungrouped component
+                const PartInst* p = doc.part(row.id);
+                if (p && !p->hiddenIn(view)) out.parts.insert(row.id);
+                break;
+            }
+            case 1:  // a hierarchy group: all its visible members
+                for (int id : doc.groupMembers(row.id)) {
+                    const PartInst* p = doc.part(id);
+                    if (p && p->inView(view) && !p->hiddenIn(view)) out.parts.insert(id);
+                }
+                break;
+            case 2: {  // one member of a group
+                const PartInst* p = doc.part(row.id);
+                if (p && !p->hiddenIn(view)) out.parts.insert(row.id);
+                break;
+            }
+            case 3:
+                for (auto& w : doc.wires)
+                    if (w.view == view && wireShown(w)) out.wires.insert(w.id);
+                break;
+            case 4:
+                for (auto& n : doc.notes)
+                    if (n.view == view && !n.hidden) out.notes.insert(n.id);
+                break;
+            case 5:
+                for (auto& a : doc.annos)
+                    if (a.view == view && !a.hidden) out.annos.insert(a.id);
+                break;
+            case 6: {
+                const Anno* a = doc.anno(row.id);
+                if (a && !a->hidden) out.annos.insert(row.id);
+                break;
+            }
+            case 7: {
+                const Note* n = doc.note(row.id);
+                if (n && !n->hidden) out.notes.insert(row.id);
+                break;
+            }
+        }
+        return out;
+    };
+    auto toggleAll = [](std::set<int>& target, const std::set<int>& add) {
+        if (add.empty()) return;
+        bool all = true;
+        for (int id : add)
+            if (!target.count(id)) { all = false; break; }
+        for (int id : add) {
+            if (all) target.erase(id);
+            else target.insert(id);
+        }
+    };
+    auto handleListClick = [&](const Row& row, size_t index) {
+        if (in.shift() && layerAnchorRow >= 0 && layerAnchorRow < (int)rows.size()) {
+            int a = std::min((int)index, layerAnchorRow), z = std::max((int)index, layerAnchorRow);
+            clearSelection();
+            for (int k = a; k <= z; k++) {
+                Payload p = payloadOf(rows[(size_t)k]);
+                selParts.insert(p.parts.begin(), p.parts.end());
+                selWires.insert(p.wires.begin(), p.wires.end());
+                selNotes.insert(p.notes.begin(), p.notes.end());
+                selAnnos.insert(p.annos.begin(), p.annos.end());
+            }
+            return;
+        }
+        Payload p = payloadOf(row);
+        if (in.cmd()) {
+            toggleAll(selParts, p.parts);
+            toggleAll(selWires, p.wires);
+            toggleAll(selNotes, p.notes);
+            toggleAll(selAnnos, p.annos);
+        } else {
+            clearSelection();
+            selParts = p.parts;
+            selWires = p.wires;
+            selNotes = p.notes;
+            selAnnos = p.annos;
+        }
+        layerAnchorRow = (int)index;
+    };
+
     const float rowH = 40 * s;
     if (rows.empty()) {
         ui.wrappedText(list.inset(pad), f.empty() ? tr("layers.empty") : trf("layers.no_match", {layerFilter}), th.textDim, 13 * s);
@@ -301,16 +378,13 @@ void App::drawLayers(Rect r) {
             bool anySel = false;
             for (int id : here) if (selParts.count(id)) anySel = true;
             if (anySel) g.fillRoundRect(rr, 6 * s, withAlpha(th.accent, 40));
-            if (ui.button("lgrp-" + std::to_string(row.id), rr, "", BTN_FLAT, anySel)) {
-                selParts.clear();
-                for (int id : here) if (!doc.part(id)->hiddenIn(view)) selParts.insert(id);
-                selWires.clear(); selNotes.clear(); selAnnos.clear();
-            }
+            if (ui.button("lgrp-" + std::to_string(row.id), rr, "", BTN_FLAT, anySel)) handleListClick(row, i);
             bool coll = layerCollapsed.count(groupCollapseKey(row.id)) > 0;
             Rect ch(x, rr.center().y - 10 * s, 20 * s, 20 * s);
             if (ui.button("lcolg-" + std::to_string(row.id), ch, "", BTN_FLAT)) {
                 if (coll) layerCollapsed.erase(groupCollapseKey(row.id));
                 else layerCollapsed.insert(groupCollapseKey(row.id));
+                layerAnchorRow = -1;
             }
             ui.drawIcon(coll ? "chevright" : "chevron", ch.inset(2 * s), th.textDim);
 
@@ -343,11 +417,7 @@ void App::drawLayers(Rect r) {
             bool sel = selParts.count(p->id) > 0;
             bool hidden = p->hiddenIn(view);
             if (sel) g.fillRoundRect(rr, 6 * s, withAlpha(th.accent, 40));
-            if (ui.button("lmem-" + std::to_string(p->id), rr, "", BTN_FLAT, sel)) {
-                if (in.shift()) { if (sel) selParts.erase(p->id); else selParts.insert(p->id); }
-                else { selParts = {p->id}; selWires.clear(); selNotes.clear(); selAnnos.clear(); }
-                if (hidden) selParts.erase(p->id);
-            }
+            if (ui.button("lmem-" + std::to_string(p->id), rr, "", BTN_FLAT, sel)) handleListClick(row, i);
             Rect eye(right - 26 * s, rr.center().y - 13 * s, 26 * s, 26 * s);
             if (iconToggle(ui, "leye-" + std::to_string(p->id), eye, hidden ? "eyeoff" : "eye",
                            hidden ? th.textDim : th.text,
@@ -371,12 +441,7 @@ void App::drawLayers(Rect r) {
             std::string id = wiresGroup ? "lw" : "ln";
             int layer = wiresGroup ? (view == PCB ? LY_COPPER_TOP : LY_WIRES) : LY_NOTES;
             bool on = view == PCB && wiresGroup ? (layerShown(PCB, LY_COPPER_TOP) || layerShown(PCB, LY_COPPER_BOTTOM)) : layerShown(view, layer);
-            if (ui.button("lrow-" + id, rr, "", BTN_FLAT)) {
-                // select everything in the group
-                selParts.clear(); selWires.clear(); selNotes.clear(); selAnnos.clear();
-                if (wiresGroup) { for (auto& w : doc.wires) if (w.view == view && wireShown(w)) selWires.insert(w.id); }
-                else for (auto& n : doc.notes) if (n.view == view && !n.hidden) selNotes.insert(n.id);
-            }
+            if (ui.button("lrow-" + id, rr, "", BTN_FLAT)) handleListClick(row, i);
             Rect eye(right - 26 * s, rr.center().y - 13 * s, 26 * s, 26 * s);
             if (iconToggle(ui, "leye-" + id, eye, on ? "eye" : "eyeoff", on ? th.text : th.textDim, tr(on ? "layers.hide" : "layers.show"))) {
                 if (view == PCB && wiresGroup) layerOff[PCB][LY_COPPER_TOP] = layerOff[PCB][LY_COPPER_BOTTOM] = on;
@@ -389,6 +454,7 @@ void App::drawLayers(Rect r) {
                 if (ui.button("lcol-nt", ch, "", BTN_FLAT)) {
                     if (coll) layerCollapsed.erase(kGroupNotes);
                     else layerCollapsed.insert(kGroupNotes);
+                    layerAnchorRow = -1;
                 }
                 ui.drawIcon(coll ? "chevright" : "chevron", ch.inset(2 * s), th.textDim);
                 iconX = x + 18 * s;
@@ -401,10 +467,7 @@ void App::drawLayers(Rect r) {
         }
         if (row.kind == 5) {  // annotations group
             bool on = layerShown(view, LY_ANNO);
-            if (ui.button("lrow-la", rr, "", BTN_FLAT)) {
-                selParts.clear(); selWires.clear(); selNotes.clear(); selAnnos.clear();
-                if (on) for (auto& a : doc.annos) if (a.view == view && !a.hidden) selAnnos.insert(a.id);
-            }
+            if (ui.button("lrow-la", rr, "", BTN_FLAT)) handleListClick(row, i);
             Rect eye(right - 26 * s, rr.center().y - 13 * s, 26 * s, 26 * s);
             if (iconToggle(ui, "leye-la", eye, on ? "eye" : "eyeoff", on ? th.text : th.textDim, tr(on ? "layers.hide" : "layers.show")))
                 layerOff[view][LY_ANNO] = on;
@@ -413,6 +476,7 @@ void App::drawLayers(Rect r) {
             if (ui.button("lcol-la", ch, "", BTN_FLAT)) {
                 if (coll) layerCollapsed.erase(kGroupAnnos);
                 else layerCollapsed.insert(kGroupAnnos);
+                layerAnchorRow = -1;
             }
             ui.drawIcon(coll ? "chevright" : "chevron", ch.inset(2 * s), th.textDim);
             // a little dashed box as the group icon
@@ -430,11 +494,7 @@ void App::drawLayers(Rect r) {
             bool sel = selAnnos.count(a->id) > 0;
             if (sel) g.fillRoundRect(rr, 6 * s, withAlpha(th.accent, 40));
             std::string rid = std::to_string(a->id);
-            if (ui.button("lrow-an" + rid, rr, "", BTN_FLAT, sel)) {
-                if (in.shift()) { if (sel) selAnnos.erase(a->id); else selAnnos.insert(a->id); }
-                else { selAnnos = {a->id}; selParts.clear(); selWires.clear(); selNotes.clear(); }
-                if (a->hidden) selAnnos.erase(a->id);
-            }
+            if (ui.button("lrow-an" + rid, rr, "", BTN_FLAT, sel)) handleListClick(row, i);
             Rect eye(right - 26 * s, rr.center().y - 13 * s, 26 * s, 26 * s);
             if (iconToggle(ui, "leye-an" + rid, eye, a->hidden ? "eyeoff" : "eye", a->hidden ? th.textDim : th.text,
                            a->hidden ? trf("layers.show_in", {viewLabel(view)}) : trf("layers.hide_in", {viewLabel(view)}))) {
@@ -466,11 +526,7 @@ void App::drawLayers(Rect r) {
             bool sel = selNotes.count(n->id) > 0;
             if (sel) g.fillRoundRect(rr, 6 * s, withAlpha(th.accent, 40));
             std::string rid = std::to_string(n->id);
-            if (ui.button("lrow-nt" + rid, rr, "", BTN_FLAT, sel)) {
-                if (in.shift()) { if (sel) selNotes.erase(n->id); else selNotes.insert(n->id); }
-                else { selNotes = {n->id}; selParts.clear(); selWires.clear(); selAnnos.clear(); }
-                if (n->hidden) selNotes.erase(n->id);
-            }
+            if (ui.button("lrow-nt" + rid, rr, "", BTN_FLAT, sel)) handleListClick(row, i);
             Rect eye(right - 26 * s, rr.center().y - 13 * s, 26 * s, 26 * s);
             if (iconToggle(ui, "leye-nt" + rid, eye, n->hidden ? "eyeoff" : "eye", n->hidden ? th.textDim : th.text,
                            n->hidden ? trf("layers.show_in", {viewLabel(view)}) : trf("layers.hide_in", {viewLabel(view)}))) {
@@ -496,12 +552,10 @@ void App::drawLayers(Rect r) {
         if (sel) g.fillRoundRect(rr, 6 * s, withAlpha(th.accent, 40));
         std::string rid = std::to_string(p->id);
         if (ui.button("lrow-" + rid, rr, "", BTN_FLAT, sel)) {
-            bool dbl = lastLayerClickPart == p->id && now - lastLayerClick < 400;
+            bool dbl = lastLayerClickPart == p->id && now - lastLayerClick < 400 && !in.cmd() && !in.shift();
+            handleListClick(row, i);
             lastLayerClick = now;
             lastLayerClickPart = p->id;
-            if (in.shift()) { if (sel) selParts.erase(p->id); else selParts.insert(p->id); }
-            else { selParts = {p->id}; selWires.clear(); selNotes.clear(); selAnnos.clear(); }
-            if (hidden) selParts.erase(p->id);
             if (dbl) zoomToPart(p->id);
         }
         // eye + lock (drawn after the row so they take the click)

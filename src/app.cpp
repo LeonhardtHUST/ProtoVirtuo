@@ -33,6 +33,7 @@ bool App::init(int argc, char** argv) {
     // Preferences first: they hold the interface language, and a damaged or read-only
     // config.toml has to be reported. Migrating an old settings.json happens here too.
     settingsInit();
+    preferCtrlForParts = settingsGet("selection.modifier", "ctrl_parts") != "ctrl_pins";
     loadUIFontSize();
     // Translations before anything draws: the stored choice wins, otherwise the OS
     // locale picks the language. --lang overrides both for screenshots and tests.
@@ -275,6 +276,109 @@ void App::pruneSelection() {
     for (auto it = selWires.begin(); it != selWires.end();) it = doc.wire(*it) ? std::next(it) : selWires.erase(it);
     for (auto it = selNotes.begin(); it != selNotes.end();) it = doc.note(*it) ? std::next(it) : selNotes.erase(it);
     for (auto it = selAnnos.begin(); it != selAnnos.end();) it = doc.anno(*it) ? std::next(it) : selAnnos.erase(it);
+    for (auto it = selPins.begin(); it != selPins.end();) {
+        const PartInst* p = doc.part(it->part);
+        bool ok = p && p->def && it->pin >= 0 && it->pin < (int)p->def->pins.size();
+        it = ok ? std::next(it) : selPins.erase(it);
+    }
+}
+
+void App::clearSelection() {
+    selParts.clear();
+    selWires.clear();
+    selNotes.clear();
+    selAnnos.clear();
+    selPins.clear();
+}
+
+void App::clearPinSelection() { selPins.clear(); }
+
+// Which class a held modifier selects. Ctrl and Shift are assigned to components and
+// pins by the selection.modifier setting; both (or neither) means "plain click".
+int App::selectionModifierMode() const {
+    if (readOnly || startScreen || ui.editingText() || ui.blocking()) return 0;
+    bool ctrl = in.cmd(), shift = in.shift();
+    if (ctrl == shift) return 0;
+    bool components = preferCtrlForParts ? ctrl : shift;
+    return components ? 1 : 2;
+}
+
+void App::togglePinSelection(int partId, int pin) {
+    const PartInst* p = doc.part(partId);
+    if (!p || !p->def || pin < 0 || pin >= (int)p->def->pins.size()) return;
+    // Pins and components are different selection classes: entering pin selection
+    // drops the component selection (and vice versa in toggleObjectSelection).
+    selParts.clear();
+    selWires.clear();
+    selNotes.clear();
+    selAnnos.clear();
+    PinRef ref{partId, pin};
+    if (selPins.erase(ref) == 0) selPins.insert(ref);
+}
+
+void App::toggleObjectSelection(const Hit& h) {
+    selPins.clear();
+    switch (h.kind) {
+        case Hit::PART:
+        case Hit::PIN:
+            if (doc.part(h.part)) {
+                if (selParts.erase(h.part) == 0) selParts.insert(h.part);
+            }
+            break;
+        case Hit::WIRE_SEG:
+        case Hit::WIRE_BEND:
+        case Hit::WIRE_END:
+            if (doc.wire(h.wire)) {
+                if (selWires.erase(h.wire) == 0) selWires.insert(h.wire);
+            }
+            break;
+        case Hit::NOTE:
+            if (doc.note(h.note)) {
+                if (selNotes.erase(h.note) == 0) selNotes.insert(h.note);
+            }
+            break;
+        case Hit::ANNO:
+        case Hit::ANNO_HANDLE:
+            if (doc.anno(h.anno)) {
+                if (selAnnos.erase(h.anno) == 0) selAnnos.insert(h.anno);
+            }
+            break;
+        default:
+            break;  // clicking blank space keeps the component selection
+    }
+}
+
+// Grouping a mixed selection: parts pulled out of their old groups first, so a
+// selection that spans several groups becomes one group instead of being refused.
+void App::groupSelectedParts() {
+    std::vector<int> ids;
+    for (int id : selParts) {
+        const PartInst* p = doc.part(id);
+        if (!p || !p->def || p->def->isBoard || p->def->isBreadboard) continue;
+        ids.push_back(id);
+    }
+    if (ids.size() < 2) return;
+    checkpoint();
+    for (int id : ids) if (PartInst* p = doc.part(id)) p->group = 0;
+    doc.normalizeGroups();  // old groups that lost members may dissolve
+    if (!doc.groupParts(ids)) {
+        ui.toast(tr("layers.need_two"));
+        return;
+    }
+    changed();
+}
+
+void App::ungroupSelectedParts() {
+    std::set<int> gids;
+    for (int id : selParts) {
+        const PartInst* p = doc.part(id);
+        if (p && p->group > 0) gids.insert(p->group);
+    }
+    if (gids.empty()) return;
+    checkpoint();
+    for (int gid : gids) doc.ungroup(gid);
+    doc.normalizeGroups();
+    changed();
 }
 
 // ---------------------------------------------------------------------------
@@ -883,7 +987,7 @@ void App::runAction(Action a) {
         case Action::ViewPCB: setView(PCB); break;
         case Action::ToolSelect:
             if (tool != TOOL_SELECT) cancelAnnoTool();
-            else { selParts.clear(); selWires.clear(); selNotes.clear(); selAnnos.clear(); }
+            else clearSelection();
             break;
         case Action::ToolWire: setTool(TOOL_WIRE); break;
         case Action::ToolShape: cycleShapeTool(); break;
@@ -905,7 +1009,10 @@ void App::addBendAtPointer() {
 // ---------------------------------------------------------------------------
 
 void App::deleteSelection() {
-    if (selParts.empty() && selWires.empty() && selNotes.empty() && selAnnos.empty()) return;
+    if (selParts.empty() && selWires.empty() && selNotes.empty() && selAnnos.empty()) {
+        if (!selPins.empty()) clearPinNames();  // pin mode: "delete" means remove its names
+        return;
+    }
     std::set<int> keep;
     for (int id : selParts) if (auto* p = doc.part(id)) if (p->locked) keep.insert(id);
     if (!keep.empty()) ui.toast(trn("toast.locked_kept", (long long)keep.size()));
@@ -915,7 +1022,7 @@ void App::deleteSelection() {
     for (int id : selNotes) doc.removeNote(id);
     for (int id : selAnnos) doc.removeAnno(id);
     for (int id : selParts) if (!keep.count(id)) doc.removePart(id);
-    selParts = keep; selWires.clear(); selNotes.clear(); selAnnos.clear();
+    selParts = keep; selWires.clear(); selNotes.clear(); selAnnos.clear(); selPins.clear();
     changed();
 }
 
@@ -1489,6 +1596,7 @@ void App::handleShortcuts() {
                 case SDLK_X: copySelection(true); break;
                 case SDLK_D: duplicate(); break;
                 case SDLK_A: selectAll(); break;
+                case SDLK_G: if (sh) ungroupSelectedParts(); else groupSelectedParts(); break;
                 case SDLK_0: fitView(view, rCanvas); break;
                 case SDLK_EQUALS: case SDLK_PLUS: zoomAt(1.25f, rCanvas.center()); break;
                 case SDLK_MINUS: zoomAt(0.8f, rCanvas.center()); break;
@@ -1498,6 +1606,12 @@ void App::handleShortcuts() {
         }
         switch (k) {
             case SDLK_T: tidyCommand(); break;
+            case SDLK_N:  // pin mode: start a logical net from the selected pins
+                if (!selPins.empty()) startNetFromPins();
+                break;
+            case SDLK_J:  // pin mode: join an existing named net
+                if (!selPins.empty()) openJoinNetMenu();
+                break;
             case SDLK_EQUALS: case SDLK_PLUS: case SDLK_KP_PLUS: zoomAt(1.25f, rCanvas.center()); break;
             case SDLK_MINUS: case SDLK_KP_MINUS: zoomAt(0.8f, rCanvas.center()); break;
             case SDLK_0: fitView(view, rCanvas); break;
@@ -1690,6 +1804,10 @@ SDL_AppResult App::iterate() {
         simRev = doc.revision;
         simPressedLast = simPressed;
     }
+    // Pins and components are exclusive selection classes; whichever was set last
+    // wins, so a panel selection (which fills the component sets) drops stale pins.
+    if (!selPins.empty() && (!selParts.empty() || !selWires.empty() || !selNotes.empty() || !selAnnos.empty()))
+        selPins.clear();
     // Currents for the return-path overlay follow the simulation (and, in live-wiring
     // mode, the edits that just changed the circuit).
     refreshReturnPath();

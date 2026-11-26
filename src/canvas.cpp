@@ -460,7 +460,7 @@ void App::startDrag() {
             doc.wires.push_back(wr);
             dragWire = wr.id;
             dragWireEnd = 1;
-            selParts.clear(); selNotes.clear(); selAnnos.clear();
+            selParts.clear(); selNotes.clear(); selAnnos.clear(); selPins.clear();
             selWires = {wr.id};
             drag = DRAG_WIRE_NEW;
             changed();
@@ -643,7 +643,7 @@ void App::finishPointer() {
                 selParts.clear(); selNotes.clear(); selAnnos.clear();
                 changed();
             } else if (!add) {
-                selParts.clear(); selWires.clear(); selNotes.clear(); selAnnos.clear();
+                clearSelection();
             }
             break;
         }
@@ -720,7 +720,8 @@ void App::canvasInput() {
     float s = ui.s;
     bool drawerOpen = compact && (drawerParts || drawerInspector || drawerLayers || drawerAI || drawerNets);
     bool overCanvas = rCanvas.contains(m) && !ui.overBlocking(m) && !(drawerOpen && rRight.contains(m)) &&
-                      !(simOn && simNotesRect.contains(m));  // the overlay's notes toggle
+                      !(simOn && simNotesRect.contains(m)) &&                    // the overlay's notes toggle
+                      !(selBarRect.h > 0 && selBarRect.contains(m));             // the selection action bar
     Camera& c = cam[view];
     if (inlineAnnoEdit >= 0 && inlineAnnoRect().contains(m)) {
         hover = Hit();
@@ -763,7 +764,7 @@ void App::canvasInput() {
                 ui.openMenu(Rect(m.x, m.y, 0, 0), contextMenu(mh));
                 break;
             case MouseRole::RubberBand:
-                selParts.clear(); selWires.clear(); selNotes.clear(); selAnnos.clear();
+                clearSelection();
                 drag = DRAG_RUBBER;
                 rubberA = rubberB = toWorld(m);
                 break;
@@ -812,7 +813,7 @@ void App::canvasInput() {
                 in.rightPressed = false;  // consumed: no menu
                 break;
             case MouseRole::RubberBand:
-                selParts.clear(); selWires.clear(); selNotes.clear(); selAnnos.clear();
+                clearSelection();
                 drag = DRAG_RUBBER;
                 rubberA = rubberB = toWorld(m);
                 in.rightPressed = false;
@@ -847,6 +848,20 @@ void App::canvasInput() {
         // removes it from) the net under construction instead of starting a drag.
         if (!readOnly && netPickMode && pressHit.kind == Hit::PIN) {
             toggleNetPickPin(pressHit.part, pressHit.pin);
+            canvasOwnsPointer = false;
+            drag = DRAG_NONE;
+            in.pressed = false;
+            return;
+        }
+        // Holding the components/pins modifier turns a click into a selection toggle
+        // of that class (see App::selectionModifierMode). No drag starts here.
+        int selMode = selectionModifierMode();
+        if (selMode != 0 && !spaceDown && tool == TOOL_SELECT) {
+            if (selMode == 2) {
+                if (pressHit.kind == Hit::PIN) togglePinSelection(pressHit.part, pressHit.pin);
+            } else {
+                toggleObjectSelection(pressHit);
+            }
             canvasOwnsPointer = false;
             drag = DRAG_NONE;
             in.pressed = false;
@@ -1689,6 +1704,16 @@ void App::drawCanvas(int v, const Camera& c, Rect vp, bool exporting) {
             g.strokeCircle(ctr, r, 2 * s, kSel);
         };
         if (hover.kind == Hit::PIN) ring(hover.part, hover.pin);
+        // Pin selection (the other selection class): orange, and numbered in the order
+        // the pins were collected, so the quick actions can talk about "these pins".
+        for (auto& pr : selPins) {
+            const PartInst* p = doc.part(pr.part);
+            if (!p || !p->def || !p->inView(v) || pr.pin < 0 || pr.pin >= (int)p->def->pins.size()) continue;
+            Vec2 ctr = S(p->pinPos(pr.pin, v));
+            float rr = std::max(5.f, 11 * z);
+            g.fillCircle(ctr, rr * 0.55f, withAlpha(rgba(240, 150, 40), 180));
+            g.strokeCircle(ctr, rr, std::max(1.f, 1.7f * s), rgba(240, 150, 40));
+        }
         if (!exporting) drawNetBadges(v, c, z);   // net names, pick state, selected net
         if ((drag == DRAG_WIRE_NEW || drag == DRAG_WIRE_END) && wireTargetPart >= 0) ring(wireTargetPart, wireTargetPin);
         if (drag == DRAG_RUBBER) {

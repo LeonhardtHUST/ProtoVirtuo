@@ -49,6 +49,8 @@ void App::openSettingsSheet() {
         bool addBendBound = binds.chord[(int)Action::AddBend].bound();
         float appearanceH = 30 * s + settingRowHeight(tr("settings.font_size"), pairedWidth) + 6 * s +
                             noteHeight("settings.font_size.note") + 12 * s;
+        float selectionH = 30 * s + settingRowHeight(tr("settings.selection.modifier"), pairedWidth) + 6 * s +
+                           noteHeight("settings.selection.note") + 12 * s;
         float keyboardH = 30 * s + 8 * s + rowH + 16 * s;
         for (int index = 0; index < kActionCount; index++)
             keyboardH += settingRowHeight(actionLabel((Action)index), pairedWidth);
@@ -58,7 +60,7 @@ void App::openSettingsSheet() {
         float mouseH = 30 * s + mouseRowsH + 6 * s + noteHeight("settings.mouse_note") + 4 * s +
                        (addBendBound ? noteHeight("settings.add_bend_bound") + 4 * s : 0) +
                        noteHeight("settings.saved_hint") + 8 * s;
-        float contentH = appearanceH + keyboardH + mouseH;
+        float contentH = appearanceH + selectionH + keyboardH + mouseH;
         float oy = ui.beginScroll("settings-body", body, contentH);
         float y = body.y + oy;
         auto heading = [&](const std::string& t) {
@@ -95,6 +97,21 @@ void App::openSettingsSheet() {
             setUIFontSize(14);
         y += 6 * s;
         y += ui.wrappedText(Rect(x, y, w, 0), tr("settings.font_size.note"), th.textDim, 12 * s) + 12 * s;
+
+        // ---- selection modifiers ----
+        heading(tr("settings.section.selection"));
+        Rect selControls = settingRow(tr("settings.selection.modifier"), pairedWidth);
+        std::string selValue = preferCtrlForParts ? "ctrl_parts" : "ctrl_pins";
+        const std::vector<std::string> selOptions = {"ctrl_parts", "ctrl_pins"};
+        if (ui.comboField("settings-selection-modifier", selControls, selValue, selOptions, false,
+                          [](const std::string& value) {
+                              return tr(value == "ctrl_pins" ? "settings.selection.ctrl_pins" : "settings.selection.ctrl_parts");
+                          })) {
+            preferCtrlForParts = selValue != "ctrl_pins";
+            if (!scratchSession) settingsSet("selection.modifier", selValue);
+        }
+        y += 6 * s;
+        y += ui.wrappedText(Rect(x, y, w, 0), tr("settings.selection.note"), th.textDim, 12 * s) + 12 * s;
 
         // ---- keyboard ----
         heading(tr("settings.section.keys"));
