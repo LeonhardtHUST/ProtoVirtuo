@@ -28,6 +28,17 @@
 
 - The follow-up T02 route check was denied by the review layer (`review-cancelled`, `next: stop`) despite the earlier successful Host allowlist preflight. No T02 worker or fallback route was started. The targeted standalone legacy GND fixture-and-readback invocation was also denied (`review-cancelled`); only the contract scenario is documented, not the new result.
 
+## G1 implementation queue
+
+| Task | Status | Scope |
+| --- | --- | --- |
+| T01 | SECOND REVIEW | Routed independent review at Sol `high` against draft `34e56cd`; this does not replace actual consumer acknowledgment or the outstanding old GND oracle. |
+| T02 | BLOCKED (review cancellation) | No change to the recorded denial; no reroute or alternate worker. |
+| T03 | STARTED | Routed Sol `high` after T00; `work/pv-t03` is limited to defensive MCP validation and local regression tests. T01 is not a dependency. |
+| T04 / T05 | WAITING | Separate leases for resource parsing/registry and storage; both require T01 freeze. T06 additionally depends on T04. |
+
+The T01 shape and canonicalization examples are now checked by `tests/contracts/check_examples.py`, registered in native CTest when Python is available. `pv_contract_types` and `pv_contract_examples` passed in WSL2; the fixture-only oracle does not validate a production parser, serializer, or compatibility migration. This test-only native configuration detected no libcurl; the older T00 runs with explicit libcurl paths remain separate evidence.
+
 ## Gate status
 
 | Gate | Status | Reason |

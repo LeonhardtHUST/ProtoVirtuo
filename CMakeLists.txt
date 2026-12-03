@@ -228,6 +228,11 @@ if(NOT CMAKE_CROSSCOMPILING)
     add_executable(pv_contract_types_test tests/contracts/types.cpp)
     target_include_directories(pv_contract_types_test PRIVATE src)
     add_test(NAME pv_contract_types COMMAND pv_contract_types_test)
+    find_package(Python3 QUIET COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+      add_test(NAME pv_contract_examples
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/contracts/check_examples.py")
+    endif()
   endif()
 endif()
 
