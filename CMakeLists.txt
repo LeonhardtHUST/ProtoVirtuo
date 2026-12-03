@@ -225,7 +225,21 @@ if(NOT ANDROID AND NOT IOS AND NOT EMSCRIPTEN)
 endif()
 target_link_libraries(${DE_TARGET} PRIVATE SDL3_ttf::SDL3_ttf SDL3::SDL3 de_webp de_model_blobs)
 if(NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
-  target_link_libraries(${DE_TARGET} PRIVATE ${CMAKE_DL_LIBS})
+  # The native backend is linked on desktop but not opened until app bootstrap
+  # supplies its explicit paths and stable resource-validation policy.
+  find_package(Threads REQUIRED)
+  add_library(pv_native_storage OBJECT
+    src/storage/app_paths.cpp
+    src/storage/library_store.cpp
+    src/storage/migration.cpp)
+  target_include_directories(pv_native_storage PRIVATE src)
+  target_link_libraries(pv_native_storage PUBLIC Threads::Threads)
+  if(MSVC)
+    target_compile_options(pv_native_storage PRIVATE /W3 /utf-8)
+  else()
+    target_compile_options(pv_native_storage PRIVATE -Wall -Wextra)
+  endif()
+  target_link_libraries(${DE_TARGET} PRIVATE ${CMAKE_DL_LIBS} pv_native_storage)
 endif()
 
 # Native contract and isolated MCP regression tests.
@@ -259,6 +273,17 @@ if(NOT CMAKE_CROSSCOMPILING)
     endif()
     add_test(NAME pv_resource_classic_adapter COMMAND pv_resource_adapter_test)
     set_tests_properties(pv_resource_unit pv_resource_classic_adapter PROPERTIES TIMEOUT 40)
+
+    if(TARGET pv_native_storage)
+      add_executable(pv_storage_test tests/storage/storage.cpp src/json.cpp ${DE_PV_RESOURCE_SOURCES})
+      target_include_directories(pv_storage_test PRIVATE src)
+      target_link_libraries(pv_storage_test PRIVATE pv_native_storage)
+      if(MSVC)
+        target_compile_options(pv_storage_test PRIVATE /utf-8)
+      endif()
+      add_test(NAME pv_storage COMMAND pv_storage_test "${CMAKE_CURRENT_SOURCE_DIR}/docs/contracts/examples")
+      set_tests_properties(pv_storage PROPERTIES TIMEOUT 60)
+    endif()
 
     find_package(Python3 QUIET COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)
