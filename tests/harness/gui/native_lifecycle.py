@@ -47,7 +47,7 @@ def _defer_sigint():
         raise RuntimeError("NativeRun.launch must run on the main thread")
     previous = signal.getsignal(signal.SIGINT)
     if previous == signal.SIG_IGN:
-        yield
+        yield lambda: None
         return
     if not callable(previous):
         raise RuntimeError("NativeRun.launch requires a Python SIGINT handler or SIG_IGN")
@@ -56,13 +56,18 @@ def _defer_sigint():
     def record(signum, frame):
         pending[:] = [(signum, frame)]
 
+    def checkpoint():
+        if pending:
+            previous(*pending.pop())
+
     signal.signal(signal.SIGINT, record)
     try:
-        yield
+        yield checkpoint
     finally:
         signal.signal(signal.SIGINT, previous)
-        if pending:
-            previous(*pending[0])
+    # Deliver a cleanup-time interrupt only after successful teardown. An
+    # existing body or cleanup error takes precedence and is not masked.
+    checkpoint()
 
 
 def _proc_identity(path):
@@ -153,8 +158,9 @@ class NativeRun:
     def launch(self, argv, *, term_grace=0.25, kill_timeout=2.0):
         """Launch once, then send TERM and KILL to this group before reaping its leader.
 
-        Main thread only. SIGINT is deferred until the child is owned, and again
-        while cleaning up. Other signal handling is the caller's responsibility.
+        Main thread only. SIGINT is delivered cooperatively at bounded waits or
+        after teardown, never in the ownership or cleanup transitions. Keep any
+        caller code in this context bounded. Other signals are caller-managed.
         Cleanup requires procfs visibility of the owned group in this PID namespace.
         Children that leave the group and hard termination of the harness are
         outside this lifecycle. Don't reap this child from another handler/thread.
@@ -170,39 +176,40 @@ class NativeRun:
         self._save()
         started = time.monotonic()
         process = None
-        try:
-            with (self.artifacts / "stdout.log").open("xb") as stdout, (
-                self.artifacts / "stderr.log"
-            ).open("xb") as stderr:
-                with _defer_sigint():
+        with _defer_sigint() as checkpoint:
+            try:
+                with (self.artifacts / "stdout.log").open("xb") as stdout, (
+                    self.artifacts / "stderr.log"
+                ).open("xb") as stderr:
                     child = subprocess.Popen(command, cwd=self.work, env=self._env,
                                              stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr,
                                              start_new_session=True)
-                    process = _OwnedGroup(child, self)
+                    process = _OwnedGroup(child, self, checkpoint)
                     self.report["pid"] = child.pid
-            self._save()
-            yield process
-        except BaseException as exc:
-            self.report["error"] = {"type": type(exc).__name__, "message": str(exc)}
-            raise
-        finally:
-            try:
-                if process is not None:
-                    self.report.update(cleanup_status="unverified", cleanup_timeout_seconds=kill_timeout)
-                    with _defer_sigint():
-                        process._close(term_grace, kill_timeout)
+                checkpoint()
+                self._save()
+                yield process
             except BaseException as exc:
-                self.report["cleanup_error"] = {"type": type(exc).__name__, "message": str(exc)}
+                self.report["error"] = {"type": type(exc).__name__, "message": str(exc)}
                 raise
             finally:
-                self.report["duration_seconds"] = round(time.monotonic() - started, 6)
-                self._save()
+                try:
+                    if process is not None:
+                        self.report.update(cleanup_status="unverified", cleanup_timeout_seconds=kill_timeout)
+                        process._close(term_grace, kill_timeout)
+                except BaseException as exc:
+                    self.report["cleanup_error"] = {"type": type(exc).__name__, "message": str(exc)}
+                    raise
+                finally:
+                    self.report["duration_seconds"] = round(time.monotonic() - started, 6)
+                    self._save()
 
 
 class _OwnedGroup:
-    def __init__(self, child, run):
+    def __init__(self, child, run, checkpoint):
         self._child = child
         self._run = run
+        self._checkpoint = checkpoint
         self._closed = False
 
     def _exit_code(self):
@@ -227,6 +234,7 @@ class _OwnedGroup:
         self._run.report["readiness"].append(result)
         try:
             while time.monotonic() < deadline:
+                self._checkpoint()
                 exit_code = self._exit_code()
                 if exit_code is not None:
                     result.update(status="exited", exit_code=exit_code)
@@ -241,6 +249,7 @@ class _OwnedGroup:
                         result["status"] = "observed"
                         return
                 time.sleep(max(0, min(interval, deadline - time.monotonic())))
+            self._checkpoint()
             result["status"] = "timeout"
             raise TimeoutError(f"no readback for {label} within {timeout}s")
         finally:
@@ -250,10 +259,12 @@ class _OwnedGroup:
         """Observe the leader's exit code without reaping it or stopping its group."""
         deadline = time.monotonic() + _seconds(timeout)
         while time.monotonic() < deadline:
+            self._checkpoint()
             code = self._exit_code()
             if code is not None:
                 return code
             time.sleep(max(0, min(0.05, deadline - time.monotonic())))
+        self._checkpoint()
         raise TimeoutError(f"process did not exit within {timeout}s")
 
     def _close(self, term_grace, kill_timeout):

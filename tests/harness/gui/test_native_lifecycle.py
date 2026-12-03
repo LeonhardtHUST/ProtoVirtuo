@@ -183,6 +183,26 @@ time.sleep(30)
         with self.assertRaises(ChildProcessError):
             os.waitpid(report["pid"], os.WNOHANG)
 
+    def test_real_sigint_at_cleanup_entry_still_reaps_child(self):
+        class InterruptOnCleanup(dict):
+            def update(self, *args, **kwargs):
+                if "cleanup_status" in kwargs:
+                    os.kill(os.getpid(), signal.SIGINT)
+                return super().update(*args, **kwargs)
+
+        handler = signal.getsignal(signal.SIGINT)
+        signal.signal(signal.SIGINT, signal.default_int_handler)
+        self.addCleanup(signal.signal, signal.SIGINT, handler)
+        self.run.report = InterruptOnCleanup(self.run.report)
+        with self.assertRaises(KeyboardInterrupt):
+            with self.run.launch(python("import time; time.sleep(2)"), term_grace=0.01):
+                pass
+        report = self.report()
+        self.assertEqual(report["cleanup_status"], "verified_no_live_members")
+        self.assertNotIn("cleanup_error", report)
+        with self.assertRaises(ChildProcessError):
+            os.waitpid(report["pid"], os.WNOHANG)
+
     def test_cleanup_stops_same_group_descendant_after_leader_exit(self):
         descendant = """
 import fcntl, signal, time
