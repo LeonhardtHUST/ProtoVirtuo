@@ -54,6 +54,7 @@ struct OperationKey {
 
 inline constexpr int kOperationDigestVersion = 1;
 inline constexpr int kOperationReceiptVersion = 1;
+inline constexpr char kLibraryCommitImportCommand[] = "library_commit_import";
 using PlacedObjectId = std::int32_t;
 inline constexpr PlacedObjectId kObjectIdExhausted = 2147483647;
 constexpr bool isPlacedObjectId(std::int64_t id) { return id > 0 && id < kObjectIdExhausted; }
@@ -84,6 +85,7 @@ struct OperationReceipt {
     CommitState state = CommitState::Unknown;
     std::optional<Revision> before;
     std::optional<Revision> after;
+    std::optional<DocumentStamp> replacementStamp; // open/new creates a new epoch
     bool changed = false;
     Json result = Json::object(); // typed handler's wire payload, after domain validation
     ValidationReport validation;

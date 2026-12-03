@@ -68,8 +68,8 @@ actually exercises that ref:
 - `build.yml` build-job `checkout` and `upload-artifact` run on
   `pull_request`/`push`. CI validates with compile, `--selftest`, the
   translation check, MCP/agent-bridge/attach smoke tests, share-link and
-  GitHub-mock tests, and on Linux the ngspice xcheck. CTest is not configured
-  or run by this repository.
+  GitHub-mock tests, and on Linux the ngspice xcheck. This workflow does not
+  invoke the repository's locally registered CTest suite.
 - `build.yml` release-job `checkout` and `download-artifact` run only for a
   `v*` tag or a manual release dispatch. PR CI does not exercise them, and a
   release must not be created just to test a bump; treat those updates as

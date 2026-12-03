@@ -1,0 +1,82 @@
+{
+  "format": "designElectronics",
+  "version": 4,
+  "app": "designElectronics 0.9.0",
+  "title": "Unwired global GND label plus symbol",
+  "rules": {
+    "traceWidth": 24,
+    "clearance": 12,
+    "viaPad": 40,
+    "viaDrill": 20
+  },
+  "nextId": 3,
+  "parts": [
+    {
+      "id": 1,
+      "type": "resistor",
+      "label": "R1",
+      "props": {
+        "bands": "4",
+        "package": "Axial [THT]",
+        "power": "1/4W",
+        "resistance": "1kΩ",
+        "tempco": "100ppm",
+        "tolerance": "±5%"
+      },
+      "views": {
+        "breadboard": {
+          "at": [
+            0,
+            0
+          ]
+        },
+        "schematic": {
+          "at": [
+            0,
+            0
+          ]
+        },
+        "pcb": {
+          "at": [
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "ground",
+      "label": "GND1",
+      "props": {
+        "net": "GND"
+      },
+      "views": {
+        "schematic": {
+          "at": [
+            1500,
+            0
+          ]
+        }
+      }
+    }
+  ],
+  "wires": [],
+  "netLabels": [
+    {
+      "part": 1,
+      "pin": 0,
+      "name": "NOT_GROUND"
+    },
+    {
+      "part": 1,
+      "pin": 0,
+      "name": "gnd"
+    },
+    {
+      "part": 1,
+      "pin": 99,
+      "name": "IGNORED"
+    }
+  ]
+}
