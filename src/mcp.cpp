@@ -6,11 +6,14 @@
 // and export Gerbers. The design lives in memory and is read from / written to
 // ordinary .dez files, so whatever the assistant builds opens in the app.
 #include <algorithm>
+#include <array>
 #include <cctype>
+#include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <set>
 #include <string>
@@ -66,6 +69,44 @@ Props propsFromJson(const Json& j) {
     return p;
 }
 
+bool isInt(const Json& value) {
+    double n = value.num();
+    return value.isNumber() && n >= std::numeric_limits<int>::min() &&
+           n <= std::numeric_limits<int>::max() && std::trunc(n) == n;
+}
+
+int quarterTurns(const Json& value) {
+    double n = value.num();
+    if (!value.isNumber() || (n != 0 && n != 90 && n != 180 && n != 270))
+        fail("rotation must be 0, 90, 180 or 270");
+    return static_cast<int>(n) / 90;
+}
+
+// Limit MCP placements to a usable circuit space: integer spatial-grid
+// conversions stay far from overflow and float retains mil-level precision.
+constexpr double kMaxPlacementMil = 1e7;
+
+bool worldCoordinate(double n) {
+    return std::isfinite(n) && std::abs(n) <= kMaxPlacementMil;
+}
+
+float coordinate(const Json& value) {
+    if (!worldCoordinate(value.num())) fail("coordinate out of range (maximum 10,000,000 mil)");
+    return value.f();
+}
+
+void validatePlacement(const PartDef& def, const Xform& placement, int view) {
+    const auto check = [](Vec2 p) {
+        if (!worldCoordinate(p.x) || !worldCoordinate(p.y)) fail("part geometry out of range");
+    };
+    check(placement.pos);
+    if (!def.inView(view)) return;
+    for (const auto& pin : def.pins) check(placement.apply(pin.pos[view]));
+    const auto& bounds = def.bounds[view];
+    check(placement.apply({bounds.x, bounds.y}));
+    check(placement.apply({bounds.r(), bounds.b()}));
+}
+
 // ---- schema helpers ----
 Json prop(const char* type, const char* desc) {
     Json j = Json::object();
@@ -98,7 +139,7 @@ public:
     Server() : doc_(ownDoc_) {}
     explicit Server(Document& live) : doc_(live), live_(true) {}
     Json handle(const Json& msg, bool& reply);
-    Json tools() const;
+    static const Json& tools();
     Json call(const std::string& name, const Json& a);
     // hooks (in-app session) and forwarding (proxy to the app)
     std::function<void()> beforeEdit, afterEdit, onReplaced;
@@ -109,17 +150,18 @@ public:
     std::function<Forward(const std::string& name, const Json& args, std::string& text, bool& isError)> forward;
     // Is the design behind `forward` live right now? (the initialize instructions)
     std::function<bool()> connected;
+    std::function<void(const std::string& name, const Json& args)> onLocalSuccess;
 
 private:
     Document ownDoc_;
     Document& doc_;
     bool live_ = false;
     std::string path_;
-    Json callImpl(const std::string& name, const Json& a);
+    Json callImpl(const std::string& name, const Json& a, const std::function<void()>& beginEdit);
 
     // ---- lookups ----
     PartInst& findPart(const Json& ref) {
-        if (ref.isNumber()) {
+        if (isInt(ref) && ref.num() > 0) {
             if (auto* p = doc_.part(ref.i())) return *p;
         } else if (ref.isString()) {
             for (auto& p : doc_.parts) if (p.label == ref.str() || std::to_string(p.id) == ref.str()) return p;
@@ -142,8 +184,11 @@ private:
         return t;
     }
     static int findPin(const PartInst& p, const Json& ref) {
+        if (!p.def) fail("part " + p.label + " has no definition");
+        if (!ref.isString() && (!isInt(ref) || ref.num() < 1)) fail("pin index must be a positive integer");
         const auto& pins = p.def->pins;
-        std::string tok = ref.isString() ? ref.str() : ref.dump();
+        std::string tok = ref.isString() ? ref.str() : std::to_string(ref.i());
+        if (tok.empty()) fail("pin or hole reference cannot be empty");
         for (size_t i = 0; i < pins.size(); i++) if (pins[i].id == tok) return (int)i;
         for (size_t i = 0; i < pins.size(); i++) if (pins[i].name == tok) return (int)i;
         for (size_t i = 0; i < pins.size(); i++) {
@@ -153,7 +198,7 @@ private:
         for (size_t i = 0; i < pins.size(); i++) if (lower(pins[i].name) == lower(tok) || lower(pins[i].id) == lower(tok)) return (int)i;
         // "OE" finds the active-low pin "~OE"
         for (size_t i = 0; i < pins.size(); i++) if (pins[i].name.size() > 1 && pins[i].name[0] == '~' && lower(pins[i].name.substr(1)) == lower(tok)) return (int)i;
-        if (ref.isNumber() && ref.i() >= 1 && ref.i() <= (int)pins.size()) return ref.i() - 1;
+        if (ref.isNumber() && static_cast<size_t>(ref.i()) <= pins.size()) return ref.i() - 1;
         if (p.def->isBreadboard) {
             int cols = 0, rail = 0;
             for (auto& pin : pins) {
@@ -252,11 +297,10 @@ private:
         bool init = false;
         float x0 = 0, x = 0, y = 0, rowH = 0;
     };
-    Cursor cursor_[NUM_VIEWS];
-    void resetCursors() { for (auto& c : cursor_) c = Cursor(); }
+    std::array<Cursor, NUM_VIEWS> cursor_{};
+    void resetCursors() { cursor_ = {}; }
 
-    Vec2 freeSpot(int view, const PartDef& def) {
-        Cursor& c = cursor_[view];
+    Vec2 freeSpot(int view, const PartDef& def, Cursor& c) const {
         if (!c.init) {
             float minX = 1e9f, maxY = -1e9f;
             for (auto& p : doc_.parts) {
@@ -302,7 +346,7 @@ private:
     static std::string text(const Json& j) { return j.dump(1); }
 };
 
-Json Server::tools() const {
+Json buildToolList() {
     Json t = Json::array();
     auto add = [&](const char* name, const char* desc, Json in) {
         Json j = Json::object();
@@ -311,8 +355,16 @@ Json Server::tools() const {
         j.set("inputSchema", in);
         t.push(j);
     };
-    Json partRef = prop("string", "Part label (e.g. \"R1\") or numeric id");
-    Json pinRef = prop("string", "Pin id or name (e.g. \"anode\", \"GPIO2\", \"D13\", \"pin0\"); see get_part_info");
+    auto stringOrInteger = [](const char* desc) {
+        Json j = prop("string", desc);
+        Json types = Json::array();
+        types.push("string");
+        types.push("integer");
+        j.set("type", std::move(types));
+        return j;
+    };
+    Json partRef = stringOrInteger("Part label (e.g. \"R1\") or numeric id");
+    Json pinRef = stringOrInteger("Pin id or name (e.g. \"anode\", \"GPIO2\", \"D13\", \"pin0\"); see get_part_info");
     add("list_parts",
         "Search the parts library (resistors, LEDs, ICs, Arduino/ESP32/Raspberry Pi boards, sensors, displays, breadboards…). "
         "Returns type ids to use with add_part.",
@@ -352,7 +404,7 @@ Json Server::tools() const {
         schema({{"title", prop("string", "Design title")}, {"notes", prop("string", "Project description")}}));
     add("open_design", "Open a .dez file.", schema({{"path", prop("string", "Path to a .dez file")}}, {"path"}));
     add("load_example", "Load a built-in example (LED with battery, Arduino LED, 555 blinker, ESP32 blink, Raspberry Pi LED, …).",
-        schema({{"name", prop("string", "Example title or index; omit to list examples")}}));
+        schema({{"name", stringOrInteger("Example title or index; omit to list examples")}}));
     add("save_design",
         "Save the design as a .dez file (open it in the designElectronics app on any device). Every save is also kept as a version "
         "in the app's Version History.",
@@ -398,7 +450,7 @@ Json Server::tools() const {
                 {"views", prop("array", "Any of breadboard, schematic, pcb")},
                 {"color", prop("string", "Breadboard wire colour, e.g. #dc3232")}},
                {"from_part", "from_pin", "to_part", "to_pin"}));
-    add("remove_wire", "Delete a wire by id (see get_design wires).", schema({{"wire", prop("number", "Wire id")}}, {"wire"}));
+    add("remove_wire", "Delete a wire by id (see get_design wires).", schema({{"wire", prop("integer", "Wire id")}}, {"wire"}));
     add("simulate",
         "Run the real-time circuit simulator. Returns LED brightness (0–1), multimeter readings, motor/buzzer activity, "
         "damaged parts and warnings, and net voltages. Dev boards drive the pins listed in their 'outputs' property "
@@ -417,26 +469,62 @@ Json Server::tools() const {
     return t;
 }
 
-// Tools that change the design get undo checkpoints / redraws in the app.
-Json Server::call(const std::string& name, const Json& a) {
-    static const std::set<std::string> readOnly = {"list_parts", "get_part_info", "get_design", "simulate", "run_drc", "export",
-                                                  "list_part_models", "get_part_model", "export_part_model",
-                                                  "import_part_model", "delete_part_model"};
-    bool edits = !readOnly.count(name);
-    bool replaces = name == "new_design" || name == "open_design" || name == "load_example";
-    if (edits && beforeEdit) beforeEdit();
-    struct After {
-        Server* s;
-        bool edits, replaces;
-        ~After() {
-            if (edits && s->afterEdit) s->afterEdit();
-            if (replaces && s->onReplaced) s->onReplaced();
-        }
-    } after{this, edits, replaces};
-    return callImpl(name, a);
+const Json& Server::tools() {
+    static const Json t = buildToolList();
+    return t;
 }
 
-Json Server::callImpl(const std::string& name, const Json& a) {
+bool matchesType(const Json& value, const std::string& type) {
+    if (type == "array") return value.isArray();
+    if (type == "object") return value.isObject();
+    if (type == "string") return value.isString();
+    if (type == "boolean") return value.type() == Json::Bool;
+    if (type == "number") return value.isNumber() && std::isfinite(value.num());
+    if (type == "integer") return isInt(value);
+    return false;
+}
+
+// Check the existing tool contract, without coercing wrong shapes to defaults.
+// Leave optional unknown fields alone and validate tool-specific values locally.
+void validateToolCall(const std::string& name, const Json& a) {
+    for (const auto& tool : Server::tools().items()) {
+        if (tool["name"].str() != name) continue;
+        if (!a.isObject()) fail("arguments must be an object");
+        const auto& input = tool["inputSchema"];
+        for (const auto& key : input["required"].items())
+            if (!a.has(key.str().c_str())) fail("missing required argument '" + key.str() + "'");
+        for (const auto& [key, spec] : input["properties"].members()) {
+            if (!a.has(key.c_str())) continue;
+            const auto& value = a[key];
+            const auto& type = spec["type"];
+            bool valid = type.isArray() ? std::any_of(type.items().begin(), type.items().end(), [&](const Json& t) {
+                return matchesType(value, t.str());
+            }) : matchesType(value, type.str());
+            if (!valid) fail("invalid type for argument '" + key + "' (expected " + type.dump() + ")");
+        }
+        return;
+    }
+    fail("unknown tool '" + name + "'");
+}
+
+Json Server::call(const std::string& name, const Json& a) {
+    validateToolCall(name, a);
+    bool editing = false;
+    // Mutators call this only after checks/staging, immediately before changing doc_.
+    auto beginEdit = [&]() {
+        if (editing) return;
+        if (beforeEdit) beforeEdit();
+        editing = true;
+    };
+    Json out = callImpl(name, a, beginEdit);
+    if (editing) {
+        if (afterEdit) afterEdit();
+        if (onReplaced && (name == "new_design" || name == "open_design" || name == "load_example")) onReplaced();
+    }
+    return out;
+}
+
+Json Server::callImpl(const std::string& name, const Json& a, const std::function<void()>& beginEdit) {
     if (name == "list_parts") {
         std::string q = lower(a["query"].str()), cat = lower(a["category"].str());
         std::vector<std::string> words;
@@ -682,6 +770,7 @@ Json Server::callImpl(const std::string& name, const Json& a) {
         return r;
     }
     if (name == "new_design") {
+        beginEdit();
         doc_.clear();
         resetCursors();
         doc_.title = a["title"].str("Untitled");
@@ -701,6 +790,11 @@ Json Server::callImpl(const std::string& name, const Json& a) {
         Document d;
         std::string err;
         if (!d.deserialize(txt, &err)) fail("not a designElectronics file: " + err);
+        // The current GUI cache keys off this counter, not document identity.
+        // Reserve space for the live afterEdit hook's additional change tick.
+        if (doc_.revision >= std::numeric_limits<int>::max() - 1) fail("design revision out of range");
+        d.revision = doc_.revision + 1;
+        beginEdit();
         doc_ = std::move(d);
         resetCursors();
         path_ = p;
@@ -718,9 +812,15 @@ Json Server::callImpl(const std::string& name, const Json& a) {
         int idx = -1;
         const Json& n = a["name"];
         for (size_t i = 0; i < ex.size(); i++) if (lower(ex[i].title) == lower(n.str())) idx = (int)i;
-        if (idx < 0 && n.isNumber()) idx = n.i();
-        if (idx < 0 && !n.str().empty() && std::isdigit((unsigned char)n.str()[0])) idx = std::atoi(n.str().c_str());
+        if (idx < 0 && n.isNumber()) idx = n.i();  // validated as an int
+        if (idx < 0 && n.isString()) {
+            const auto& s = n.str();
+            int number = -1;
+            auto result = std::from_chars(s.data(), s.data() + s.size(), number);
+            if (result.ec == std::errc() && result.ptr == s.data() + s.size()) idx = number;
+        }
         if (idx < 0 || idx >= (int)ex.size()) fail("no such example; call load_example without a name to list them");
+        beginEdit();
         doc_.clear();
         resetCursors();
         ex[(size_t)idx].build(doc_);
@@ -732,10 +832,16 @@ Json Server::callImpl(const std::string& name, const Json& a) {
         std::string p = a["path"].str(path_);
         if (p.empty()) fail("give a path ending in .dez");
         if (p.size() < 4 || p.substr(p.size() - 4) != kFileExt) p += kFileExt;
-        doc_.syncWireEnds();
-        history::ensureUid(doc_);
-        std::string data = doc_.serialize(true);
+        // Saving normalizes wire ends and assigns a UID. Do neither to the
+        // current design until the output write succeeds.
+        Document saved = doc_;
+        saved.syncWireEnds();
+        history::ensureUid(saved);
+        std::string data = saved.serialize(true);
         if (!writeTextFile(p, data)) fail("cannot write " + p);
+        beginEdit();
+        doc_.uid = std::move(saved.uid);
+        doc_.wires = std::move(saved.wires);
         path_ = p;
         // saves made by an assistant show up in the app's Version History too
         LocalVersion v = history::record(doc_, data, a["message"].str());
@@ -798,14 +904,22 @@ Json Server::callImpl(const std::string& name, const Json& a) {
     if (name == "add_part") {
         std::string type = a["type"].str();
         if (!isKnownType(type)) fail("unknown part type '" + type + "' (use list_parts)");
-        PartDefPtr def = getPartDef(type, propsFromJson(a["properties"]));
+        const Props props = propsFromJson(a["properties"]);
+        PartDefPtr def = getPartDef(type, props);
         if (!def) fail("invalid properties for " + type);
-        Vec2 spots[NUM_VIEWS];
-        for (int v = 0; v < NUM_VIEWS; v++) if (def->inView(v)) spots[v] = freeSpot(v, *def);
-        PartInst& p = doc_.addPart(type, propsFromJson(a["properties"]), {0, 0});
-        for (int v = 0; v < NUM_VIEWS; v++) p.place[v].pos = spots[v];
-        if (a.has("x") || a.has("y"))
-            for (int v = 0; v < NUM_VIEWS; v++) p.place[v].pos = {a["x"].f(spots[v].x), a["y"].f(spots[v].y)};
+        float x = coordinate(a["x"]), y = coordinate(a["y"]);
+        Xform placements[NUM_VIEWS];
+        // Validate the candidates before also committing the layout cursors.
+        auto nextCursors = cursor_;
+        for (int v = 0; v < NUM_VIEWS; v++) {
+            Vec2 spot = def->inView(v) ? freeSpot(v, *def, nextCursors[v]) : Vec2{};
+            placements[v].pos = {a.has("x") ? x : spot.x, a.has("y") ? y : spot.y};
+            validatePlacement(*def, placements[v], v);
+        }
+        beginEdit();
+        PartInst& p = doc_.addPart(type, props, {0, 0});
+        cursor_ = nextCursors;
+        for (int v = 0; v < NUM_VIEWS; v++) p.place[v].pos = placements[v].pos;
         if (a.has("label")) p.label = a["label"].str();
         doc_.touch();
         Json j = partSummary(p);
@@ -815,18 +929,22 @@ Json Server::callImpl(const std::string& name, const Json& a) {
     }
     if (name == "set_part_properties") {
         PartInst& p = findPart(a["part"]);
+        PartInst updated = p;
+        if (a.has("hidden_in")) {
+            updated.hidden = 0;
+            for (const auto& v : a["hidden_in"].items()) updated.hidden |= 1u << viewFromName(v.str());
+        }
         for (auto& kv : propsFromJson(a["properties"])) {
-            if (kv.first == "code") p.code = kv.second;  // the board's program (Arduino sketch)
-            else p.props[kv.first] = kv.second;
+            if (kv.first == "code") updated.code = kv.second;  // the board's program (Arduino sketch)
+            else updated.props[kv.first] = kv.second;
         }
-        p.refresh();
-        if (!p.def) fail("invalid properties for " + p.type);
-        if (a.has("label")) p.label = a["label"].str();
-        if (a["hidden_in"].isArray()) {
-            p.hidden = 0;
-            for (auto& v : a["hidden_in"].items()) p.hidden |= 1u << viewFromName(v.str());
-        }
-        if (a.has("locked")) p.locked = a["locked"].boolean();
+        updated.refresh();
+        if (!updated.def) fail("invalid properties for " + updated.type);
+        if (a.has("label")) updated.label = a["label"].str();
+        if (a.has("locked")) updated.locked = a["locked"].boolean();
+        for (int v = 0; v < NUM_VIEWS; v++) validatePlacement(*updated.def, updated.place[v], v);
+        beginEdit();
+        p = std::move(updated);
         doc_.syncWireEnds();
         doc_.touch();
         return partSummary(p);
@@ -834,11 +952,15 @@ Json Server::callImpl(const std::string& name, const Json& a) {
     if (name == "move_part") {
         PartInst& p = findPart(a["part"]);
         int v = viewFromName(a["view"].str());
-        Xform& x = p.place[v];
-        if (a.has("x")) x.pos.x = a["x"].f();
-        if (a.has("y")) x.pos.y = a["y"].f();
-        if (a.has("rotation")) x.rot = ((a["rotation"].i() / 90) % 4 + 4) % 4;
+        Xform x = p.place[v];
+        if (a.has("x")) x.pos.x = coordinate(a["x"]);
+        if (a.has("y")) x.pos.y = coordinate(a["y"]);
+        if (a.has("rotation")) x.rot = quarterTurns(a["rotation"]);
         if (a.has("flip")) x.flip = a["flip"].boolean();
+        if (!p.def) fail("part " + p.label + " has no definition");
+        validatePlacement(*p.def, x, v);
+        beginEdit();
+        p.place[v] = x;
         doc_.syncWireEnds();
         doc_.touch();
         return partSummary(p);
@@ -846,13 +968,17 @@ Json Server::callImpl(const std::string& name, const Json& a) {
     if (name == "place_on_breadboard") {
         PartInst& p = findPart(a["part"]);
         PartInst& bb = findPart(a["breadboard"]);
-        if (!bb.def->isBreadboard) fail(bb.label + " is not a breadboard");
+        if (!bb.def || !bb.def->isBreadboard) fail(bb.label + " is not a breadboard");
         int pin = findPin(p, a["pin"]);
-        int hole = bb.def->pinIndex(a["hole"].str());
-        if (hole < 0) findPin(bb, a["hole"]);  // throws with the list of valid holes
-        if (a.has("rotation")) p.place[BB].rot = ((a["rotation"].i() / 90) % 4 + 4) % 4;
-        Vec2 target = bb.pinPos(hole, BB), cur = p.pinPos(pin, BB);
-        p.place[BB].pos = p.place[BB].pos + (target - cur);
+        int hole = findPin(bb, a["hole"]);  // use the resolved index for aliases too
+        if (hole < 0 || static_cast<size_t>(hole) >= bb.def->pins.size()) fail("hole index out of range");
+        Xform x = p.place[BB];
+        if (a.has("rotation")) x.rot = quarterTurns(a["rotation"]);
+        Vec2 target = bb.pinPos(hole, BB), cur = x.apply(p.def->pins[pin].pos[BB]);
+        x.pos = x.pos + (target - cur);
+        validatePlacement(*p.def, x, BB);
+        beginEdit();
+        p.place[BB] = x;
         doc_.syncWireEnds();
         doc_.touch();
         // report where every pin landed and what it now connects to, so shorts are visible
@@ -891,6 +1017,7 @@ Json Server::callImpl(const std::string& name, const Json& a) {
     if (name == "remove_part") {
         PartInst& p = findPart(a["part"]);
         std::string l = p.label;
+        beginEdit();
         doc_.removePart(p.id);
         Json j = Json::object();
         j.set("removed", l);
@@ -908,12 +1035,16 @@ Json Server::callImpl(const std::string& name, const Json& a) {
         }
         uint32_t color = parseColor(a["color"].str("#418ce1"));
         int paId = pa.id, pbId = pb.id;
+        bool wired = false;
         for (int v : views) {
             const PartInst* A = doc_.part(paId);
             const PartInst* B = doc_.part(pbId);
             if (!A->inView(v) || !B->inView(v)) continue;
+            beginEdit();
             addWire(v, *A, ia, *B, ib, color);
+            wired = true;
         }
+        if (!wired) fail("no requested view supports both parts");
         Connectivity c = conn();
         const PartInst* A = doc_.part(paId);
         Json j = Json::object();
@@ -922,10 +1053,12 @@ Json Server::callImpl(const std::string& name, const Json& a) {
         return j;
     }
     if (name == "remove_wire") {
-        if (!doc_.wire(a["wire"].i())) fail("no wire " + a["wire"].dump());
-        doc_.removeWire(a["wire"].i());
+        int id = a["wire"].i();  // validated as an int
+        if (id <= 0 || !doc_.wire(id)) fail("no wire " + a["wire"].dump());
+        beginEdit();
+        doc_.removeWire(id);
         Json j = Json::object();
-        j.set("removed", a["wire"].i());
+        j.set("removed", id);
         return j;
     }
     if (name == "simulate") {
@@ -1013,6 +1146,7 @@ Json Server::callImpl(const std::string& name, const Json& a) {
         for (auto& p : doc_.parts) if (p.def->isBoard) hasBoard = true;
         if (!hasBoard) fail("add a PCB board first: add_part type pcb_board with properties width/height in mm, then move it under the parts in the pcb view");
         Connectivity c = conn();
+        beginEdit();
         RouteResult rr = autoroute(doc_, c, true);
         doc_.touch();
         Json j = Json::object();
@@ -1113,11 +1247,14 @@ Json Server::handle(const Json& msg, bool& reply) {
         item.set("type", "text");
         Json r = Json::object();
         try {
-            const Json& args = p["arguments"].isObject() ? p["arguments"] : Json::object();
-            std::string name = p["name"].str();
+            if (!p.isObject()) fail("tools/call params must be an object");
+            if (!p["name"].isString() || p["name"].str().empty()) fail("tool name must be a nonempty string");
+            const Json args = p.has("arguments") ? p["arguments"] : Json::object();
+            const std::string& name = p["name"].str();
             std::string out;
             bool isErr = false, answered = false;
             if (forward) {
+                validateToolCall(name, args);
                 Forward f = forward(name, args, out, isErr);
                 answered = f != Forward::kNoApp;
                 if (f == Forward::kFailed) {
@@ -1127,6 +1264,7 @@ Json Server::handle(const Json& msg, bool& reply) {
             }
             if (!answered) {  // this server's own design
                 out = text(call(name, args));
+                if (onLocalSuccess) onLocalSuccess(name, args);
                 isErr = false;
             }
             item.set("text", out);
@@ -1243,8 +1381,6 @@ int runMcpServer(int connectPort, const std::string& token, McpAttach attach) {
             if (appSock == net::kInvalid && !findApp()) {
                 bool required = attach == McpAttach::kRequire;
                 if (everAttached || required) return Server::Forward::kFailed;
-                // Changing anything here would make attaching later lose that work.
-                if (!isReadOnlyTool(name)) privateDesign = true;
                 return Server::Forward::kNoApp;
             }
             Json req = Json::object();
@@ -1252,6 +1388,10 @@ int runMcpServer(int connectPort, const std::string& token, McpAttach attach) {
             req.set("name", name);
             req.set("arguments", args);
             return ask(req, text, isError) ? Server::Forward::kSent : Server::Forward::kFailed;
+        };
+        server.onLocalSuccess = [&](const std::string& name, const Json& args) {
+            // Pin the session only after a successful call of a potentially changing tool.
+            if (!isReadOnlyTool(name) && !(name == "load_example" && !args.has("name"))) privateDesign = true;
         };
         if (attach == McpAttach::kAuto) {
             findApp();  // attach now when the app is there
