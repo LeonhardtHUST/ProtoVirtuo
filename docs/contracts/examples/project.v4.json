@@ -7,7 +7,7 @@
     {
       "kind": "component",
       "id": "demo_resistor_1k",
-      "content_hash": "9b1d18d93aeba91999882656496ae68a05534be711db615e438112003a4270f8",
+      "content_hash": "920360dc7c53bd42daa8d1a58551c793c289573cba65124dceff0959c9b5976d",
       "variant": "default",
       "document": {
         "format": "ProtoVirtuo-part",
@@ -24,7 +24,8 @@
           },
           "editable_properties": [
             "resistance"
-          ]
+          ],
+          "id": "default"
         },
         "electrical": {
           "model": "resistor",
@@ -170,7 +171,7 @@
       "definition": {
         "kind": "component",
         "id": "demo_resistor_1k",
-        "content_hash": "9b1d18d93aeba91999882656496ae68a05534be711db615e438112003a4270f8",
+        "content_hash": "920360dc7c53bd42daa8d1a58551c793c289573cba65124dceff0959c9b5976d",
         "variant": "default"
       },
       "label": "R1",
@@ -215,11 +216,20 @@
       "net_scope": {
         "kind": "global"
       }
+    },
+    {
+      "part": 1,
+      "pin": "2",
+      "name": "CLK",
+      "net_scope": {
+        "kind": "local",
+        "id": "seed_scope"
+      }
     }
   ],
   "ports": [
     {
-      "id": "in",
+      "id": 2,
       "name": "IN",
       "binding": {
         "kind": "pin",
@@ -231,5 +241,26 @@
   "groups": [],
   "notes": [],
   "annotations": [],
-  "images": {}
+  "images": {},
+  "junctions": [],
+  "assembly_instances": [
+    {
+      "id": 1,
+      "members": {
+        "parts": [
+          1
+        ],
+        "wires": [],
+        "notes": [],
+        "annotations": [],
+        "junctions": [],
+        "ports": [
+          2
+        ]
+      },
+      "scope_ids": [
+        "seed_scope"
+      ]
+    }
+  ]
 }

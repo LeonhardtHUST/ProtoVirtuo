@@ -11,7 +11,7 @@
     {
       "kind": "component",
       "id": "demo_resistor_1k",
-      "content_hash": "9b1d18d93aeba91999882656496ae68a05534be711db615e438112003a4270f8",
+      "content_hash": "920360dc7c53bd42daa8d1a58551c793c289573cba65124dceff0959c9b5976d",
       "variant": "default",
       "document": {
         "format": "ProtoVirtuo-part",
@@ -28,7 +28,8 @@
           },
           "editable_properties": [
             "resistance"
-          ]
+          ],
+          "id": "default"
         },
         "electrical": {
           "model": "resistor",
@@ -171,7 +172,7 @@
     {
       "kind": "component",
       "id": "demo_resistor_10k",
-      "content_hash": "188533eecd814c5dee1111b13c675adb347ac0f9ec26d767a851246816288b44",
+      "content_hash": "6b837842245cb097cb31ff04a71cf5a251b7cb8d7a1f5b96d6f93c6a412af456",
       "variant": "default",
       "document": {
         "format": "ProtoVirtuo-part",
@@ -188,7 +189,8 @@
           },
           "editable_properties": [
             "resistance"
-          ]
+          ],
+          "id": "default"
         },
         "electrical": {
           "model": "resistor",
@@ -327,6 +329,59 @@
           }
         }
       }
+    },
+    {
+      "kind": "component",
+      "id": "demo_clock_symbol",
+      "content_hash": "cdb16b9bba5065517752d6fed901c7e3599de2b5e94e2bfb522f0dab830c4396",
+      "variant": "default",
+      "document": {
+        "format": "ProtoVirtuo-part",
+        "version": 3,
+        "meta": {
+          "id": "demo_clock_symbol",
+          "name": "Clock symbol",
+          "version": "1.0.0"
+        },
+        "electrical": {
+          "capabilities": [
+            "wireable_only"
+          ]
+        },
+        "part": {
+          "type": "demo_clock_symbol",
+          "title": "Clock symbol",
+          "category": "Schematic",
+          "labelPrefix": "N",
+          "netProp": "net",
+          "views": [
+            "schematic"
+          ],
+          "properties": {
+            "net": "CLK"
+          },
+          "pins": [
+            {
+              "id": "signal",
+              "name": "Signal",
+              "schematic": [
+                0,
+                0
+              ]
+            }
+          ],
+          "buses": [],
+          "holes": [],
+          "graphics": {
+            "breadboard": [],
+            "schematic": [],
+            "pcb": []
+          }
+        },
+        "variant": {
+          "id": "default"
+        }
+      }
     }
   ],
   "assembly": {
@@ -350,7 +405,7 @@
         "definition": {
           "kind": "component",
           "id": "demo_resistor_1k",
-          "content_hash": "9b1d18d93aeba91999882656496ae68a05534be711db615e438112003a4270f8",
+          "content_hash": "920360dc7c53bd42daa8d1a58551c793c289573cba65124dceff0959c9b5976d",
           "variant": "default"
         },
         "label": "R1",
@@ -389,7 +444,7 @@
         "definition": {
           "kind": "component",
           "id": "demo_resistor_10k",
-          "content_hash": "188533eecd814c5dee1111b13c675adb347ac0f9ec26d767a851246816288b44",
+          "content_hash": "6b837842245cb097cb31ff04a71cf5a251b7cb8d7a1f5b96d6f93c6a412af456",
           "variant": "default"
         },
         "label": "R2",
@@ -422,6 +477,33 @@
             "flip": false
           }
         }
+      },
+      {
+        "local_id": "clock",
+        "definition": {
+          "kind": "component",
+          "id": "demo_clock_symbol",
+          "content_hash": "cdb16b9bba5065517752d6fed901c7e3599de2b5e94e2bfb522f0dab830c4396",
+          "variant": "default"
+        },
+        "label": "CLK",
+        "properties": {
+          "net": "clk"
+        },
+        "placement": {
+          "schematic": {
+            "at": [
+              500,
+              300
+            ],
+            "rotation": 0,
+            "flip": false
+          }
+        },
+        "net_scope": {
+          "kind": "local",
+          "id": "isolated_demo"
+        }
       }
     ],
     "wires": [
@@ -434,15 +516,39 @@
             0
           ],
           [
+            200,
+            0
+          ]
+        ],
+        "from": {
+          "kind": "pin",
+          "part": "r1",
+          "pin": "2"
+        },
+        "to": {
+          "kind": "junction",
+          "junction": "j1"
+        }
+      },
+      {
+        "local_id": "w2",
+        "view": "schematic",
+        "points": [
+          [
+            200,
+            0
+          ],
+          [
             300,
             0
           ]
         ],
         "from": {
-          "part": "r1",
-          "pin": "2"
+          "kind": "junction",
+          "junction": "j1"
         },
         "to": {
+          "kind": "pin",
           "part": "r2",
           "pin": "1"
         }
@@ -450,31 +556,31 @@
     ],
     "ports": [
       {
-        "id": "in",
         "name": "IN",
         "binding": {
           "kind": "pin",
           "part": "r1",
           "pin": "1"
-        }
+        },
+        "local_id": "in"
       },
       {
-        "id": "out",
         "name": "OUT",
         "binding": {
           "kind": "pin",
           "part": "r2",
           "pin": "2"
-        }
+        },
+        "local_id": "out"
       },
       {
-        "id": "tap",
         "name": "Tap",
         "binding": {
           "kind": "wire_end",
           "wire": "w1",
           "end": 1
-        }
+        },
+        "local_id": "tap"
       }
     ],
     "named_nets": [
@@ -486,11 +592,30 @@
           "kind": "local",
           "id": "isolated_demo"
         }
+      },
+      {
+        "part": "r2",
+        "pin": "2",
+        "name": "CLK",
+        "net_scope": {
+          "kind": "local",
+          "id": "isolated_demo"
+        }
       }
     ],
     "groups": [],
     "notes": [],
     "annotations": [],
-    "images": {}
+    "images": {},
+    "junctions": [
+      {
+        "local_id": "j1",
+        "view": "schematic",
+        "at": [
+          200,
+          0
+        ]
+      }
+    ]
   }
 }

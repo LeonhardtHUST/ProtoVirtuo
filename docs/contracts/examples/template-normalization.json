@@ -1,0 +1,98 @@
+{
+  "source_utf8": "{\n  \"format\": \"protovirtuo-template\",\n  \"version\": 1,\n  \"meta\": {\n    \"id\": \"demo_phase\",\n    \"name\": \"Phase vector\",\n    \"version\": \"1\"\n  },\n  \"grid\": {\n    \"unit\": \"mil\",\n    \"pitch_mil\": 100,\n    \"anchor_pin\": \"a1\",\n    \"rotations\": [\n      0,\n      90,\n      180,\n      270\n    ],\n    \"mirror\": true\n  },\n  \"part\": {\n    \"type\": \"demo_phase\",\n    \"title\": \"Phase vector\",\n    \"category\": \"Breadboards\",\n    \"views\": [\n      \"breadboard\"\n    ],\n    \"isBreadboard\": true,\n    \"pins\": [\n      {\n        \"id\": \"a1\",\n        \"name\": \"a1\",\n        \"breadboard\": [\n          50,\n          -25\n        ],\n        \"schematic\": [\n          0,\n          0\n        ]\n      },\n      {\n        \"id\": \"a2\",\n        \"name\": \"a2\",\n        \"breadboard\": [\n          150,\n          -25\n        ],\n        \"schematic\": [\n          0,\n          0\n        ]\n      }\n    ],\n    \"buses\": [\n      [\n        \"a1\",\n        \"a2\"\n      ]\n    ],\n    \"holes\": [],\n    \"graphics\": {\n      \"breadboard\": [\n        {\n          \"k\": \"rect\",\n          \"a\": [\n            10,\n            -60\n          ],\n          \"b\": [\n            190,\n            10\n          ],\n          \"w\": 3\n        }\n      ],\n      \"schematic\": [],\n      \"pcb\": []\n    }\n  },\n  \"regions\": [\n    {\n      \"id\": \"pair\",\n      \"at\": [\n        100,\n        -25\n      ]\n    }\n  ],\n  \"local_path\": \"input-only\"\n}\n",
+  "input_digest": "66625a9e204edc428ba0e6a888200d0bc190de7778a06e7a16449f8f137c5354",
+  "normalized": {
+    "format": "protovirtuo-template",
+    "version": 1,
+    "meta": {
+      "id": "demo_phase",
+      "name": "Phase vector",
+      "version": "1"
+    },
+    "grid": {
+      "unit": "mil",
+      "pitch_mil": 100,
+      "anchor_pin": "a1",
+      "rotations": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "mirror": true
+    },
+    "part": {
+      "type": "demo_phase",
+      "title": "Phase vector",
+      "category": "Breadboards",
+      "views": [
+        "breadboard"
+      ],
+      "isBreadboard": true,
+      "pins": [
+        {
+          "id": "a1",
+          "name": "a1",
+          "breadboard": [
+            0,
+            0
+          ],
+          "schematic": [
+            0,
+            0
+          ]
+        },
+        {
+          "id": "a2",
+          "name": "a2",
+          "breadboard": [
+            100,
+            0
+          ],
+          "schematic": [
+            0,
+            0
+          ]
+        }
+      ],
+      "buses": [
+        [
+          "a1",
+          "a2"
+        ]
+      ],
+      "holes": [],
+      "graphics": {
+        "breadboard": [
+          {
+            "k": "rect",
+            "a": [
+              -40,
+              -35
+            ],
+            "b": [
+              140,
+              35
+            ],
+            "w": 3
+          }
+        ],
+        "schematic": [],
+        "pcb": []
+      }
+    },
+    "regions": [
+      {
+        "id": "pair",
+        "at": [
+          50,
+          0
+        ]
+      }
+    ],
+    "variant": {
+      "id": "default"
+    }
+  },
+  "normalized_digest": "bcbad9879bca9ac5e3722c787b3ea4d2111d3da9dcf361fb6e5f06bf9f148d4d"
+}

@@ -26,8 +26,8 @@ This ledger tracks the plan's A01–A19, not mere task activation. `PARTIAL` mea
 
 ## Resume points
 
-1. **T01:** Get a non-cancelled review for regenerating the revised shape/hash/receipt fixtures. The separate legacy GND oracle now runs; the previously committed sample checker still verifies the provisional examples, not the revised format. Verify the new vectors and close consumer review before freezing.
-2. **T04/T05:** Separate parser/registry and storage leases start in parallel after T01; T06 additionally needs T04. Consumer consultations are read-only and do not authorize early implementation.
+1. **T01:** Frozen after the approved examples, independent review and reported consumer clarification. The [fixture checker](../../tests/contracts/check_examples.py) and old GND oracle pass; neither is a new production parser or transaction test.
+2. **T04/T05:** Separate parser/registry and storage leases can start in parallel from the frozen commit; T06 and T07 additionally need T04.
 3. **T19:** The reviewed T02 configuration is integrated locally; actual updater evidence still requires an authorized downstream run. No rollout happened in T02.
 
 No remote rename, push, tag, updater activation or release is authorized by this ledger.

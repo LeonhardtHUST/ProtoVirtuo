@@ -11,13 +11,13 @@
     {
       "kind": "component",
       "id": "demo_resistor_1k",
-      "content_hash": "9b1d18d93aeba91999882656496ae68a05534be711db615e438112003a4270f8",
+      "content_hash": "920360dc7c53bd42daa8d1a58551c793c289573cba65124dceff0959c9b5976d",
       "variant": "default"
     },
     {
       "kind": "component",
       "id": "demo_resistor_10k",
-      "content_hash": "188533eecd814c5dee1111b13c675adb347ac0f9ec26d767a851246816288b44",
+      "content_hash": "6b837842245cb097cb31ff04a71cf5a251b7cb8d7a1f5b96d6f93c6a412af456",
       "variant": "default"
     }
   ],
@@ -25,7 +25,7 @@
     {
       "kind": "component",
       "id": "demo_resistor_1k",
-      "content_hash": "9b1d18d93aeba91999882656496ae68a05534be711db615e438112003a4270f8",
+      "content_hash": "920360dc7c53bd42daa8d1a58551c793c289573cba65124dceff0959c9b5976d",
       "variant": "default",
       "document": {
         "format": "ProtoVirtuo-part",
@@ -42,7 +42,8 @@
           },
           "editable_properties": [
             "resistance"
-          ]
+          ],
+          "id": "default"
         },
         "electrical": {
           "model": "resistor",
@@ -185,7 +186,7 @@
     {
       "kind": "component",
       "id": "demo_resistor_10k",
-      "content_hash": "188533eecd814c5dee1111b13c675adb347ac0f9ec26d767a851246816288b44",
+      "content_hash": "6b837842245cb097cb31ff04a71cf5a251b7cb8d7a1f5b96d6f93c6a412af456",
       "variant": "default",
       "document": {
         "format": "ProtoVirtuo-part",
@@ -202,7 +203,8 @@
           },
           "editable_properties": [
             "resistance"
-          ]
+          ],
+          "id": "default"
         },
         "electrical": {
           "model": "resistor",
