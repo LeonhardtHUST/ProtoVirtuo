@@ -376,3 +376,70 @@ bool userPartModel(const std::string& type, PartModel& out) {
     out = it->second;
     return true;
 }
+
+namespace pv {
+ResourceValidationOptions classicPartResourceOptions() {
+    ResourceValidationOptions options;
+    options.allowLegacyComponent = true;
+    options.knownBuiltinLegacyType = [](std::string_view type) { return isBuiltinPartType(std::string(type)); };
+    options.resolveLegacyBlock = [](const Json& wrapper, Json& part, std::string& error) {
+        // Only the recognized v1/v2 block-only path gets here. In particular no
+        // markerless data may be guessed as a block, and stray top-level `type`
+        // cannot redirect the classic parser away from the entrusted block.
+        Json block = wrapper;
+        block.erase("type");
+        PartModel resolved;
+        if (!partModelFromJson(block,resolved,&error)) return false;
+        part = partDefToJson(resolved.def);
+        return true;
+    };
+    return options;
+}
+
+bool partModelFromSnapshot(const ResourceSnapshot& snapshot, PartModel& out, std::string* error) {
+    if (!snapshot || snapshot->ref().kind != ResourceKind::Component) {
+        if (error) *error = "COMPONENT_SNAPSHOT_REQUIRED";
+        return false;
+    }
+    PartModel candidate;
+    const auto& descriptor = snapshot->projection();
+    if (!partDefFromJson(descriptor["part"],candidate.def,error)) return false;
+    const auto& meta = descriptor["meta"];
+    candidate.meta.id = snapshot->ref().id;
+    candidate.meta.name = meta["name"].str(candidate.def.title);
+    candidate.meta.category = meta["category"].str(candidate.def.category);
+    candidate.meta.datasheet = meta["datasheet"].str(candidate.def.datasheet);
+    candidate.meta.author = meta["author"].str();
+    candidate.meta.created = meta["created"].str();
+    candidate.meta.source = meta["source"].str();
+    candidate.meta.notes = meta["notes"].str();
+    for (const auto& tag : meta["tags"].items()) if (tag.isString()) candidate.meta.tags.push_back(tag.str());
+    // Reading a snapshot does not authorize an override or register it by type.
+    candidate.block = descriptor["block"].str();
+    out = std::move(candidate);
+    return true;
+}
+
+bool legacyPartDescriptor(const ResourceSnapshot& snapshot, Json& out, std::string* error) {
+    auto fail = [&] { if (error) *error = "LEGACY_BEHAVIOR_UNREPRESENTABLE"; return false; };
+    if (!snapshot || snapshot->ref().kind != ResourceKind::Component) return fail();
+    const auto& doc = snapshot->projection();
+    // Native electrical behavior is not inferred from labels or part.type;
+    // T09 must supply a behavior-aware adapter for native definitions.
+    if (doc["compatibility"]["legacy_type"].str().empty() || doc.has("electrical")) return fail();
+    PartModel frozen;
+    if (!partModelFromSnapshot(snapshot,frozen,error)) return fail();
+    // The v2 descriptor carries a resolved part, so old readers need neither
+    // the mutable global registry nor the original datasheet block to load it.
+    Json candidate = Json::object();
+    candidate.set("format","designElectronics-part");
+    candidate.set("version",2);
+    candidate.set("part",doc["part"]);
+    PartModel replay;
+    std::string before, after;
+    if (!partModelFromJson(candidate,replay,error) ||
+        !partDefToJson(frozen.def).canonicalize(before) || !partDefToJson(replay.def).canonicalize(after) || before != after) return fail();
+    out = std::move(candidate);
+    return true;
+}
+} // namespace pv
