@@ -71,6 +71,8 @@ set(DE_SOURCES
   src/panels_ai.cpp
   src/partdata.cpp
   src/partmodels.cpp
+  src/resources/resource_types.h
+  src/commands/command_types.h
   src/image.cpp
   src/image_impl.cpp
 )
@@ -217,6 +219,16 @@ endif()
 target_link_libraries(${DE_TARGET} PRIVATE SDL3_ttf::SDL3_ttf SDL3::SDL3 de_webp)
 if(NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
   target_link_libraries(${DE_TARGET} PRIVATE ${CMAKE_DL_LIBS})
+endif()
+
+# Contract tests have no SDL runtime or application-user-data dependency.
+if(NOT CMAKE_CROSSCOMPILING)
+  include(CTest)
+  if(BUILD_TESTING)
+    add_executable(pv_contract_types_test tests/contracts/types.cpp)
+    target_include_directories(pv_contract_types_test PRIVATE src)
+    add_test(NAME pv_contract_types COMMAND pv_contract_types_test)
+  endif()
 endif()
 
 # Windows: SDL is linked as a DLL, so copy the runtime next to the executable.

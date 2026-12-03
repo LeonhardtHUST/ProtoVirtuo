@@ -3642,8 +3642,13 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
 #endif
         if (a == "--export-examples") return exportExamples(next()) == 0 ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
         if (a == "--export-i18n") return exportI18n(next()) == 0 ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
-        if (a == "--screenshot") g_shot.out = next();
-        else if (a == "--example") g_shot.example = std::atoi(next().c_str());
+        if (a == "--screenshot") {
+            g_shot.out = next();
+            if (g_shot.out.empty() || g_shot.out.rfind("--", 0) == 0) {
+                std::fputs("--screenshot requires an output path\n", stderr);
+                return SDL_APP_FAILURE;
+            }
+        } else if (a == "--example") g_shot.example = std::atoi(next().c_str());
         else if (a == "--view") { std::string v = next(); g_shot.view = (v == "sch" || v == "schematic") ? SCH : v == "pcb" ? PCB : BB; }
         else if (a == "--sim") g_shot.sim = true;
         else if (a == "--autoroute") g_shot.route = true;
@@ -3977,8 +3982,13 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
         if (g_frame >= g_shot.frames && !waitAI) {
             // Render one more frame and capture it before presenting.
             app->capturePath = g_shot.out;
-            app->iterate();
-            bool ok = app->captureOk;
+            app->captureOk = false;
+            const SDL_AppResult captureFrame = app->iterate();
+            const bool ok = captureFrame == SDL_APP_CONTINUE && app->captureOk;
+            const char* videoDriver = SDL_GetCurrentVideoDriver();
+            const char* renderer = SDL_GetRendererName(app->ren);
+            printf("gui_render: video=%s renderer=%s\n", videoDriver ? videoDriver : "unknown",
+                   renderer ? renderer : "unknown");
             printf("%s %s\n", ok ? "saved" : "FAILED", g_shot.out.c_str());
             app->ensureConn();
             RoutingStatus st;
@@ -3987,7 +3997,7 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
                    app->selParts.size() + app->selWires.size(), app->undoStack.size(), st.routedNets, st.nets);
             for (auto& w : app->doc.wires) printf("  wire %d view %d ends %d:%d -> %d:%d\n", w.id, w.view, w.ends[0].part, w.ends[0].pin, w.ends[1].part, w.ends[1].pin);
             app->savedRevision = app->doc.revision;  // don't prompt
-            return SDL_APP_SUCCESS;
+            return ok ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
         }
     }
     return app->iterate();

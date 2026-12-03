@@ -1,0 +1,346 @@
+{
+  "format": "protovirtuo-bundle",
+  "version": 1,
+  "kind": "catalog",
+  "meta": {
+    "id": "demo_resistor_catalog",
+    "name": "Sample resistor catalog",
+    "version": "1.0.0"
+  },
+  "members": [
+    {
+      "kind": "component",
+      "id": "demo_resistor_1k",
+      "content_hash": "9b1d18d93aeba91999882656496ae68a05534be711db615e438112003a4270f8",
+      "variant": "default"
+    },
+    {
+      "kind": "component",
+      "id": "demo_resistor_10k",
+      "content_hash": "188533eecd814c5dee1111b13c675adb347ac0f9ec26d767a851246816288b44",
+      "variant": "default"
+    }
+  ],
+  "resources": [
+    {
+      "kind": "component",
+      "id": "demo_resistor_1k",
+      "content_hash": "9b1d18d93aeba91999882656496ae68a05534be711db615e438112003a4270f8",
+      "variant": "default",
+      "document": {
+        "format": "ProtoVirtuo-part",
+        "version": 3,
+        "meta": {
+          "id": "demo_resistor_1k",
+          "name": "示例电阻 1k",
+          "version": "1.0.0"
+        },
+        "variant": {
+          "kind": "resolved",
+          "geometry_properties": {
+            "package": "axial_200mil"
+          },
+          "editable_properties": [
+            "resistance"
+          ]
+        },
+        "electrical": {
+          "model": "resistor",
+          "model_version": 1,
+          "pin_roles": {
+            "1": "passive",
+            "2": "passive"
+          },
+          "pin_mapping": {
+            "a": "1",
+            "b": "2"
+          },
+          "parameters": {
+            "resistance": {
+              "property": "resistance",
+              "unit": "ohm"
+            }
+          },
+          "property_constraints": {
+            "resistance": {
+              "kind": "si_number",
+              "exclusive_min": 0
+            }
+          },
+          "capabilities": [
+            "simulate",
+            "wire"
+          ]
+        },
+        "part": {
+          "type": "demo_resistor_1k",
+          "title": "示例电阻 1k",
+          "category": "Passive",
+          "labelPrefix": "R",
+          "views": [
+            "breadboard",
+            "schematic",
+            "pcb"
+          ],
+          "properties": {
+            "resistance": "1k"
+          },
+          "propertyDefs": [
+            {
+              "key": "resistance",
+              "label": "Resistance",
+              "options": []
+            }
+          ],
+          "pins": [
+            {
+              "id": "1",
+              "name": "1",
+              "breadboard": [
+                -100,
+                0
+              ],
+              "schematic": [
+                -100,
+                0
+              ],
+              "pcb": [
+                -100,
+                0
+              ],
+              "pad": 70,
+              "drill": 38
+            },
+            {
+              "id": "2",
+              "name": "2",
+              "breadboard": [
+                100,
+                0
+              ],
+              "schematic": [
+                100,
+                0
+              ],
+              "pcb": [
+                100,
+                0
+              ],
+              "pad": 70,
+              "drill": 38
+            }
+          ],
+          "buses": [],
+          "holes": [],
+          "graphics": {
+            "breadboard": [
+              {
+                "k": "rect",
+                "a": [
+                  -60,
+                  -30
+                ],
+                "b": [
+                  60,
+                  30
+                ],
+                "stroke": "#202020",
+                "w": 5
+              }
+            ],
+            "schematic": [
+              {
+                "k": "rect",
+                "a": [
+                  -60,
+                  -30
+                ],
+                "b": [
+                  60,
+                  30
+                ],
+                "stroke": "#202020",
+                "w": 5
+              }
+            ],
+            "pcb": [
+              {
+                "k": "rect",
+                "a": [
+                  -60,
+                  -30
+                ],
+                "b": [
+                  60,
+                  30
+                ],
+                "stroke": "#202020",
+                "w": 5
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "component",
+      "id": "demo_resistor_10k",
+      "content_hash": "188533eecd814c5dee1111b13c675adb347ac0f9ec26d767a851246816288b44",
+      "variant": "default",
+      "document": {
+        "format": "ProtoVirtuo-part",
+        "version": 3,
+        "meta": {
+          "id": "demo_resistor_10k",
+          "name": "示例电阻 10k",
+          "version": "1.0.0"
+        },
+        "variant": {
+          "kind": "resolved",
+          "geometry_properties": {
+            "package": "axial_200mil"
+          },
+          "editable_properties": [
+            "resistance"
+          ]
+        },
+        "electrical": {
+          "model": "resistor",
+          "model_version": 1,
+          "pin_roles": {
+            "1": "passive",
+            "2": "passive"
+          },
+          "pin_mapping": {
+            "a": "1",
+            "b": "2"
+          },
+          "parameters": {
+            "resistance": {
+              "property": "resistance",
+              "unit": "ohm"
+            }
+          },
+          "property_constraints": {
+            "resistance": {
+              "kind": "si_number",
+              "exclusive_min": 0
+            }
+          },
+          "capabilities": [
+            "simulate",
+            "wire"
+          ]
+        },
+        "part": {
+          "type": "demo_resistor_10k",
+          "title": "示例电阻 10k",
+          "category": "Passive",
+          "labelPrefix": "R",
+          "views": [
+            "breadboard",
+            "schematic",
+            "pcb"
+          ],
+          "properties": {
+            "resistance": "10k"
+          },
+          "propertyDefs": [
+            {
+              "key": "resistance",
+              "label": "Resistance",
+              "options": []
+            }
+          ],
+          "pins": [
+            {
+              "id": "1",
+              "name": "1",
+              "breadboard": [
+                -100,
+                0
+              ],
+              "schematic": [
+                -100,
+                0
+              ],
+              "pcb": [
+                -100,
+                0
+              ],
+              "pad": 70,
+              "drill": 38
+            },
+            {
+              "id": "2",
+              "name": "2",
+              "breadboard": [
+                100,
+                0
+              ],
+              "schematic": [
+                100,
+                0
+              ],
+              "pcb": [
+                100,
+                0
+              ],
+              "pad": 70,
+              "drill": 38
+            }
+          ],
+          "buses": [],
+          "holes": [],
+          "graphics": {
+            "breadboard": [
+              {
+                "k": "rect",
+                "a": [
+                  -60,
+                  -30
+                ],
+                "b": [
+                  60,
+                  30
+                ],
+                "stroke": "#202020",
+                "w": 5
+              }
+            ],
+            "schematic": [
+              {
+                "k": "rect",
+                "a": [
+                  -60,
+                  -30
+                ],
+                "b": [
+                  60,
+                  30
+                ],
+                "stroke": "#202020",
+                "w": 5
+              }
+            ],
+            "pcb": [
+              {
+                "k": "rect",
+                "a": [
+                  -60,
+                  -30
+                ],
+                "b": [
+                  60,
+                  30
+                ],
+                "stroke": "#202020",
+                "w": 5
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

@@ -17,10 +17,21 @@
 | T00 baseline worker | STARTED | Native DSH managed route `openai-codex/gpt-6.2-sol/medium`; dedicated worktree. Project builds and PNG baselines are separate from preliminary checks. |
 | T02, T08, T13, T14B, T15 worker dispatches | BLOCKED (Flash routing) | Explicit `dsh-opencode-go/deepseek-v4.1-flash` preflight: Host model selection absent or disabled; only the exact parent route is permitted. Provider query also returns `LLM provider "dsh-opencode-go" is not allowed for this Session`. Provider presence elsewhere would not grant Host authorization. No substitute worker was spawned. |
 
+## Session handoff
+
+- The previous execution session remains paused. The current session resumed on the same integration worktree, without changing `main` or the previous session's state.
+- T00 fixtures, probe and [baseline report](baseline.md) were independently reviewed and integrated in `aaedb9d` and `ffd0e27`. The baseline report locates durable local screenshots, trace excerpts and status evidence; fixture hashes are tracked. Follow-up `ego_doctor` readback confirmed `alive=true headless=true`; product Web navigation and isolated browser-context verification were not performed.
+- The recovered T01 skeleton built, but its independent pre-review found freeze blockers in legacy named-net/part compatibility, interoperable wire shapes and operation identity. The revised draft adds explicit compatibility rules, typed operation scope and sample closure/hash vectors; downstream implementation is not yet authorized to treat this draft as frozen. Consumer confirmation and the isolated legacy GND migration-oracle check remain pending.
+- The current Host allowlist includes `dsh-opencode-go/deepseek-v4.1-flash` and `openai-codex/gpt-6.2-sol`. Exact T02 Flash `low`, T00 Sol `medium` and additional T01 contract pre-review Sol `xhigh` preflights passed. The earlier Flash block was specific to the previous session; other task routes still require their own preflight at dispatch.
+- The resumed T00 worker activated but exited without a handoff or an observed change to the baseline checkout. Lead recovered the existing artifacts: both native binaries, both probe captures and legacy/recent GUI reports. The four template goldens matched both captures; all nine recorded commands returned zero on each baseline. Each of the eight GUI captures had a 1280×800 valid PNG, `Created renderer: software`, a successful X11 socket connection and an artifact write in the same application's file trace. These are static renders, not UI interaction or real live-bridge tests. The independent T00 evidence review confirmed both source trees, all goldens, all static renders and the scoped trace observations.
+- The recovered T01 draft compiled in the WSL2 Release build, passed `ctest` (1/1), `--selftest`, strict i18n and the existing stdio MCP and mock/fake bridge tests. The four T01 Xvfb captures reported `x11` and `software`; `--screenshot` with no output path and with a directory as the output both exited `1`. These tests did not exercise new resource or transaction behavior. Local evidence: `/tmp/pv-t01-build.ghlb24.log`, `/tmp/pv-t01-native.Sziqjp`, `/tmp/pv-t01-gui.lMuHQ0`.
+
+- The follow-up T02 route check was denied by the review layer (`review-cancelled`, `next: stop`) despite the earlier successful Host allowlist preflight. No T02 worker or fallback route was started. The targeted standalone legacy GND fixture-and-readback invocation was also denied (`review-cancelled`); only the contract scenario is documented, not the new result.
+
 ## Gate status
 
 | Gate | Status | Reason |
 | --- | --- | --- |
-| G0 | IN PROGRESS | Root Headless rules/runner landed. Old behavior fixture, builds, GUI baselines and review pending. |
-| G1 | NOT RUN | T01 must freeze against the baseline; T02 routing and actual updater evidence pending. |
-| G2–G6 | NOT RUN | Product features and later independent/platform verification pending. |
+| G0 | PASS | Root headless rules/runner, both real WSL2 builds, frozen baseline assets, eight static X11/software screenshots, independent review and durable local evidence. |
+| G1 | IN PROGRESS | T01 builds and contract sample hashes pass; freeze/consumer review and T03 remain open. T02 dispatch is stopped at review approval; actual updater evidence belongs to the release gate. |
+| G2–G6 | NOT RUN | Resource/transaction features and later independent/platform/interactive verification pending. |
