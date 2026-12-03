@@ -27,7 +27,7 @@ This ledger tracks the plan's A01–A19, not mere task activation. `PARTIAL` mea
 ## Resume points
 
 1. **T01:** Frozen after the approved examples, independent review and reported consumer clarification. The [fixture checker](../../tests/contracts/check_examples.py) and old GND oracle pass; neither is a new production parser or transaction test.
-2. **T04/T05:** After the host supplies team AU, preflight and run in parallel: Sol `high` reviewer for T04 candidate `7a98652` plus isolated build registration `cc0aeb2`; Sol `high` builder on the untouched `work/pv-t05` storage lease. The T04 test results do not authorize merging without the independent review. On approval, integrate its implementation and build registration in that order, then rerun the integrated native targets. T06 and T07 wait for that integration. No change to role, tier, or route was used to get around the budget refusal.
+2. **T04/T05:** The original routes resumed in parallel after the user reported clearing the budget block: Sol `high` reviewer for T04 candidate `7a98652` plus isolated build registration `cc0aeb2`, and Sol `high` builder on the `work/pv-t05` storage lease. Wait for their actual outcomes. The T04 test results do not authorize merging without the independent review. On approval, integrate its implementation and build registration in that order, then rerun the integrated native targets. T06 and T07 wait for that integration. No change to role, tier, or route was used to get around the budget refusal.
 3. **T19:** The reviewed T02 configuration is integrated locally; actual updater evidence still requires an authorized downstream run. No rollout happened in T02.
 
 No remote rename, push, tag, updater activation or release is authorized by this ledger.
