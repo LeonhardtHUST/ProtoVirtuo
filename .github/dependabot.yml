@@ -1,0 +1,23 @@
+# Supply-chain updates are limited to GitHub Actions.
+#
+# Dependabot's github-actions ecosystem tracks the `uses:` refs in this
+# repository's workflows. It does not manage the SDL/SDL_ttf sources that CI
+# fetches with `git clone`, vendored third_party/ sources, system packages
+# (libcurl, ngspice), the Emscripten SDK version, or fonts.
+# See docs/DEPENDENCIES.md for the full inventory and update procedures.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Shanghai"
+    open-pull-requests-limit: 5
+    groups:
+      actions-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+    commit-message:
+      prefix: "chore(deps)"
