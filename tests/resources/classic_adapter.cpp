@@ -54,6 +54,20 @@ sim = resistor
         pv::ResourceIssues report;
         CHECK(validateBlock(header+package+pins.substr(0,pins.size()-1),report));
     }
+    auto checkSchematic = [&](const std::string& block, const std::string& firstName, float firstX, float secondX) {
+        auto wrapper = source;
+        wrapper.set("block",block);
+        pv::ResourceIssues report;
+        PartModel classic, frozen;
+        CHECK(partModelFromJson(wrapper,classic,&error));
+        CHECK(pv::partModelFromSnapshot(validateBlock(block,report),frozen,&error));
+        CHECK(frozen.def.pins.size() == 8 && frozen.def.pins[0].name == firstName);
+        CHECK(frozen.def.pins[0].pos[SCH].x == firstX && frozen.def.pins[1].pos[SCH].x == secondX);
+        std::string oldJson, frozenJson;
+        CHECK(partDefToJson(classic.def).canonicalize(oldJson) && partDefToJson(frozen.def).canonicalize(frozenJson) && oldJson == frozenJson);
+    };
+    checkSchematic(header+"DIP-8\npins = 5000 B C D E F G H\nsch = left: 5000\n","5000",0,800);
+    checkSchematic(header+"DIP-8"+pins+"sch = left: 5000 002\n","A",800,0);
     auto rejectBlock = [&](const std::string& bytes, const char* message) {
         pv::ResourceIssues report;
         CHECK(!validateBlock(bytes,report));

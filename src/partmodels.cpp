@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -502,8 +503,9 @@ bool preflightLegacyBlock(std::string_view block, std::string& error) {
             if (key == "sch") field = Continuation::Schematic;
         }
         if (field == Continuation::Other) continue;
-        // Also bound BGA column/positional schematic values before the package
-        // generator's other atoi calls. Only numeric candidate tokens count.
+        // The classic fallback for schematic tokens and BGA columns uses atoi.
+        // A schematic token is tried as a pin name first and is not itself a
+        // count; only guard the representable int range here.
         const auto delimiters = field == Continuation::Pins ? " \t" : " \t:;";
         while (!line.empty()) {
             const auto end = line.find_first_of(delimiters);
@@ -513,8 +515,11 @@ bool preflightLegacyBlock(std::string_view block, std::string& error) {
             if (++words > kMaxLegacyBlockPins || word.size() > kMaxLegacyPinTokenBytes)
                 return fail("legacy block exceeds the pin and schematic token limit");
             if (field == Continuation::Schematic) {
-                if (std::all_of(word.begin(),word.end(),blockDigit) && word.find_first_not_of('0') != word.npos &&
-                    !boundedCount(word,kMaxLegacyBlockPins)) return fail("legacy schematic pin index exceeds the expansion limit");
+                if (std::all_of(word.begin(),word.end(),blockDigit)) {
+                    int parsed = 0;
+                    if (std::from_chars(word.data(),word.data()+word.size(),parsed).ec != std::errc{})
+                        return fail("legacy schematic pin index exceeds the classic integer range");
+                }
             } else {
                 const auto colon = word.find(':');
                 if (colon == word.npos) continue;
