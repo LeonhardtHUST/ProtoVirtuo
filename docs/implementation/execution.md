@@ -37,9 +37,11 @@
 | T03 | REVIEWED, INTEGRATED | Worker patch recovered from `work/pv-t03`; independent Sol `high` review approved `3d77464` after coordinate bounds, cache revisions and no-view connect were corrected. Integrated as `eeb4e91`. The final WSL2 build passed native CTest (3/3), including 36 unchanged standalone rejections plus placement cursor/ID preservation, eight in-process fake-hook rejections, five successful edits, and synthetic late attach. Prior worker-tree evidence also covers existing MCP smoke, mock agent and fake attach. Logs: `/tmp/pv-t03-integrated.ivnyKB`, `/tmp/pv-t03-final.WBtkRA`. Full-document save staging cost is deferred; real GUI/live, durable receipts and file atomicity were not verified here. |
 | T04 / T05 | WAITING | Separate leases for resource parsing/registry and storage; both require T01 freeze. T06 additionally depends on T04. |
 
-The prior T01 shape and canonicalization examples are checked by `tests/contracts/check_examples.py`, registered in native CTest when Python is available. Both tests passed for that earlier draft. The revised type test also passed in WSL2, but the prior example checker does not verify the revised format, a production parser, serializer, or compatibility migration. This test-only native configuration detected no libcurl; the older T00 runs with explicit libcurl paths remain separate evidence.
+The prior T01 shape and canonicalization examples are checked by `tests/contracts/check_examples.py`, registered in native CTest when Python is available. Both tests passed for that earlier draft. The revised type test also passed in WSL2, but the prior example checker does not verify the revised format, a production parser, serializer, or compatibility migration. The first final-tree native sweep without libcurl failed only the loopback GitHub mock (`no HTTPS support`; evidence in `.agents/evidence/protovirtuo/t03-integrated-DsFAqm/` in the original workspace). Reconfiguring with the already verified T00 libcurl paths and rebuilding from `f5c7720` yielded nine native commands passing, CTest 3/3, four actual X11/software captures and a passing existing ngspice threshold (12 OK, 1 WARN). The [acceptance ledger](acceptance-status.md) links the archived rerun. No product migration, interactive/live or release gate is implied.
 
 ## Gate status
+
+See the [A01–A19 acceptance ledger](acceptance-status.md) for scoped evidence and prerequisites.
 
 | Gate | Status | Reason |
 | --- | --- | --- |
