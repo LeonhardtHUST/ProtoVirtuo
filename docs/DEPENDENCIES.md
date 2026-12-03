@@ -36,7 +36,10 @@ not use would not manage anything real.
 - The Emscripten SDK version (`version: 5.0.7` in `pages.yml`). Dependabot can
   bump the `mymindstorm/setup-emsdk` action ref, not the SDK version passed to
   it.
-- Python test/tool scripts, which use the standard library only.
+- Python test/tool scripts. `tests/` uses the standard library only; most
+  `tools/` scripts do too, but `tools/subset_fonts.py` needs `fontTools` and
+  `brotli`, plus `py7zr` or the `7z` CLI to unpack the Sarasa master. CI does
+  not install those and there is no pip manifest.
 
 Updating the entries above is a manual, reviewed change. Release and tag
 publication remains a separate authorized step; Dependabot does not publish
@@ -46,27 +49,40 @@ releases.
 
 `uses:` references present in this tree:
 
-| Workflow | Action ref | Pin style |
-| --- | --- | --- |
-| `build.yml` | `actions/checkout@v4` | major tag |
-| `build.yml` | `actions/upload-artifact@v4` | major tag |
-| `build.yml` (release job) | `actions/checkout@v4` | major tag |
-| `build.yml` (release job) | `actions/download-artifact@v4` | major tag |
-| `cla.yml` | `contributor-assistant/github-action@ca4a40a7d1004f18d9960b404b97e5f30a505a08` | full commit SHA (`# v2.6.1`) |
-| `pages.yml` | `actions/checkout@v4` | major tag |
-| `pages.yml` | `mymindstorm/setup-emsdk@v14` | major tag |
-| `pages.yml` | `actions/configure-pages@v5` | major tag |
-| `pages.yml` | `actions/upload-pages-artifact@v3` | major tag |
-| `pages.yml` | `actions/deploy-pages@v4` | major tag |
+| Workflow | Action ref | Pin style | Exercised by |
+| --- | --- | --- | --- |
+| `build.yml` (build job) | `actions/checkout@v4` | major tag | `pull_request` / `push` CI |
+| `build.yml` (build job) | `actions/upload-artifact@v4` | major tag | `pull_request` / `push` CI |
+| `build.yml` (release job) | `actions/checkout@v4` | major tag | `v*` tag push or manual release dispatch only |
+| `build.yml` (release job) | `actions/download-artifact@v4` | major tag | `v*` tag push or manual release dispatch only |
+| `cla.yml` | `contributor-assistant/github-action@ca4a40a7d1004f18d9960b404b97e5f30a505a08` | full commit SHA (`# v2.6.1`) | `issue_comment` / `pull_request_target`, using the base branch workflow |
+| `pages.yml` | `actions/checkout@v4` | major tag | `push` to `main` / manual Pages dispatch (deploys) |
+| `pages.yml` | `mymindstorm/setup-emsdk@v14` | major tag | `push` to `main` / manual Pages dispatch (deploys) |
+| `pages.yml` | `actions/configure-pages@v5` | major tag | `push` to `main` / manual Pages dispatch (deploys) |
+| `pages.yml` | `actions/upload-pages-artifact@v3` | major tag | `push` to `main` / manual Pages dispatch (deploys) |
+| `pages.yml` | `actions/deploy-pages@v4` | major tag | `push` to `main` / manual Pages dispatch (deploys) |
 
-Update method: Dependabot opens the PR; review the diff, let the existing
-`build.yml` PR run (build, `--selftest`, translation check, MCP/agent-bridge/
-attach smoke, share-link and GitHub-mock tests) exercise it, then merge.
-For the SHA-pinned CLA action, Dependabot updates the pinned SHA; confirm the
-trailing version comment and keep the SHA pin when merging. `pages.yml` runs
-only on `push` to `main` and `workflow_dispatch`, so a Pages action bump is not
-fully exercised until after merge; run the Pages workflow manually when the
-change touches the Web build path.
+Update method: Dependabot opens the PR; review the diff and use the CI that
+actually exercises that ref:
+
+- `build.yml` build-job `checkout` and `upload-artifact` run on
+  `pull_request`/`push`. CI validates with compile, `--selftest`, the
+  translation check, MCP/agent-bridge/attach smoke tests, share-link and
+  GitHub-mock tests, and on Linux the ngspice xcheck. CTest is not configured
+  or run by this repository.
+- `build.yml` release-job `checkout` and `download-artifact` run only for a
+  `v*` tag or a manual release dispatch. PR CI does not exercise them, and a
+  release must not be created just to test a bump; treat those updates as
+  unverified until the next authorized release.
+- `pages.yml` actions run only on `push` to `main` or manual dispatch, and a
+  run deploys the real Pages site (docs + Web/WASM). Manual dispatch needs
+  explicit authorization and is not a harmless CI check.
+- `cla.yml` runs on `pull_request_target`, so GitHub uses the base branch's
+  workflow and pinned action, not the version proposed by the PR. The PR check
+  validates the base configuration, not the new SHA. For the SHA-pinned CLA
+  action, Dependabot updates the pin; do not assume the trailing `# v2.6.1`
+  comment is rewritten, so verify the target tag/commit and comment manually
+  and watch the first post-merge run.
 
 The CLA workflow already allowlists `dependabot[bot]`, so no extra approval or
 CLA signature flow is added for these PRs. Do not add auto-merge: action bumps
@@ -84,9 +100,10 @@ still go through the normal review and CI gate.
 - Consumed by: `CMakeLists.txt` via `DE_VENDOR_SDL=ON` /
   `ANDROID` / `IOS` / `EMSCRIPTEN`. Desktop builds may instead use system
   packages (`find_package(SDL3)`).
-- Version: the clone tracks the floating `release-3.4.x` branch.
-  `THIRD_PARTY_NOTICES.md` records SDL 3.4.20 as the version shipped at the
-  time of writing; that is informational, not a pin.
+- Version: the clone tracks the floating `release-3.4.x` branch, so CI is not
+  pinned. `THIRD_PARTY_NOTICES.md` records SDL 3.4.20 from the locally
+  observed prebuilt package named there; that is a local observation, not a
+  guarantee of the version CI fetches today.
 - Update method: bump the branch or replace it with a tag/commit in
   `build.yml`, `pages.yml` and `docs/BUILDING.md` together, refresh
   `THIRD_PARTY_NOTICES.md`, then rebuild all three desktop targets and the Web
@@ -101,8 +118,9 @@ still go through the normal review and CI gate.
   ```
   It recursively pulls its own dependencies; those are outside this
   repository's manifests.
-- Version: floating `release-3.2.x`; notices record SDL_ttf 3.2.2 at the time
-  of writing.
+- Version: CI clones the floating `release-3.2.x` branch; the notices record
+  SDL_ttf 3.2.2 from the locally observed prebuilt package, not a guaranteed
+  CI version.
 - Update method: same coordinated branch/tag bump as SDL3, plus a font
   rendering check (the app ships Sarasa Gothic SC and JetBrains Maple Mono).
 
@@ -128,11 +146,13 @@ does not see them, and no vcpkg/conan manifest exists that could.
 
 | Dependency | Version / source | Location | Update method |
 | --- | --- | --- | --- |
-| Sarasa Gothic SC | SIL OFL 1.1, `assets/fonts/SarasaGothicSC-Regular.ttf` | `assets/fonts` | Replace the font and its OFL text, keep the notice, re-run text rendering/translation checks. |
-| JetBrains Maple Mono | SIL OFL 1.1, `assets/fonts/JetBrainsMapleMono-Regular.ttf` | `assets/fonts` | Same as Sarasa Gothic SC. |
+| Sarasa Gothic SC | SIL OFL 1.1. The bundled face is a subset of Sarasa Gothic v1.0.43, upstream archive `SarasaGothicSC-TTF-1.0.43.7z`. | `assets/fonts/SarasaGothicSC-Regular.ttf` | Run `tools/subset_fonts.py` against locally downloaded masters (needs `fontTools`/`brotli`, plus `py7zr` or the `7z` CLI), refresh the OFL text/notice if the upstream release changes, then re-run text rendering/translation checks. Masters stay in `.cache/fonts`, not the repository. |
+| JetBrains Maple Mono | SIL OFL 1.1. The bundled face is a subset of `SpaceTimee/Fusion-JetBrainsMapleMono` release 1.2304.79, archive `JetBrainsMapleMono-XX-XX-NL-HT.zip`. | `assets/fonts/JetBrainsMapleMono-Regular.ttf` | Same script and validation as Sarasa Gothic SC. |
 
-Fonts are binary assets without an upstream manifest in this repository, so
-they are also outside Dependabot coverage.
+The font masters are not CI dependencies: CI uses the already-committed subset
+TTFs and does not install `fontTools`, `brotli` or `py7zr`. Fonts are binary
+assets without an upstream manifest in this repository, so they are also
+outside Dependabot coverage.
 
 ## 5. System, toolchain and optional runtime dependencies (not covered)
 
@@ -144,7 +164,7 @@ they are also outside Dependabot coverage.
 | CMake | `cmake_minimum_required(VERSION 3.20)`; system package. | Required. | Managed by the OS/runner image; raise the minimum only with a compatibility review. |
 | C/C++ toolchain, Ninja | System packages / runner images. | Required. | Managed by the OS/runner image; validated by the normal build matrix. |
 | GitHub-hosted runner images | `macos-15`, `windows-2022`, `ubuntu-22.04`, `ubuntu-latest`. | Required by CI. | Managed by GitHub, not by this repository. Changes surface as image updates; keep the matrix explicit and watch CI for drift. |
-| Python interpreter | System `python3`; test/tool scripts import the standard library only. | Required for the Python-based checks on macOS/Linux; the Windows runner has no `python3` on PATH, so those steps are skipped there. | Managed by the runner image. There is no `requirements.txt`; do not add a pip ecosystem until a real third-party import exists. |
+| Python interpreter | System `python3`. `tests/` and most `tools/` scripts use the standard library; `tools/subset_fonts.py` additionally needs `fontTools`/`brotli` and `py7zr` or `7z` when run manually. | Required for the Python-based checks on macOS/Linux; the Windows runner has no `python3` on PATH, so those steps are skipped there. Font subsetting is a manual local task, not a CI step. | Managed by the runner image. There is no `requirements.txt`; do not add a pip ecosystem until a real, CI-installed third-party dependency exists. |
 
 ## 6. Web and CI boundaries
 
@@ -157,8 +177,10 @@ they are also outside Dependabot coverage.
 - CI fetches SDL/SDL_ttf, installs apt packages and downloads Actions at run
   time. Dependabot only updates the `uses:` refs; it does not pin or verify
   the cloned branches or apt package versions.
-- The CLA action is the only SHA-pinned action. Keep the pin when merging its
-  Dependabot PR; the allowlist already includes `dependabot[bot]`.
+- The CLA action is the only SHA-pinned action. Because `cla.yml` runs on
+  `pull_request_target` from the base branch, a PR's new SHA is not exercised
+  before merge; verify the pin and its `# v2.6.1` comment manually and keep the
+  SHA pin. The allowlist already includes `dependabot[bot]`.
 
 ## 7. Release-side checklist for real updater evidence (T19)
 
@@ -175,11 +197,14 @@ push, tag or publish. T19 must collect the following on the real repository:
 3. **Capture the updater log.** Open the Dependabot "Last checked" entry and
    save the job log showing the config was parsed and the action ecosystem was
    checked. A YAML parse alone is not updater evidence.
-4. **If an update PR appears:** verify it changes only `uses:` refs (and the
-   version comment for the SHA-pinned CLA action), that the CLA check passes
-   through the existing `dependabot[bot]` allowlist, and that the PR's
-   `build.yml` run is green before merge. For Pages-only action bumps, run the
-   Pages workflow manually after merge.
+4. **If an update PR appears:** verify it changes only `uses:` refs and that
+   the PR's `build.yml` build-job run is green before merge. Remember that this
+   covers `checkout` and `upload-artifact` only: the release job's `checkout`
+   and `download-artifact` are not exercised by PR CI, and CTest is not run.
+   The CLA `pull_request_target` check validates the base branch, not the
+   proposed SHA, so confirm the pinned SHA and its `# v2.6.1` comment manually.
+   For Pages action bumps, do not run the Pages workflow as a harmless check:
+   it deploys the site and needs explicit authorization.
 5. **If no update PR appears:** save the successful "checked, no updates"
    evidence with its timestamp and the config commit. Absence of a PR is a
    valid result; absence of a check log is not.
