@@ -68,6 +68,10 @@ sim = resistor
     };
     checkSchematic(header+"DIP-8\npins = 5000 B C D E F G H\nsch = left: 5000\n","5000",0,800);
     checkSchematic(header+"DIP-8"+pins+"sch = left: 5000 002\n","A",800,0);
+    // Above INT_MAX: an exact name still wins. An unmatched token must not
+    // wrap to pad 1, and a much larger decimal must not disturb later tokens.
+    checkSchematic(header+"DIP-8\npins = 4294967297 B C D E F G H\nsch = left: 4294967297\n","4294967297",0,900);
+    checkSchematic(header+"DIP-8"+pins+"sch = left:\n  4294967296 4294967297 "+std::string(100,'9')+" 002\n","A",800,0);
     auto rejectBlock = [&](const std::string& bytes, const char* message) {
         pv::ResourceIssues report;
         CHECK(!validateBlock(bytes,report));
@@ -81,7 +85,7 @@ sim = resistor
              "DIP-8 P1e9999", "SOIC-8 D1000000", "QFN-8 3x4e1000", "QFN-8 EP1x1e9999",
              "DIP-8, HDR-2x1073741825"})
         rejectBlock(header+package+pins,"legacy package count, dimensions or syntax");
-    rejectBlock(header+"DIP-8"+pins+"sch = left:\n  4294967296\n","schematic pin index");
+    rejectBlock(header+"DIP-8"+pins+"sch = left: "+std::string(257,'9')+"\n","pin and schematic token limit");
     rejectBlock(header+"BGA-8 4x4 P.5"+pins+"pins = A2147483648:A\n","BGA column");
     rejectBlock(header+"DIP-8"+pins+std::string(128*1024,' '),"expansion byte limit");
     rejectBlock(header+"DIP-8\npins = "+std::string(257,'A')+"\n","pin and schematic token limit");
