@@ -16,6 +16,7 @@ import platform
 import signal
 import subprocess
 import tempfile
+import threading
 import time
 
 
@@ -37,6 +38,84 @@ def _seconds(value):
     if not math.isfinite(value) or value <= 0:
         raise ValueError("timeouts and polling intervals must be finite and positive")
     return value
+
+
+@contextmanager
+def _defer_sigint():
+    """Record SIGINT in the parent without passing a blocked mask to the child."""
+    if threading.current_thread() is not threading.main_thread():
+        raise RuntimeError("NativeRun.launch must run on the main thread")
+    previous = signal.getsignal(signal.SIGINT)
+    if previous == signal.SIG_IGN:
+        yield
+        return
+    if not callable(previous):
+        raise RuntimeError("NativeRun.launch requires a Python SIGINT handler or SIG_IGN")
+    pending = []
+
+    def record(signum, frame):
+        pending[:] = [(signum, frame)]
+
+    signal.signal(signal.SIGINT, record)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGINT, previous)
+        if pending:
+            previous(*pending[0])
+
+
+def _proc_identity(path):
+    # comm is parenthesized and can itself contain spaces and close parens.
+    row = path.read_bytes()
+    pid_and_comm, sep, fields = row.rpartition(b") ")
+    fields = fields.split()
+    if not sep or len(fields) < 18:
+        raise RuntimeError(f"cannot parse process identity in {path}")
+    pid = int(pid_and_comm.split(b" ", 1)[0])
+    # stat fields 1, 3, 5, 6, and 20, respectively.
+    return pid, fields[0], int(fields[2]), int(fields[3]), int(fields[17])
+
+
+def _require_proc_view():
+    # A hidden PID can be indistinguishable from a vanished one in a scan.
+    views = []
+    for row in Path("/proc/self/mountinfo").read_bytes().splitlines():
+        mount, _, fs = row.partition(b" - ")
+        mountpoint = mount.split()[4]
+        if mountpoint == b"/proc":
+            views.append((mount.split()[3], fs.split()))
+        elif mountpoint.startswith(b"/proc/") and mountpoint[6:].split(b"/", 1)[0].isdigit():
+            raise RuntimeError("procfs PID entries are overmounted; group verification unavailable")
+    if len(views) == 1:
+        root, fs = views[0]
+        if root == b"/" and fs[0] == b"proc" and all(
+            not opt.startswith(b"hidepid=") or opt in (b"hidepid=0", b"hidepid=off")
+            for opt in fs[2].split(b",")
+        ):
+            return
+    raise RuntimeError("unrestricted procfs PID visibility required for group verification")
+
+
+def _group_has_live_members(pgid, deadline):
+    proc = Path("/proc")
+    if (_proc_identity(proc / "self" / "stat")[0] != os.getpid() or
+            _proc_identity(proc / str(pgid) / "stat")[2:4] != (pgid, pgid)):
+        raise RuntimeError("procfs does not expose the owned session in our PID namespace")
+    with os.scandir(proc) as entries:
+        for entry in entries:
+            if time.monotonic() >= deadline:
+                raise TimeoutError("owned process-group verification deadline exceeded")
+            if not entry.name.isascii() or not entry.name.isdecimal():
+                continue
+            try:
+                _, state, group, session, threads = _proc_identity(Path(entry.path) / "stat")
+            except (FileNotFoundError, ProcessLookupError):
+                continue  # Process vanished while enumerating procfs.
+            if (group, session) == (pgid, pgid) and (state not in (b"Z", b"X") or threads > 1):
+                # A zombie thread-group leader can still have live worker threads.
+                return True
+    return False
 
 
 class NativeRun:
@@ -74,7 +153,9 @@ class NativeRun:
     def launch(self, argv, *, term_grace=0.25, kill_timeout=2.0):
         """Launch once, then send TERM and KILL to this group before reaping its leader.
 
-        Callers own signal handling (e.g. turn SIGTERM into a context unwind).
+        Main thread only. SIGINT is deferred until the child is owned, and again
+        while cleaning up. Other signal handling is the caller's responsibility.
+        Cleanup requires procfs visibility of the owned group in this PID namespace.
         Children that leave the group and hard termination of the harness are
         outside this lifecycle. Don't reap this child from another handler/thread.
         """
@@ -93,11 +174,12 @@ class NativeRun:
             with (self.artifacts / "stdout.log").open("xb") as stdout, (
                 self.artifacts / "stderr.log"
             ).open("xb") as stderr:
-                child = subprocess.Popen(command, cwd=self.work, env=self._env,
-                                         stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr,
-                                         start_new_session=True)
-                process = _OwnedGroup(child, self)
-            self.report["pid"] = child.pid
+                with _defer_sigint():
+                    child = subprocess.Popen(command, cwd=self.work, env=self._env,
+                                             stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr,
+                                             start_new_session=True)
+                    process = _OwnedGroup(child, self)
+                    self.report["pid"] = child.pid
             self._save()
             yield process
         except BaseException as exc:
@@ -106,7 +188,9 @@ class NativeRun:
         finally:
             try:
                 if process is not None:
-                    process._close(term_grace, kill_timeout)
+                    self.report.update(cleanup_status="unverified", cleanup_timeout_seconds=kill_timeout)
+                    with _defer_sigint():
+                        process._close(term_grace, kill_timeout)
             except BaseException as exc:
                 self.report["cleanup_error"] = {"type": type(exc).__name__, "message": str(exc)}
                 raise
@@ -178,9 +262,12 @@ class _OwnedGroup:
         report["exit_code_before_cleanup"] = self._exit_code()
         signals = report["cleanup_signals_sent"] = []
 
+        pgid = self._child.pid
+
         def send(sig):
+            self._exit_code()  # Still our unreaped leader; do not target individual PIDs.
             try:
-                os.killpg(self._child.pid, sig)
+                os.killpg(pgid, sig)
             except ProcessLookupError:
                 return
             signals.append(sig.name)
@@ -191,6 +278,22 @@ class _OwnedGroup:
             # group its grace period and still stop any remaining members.
             time.sleep(term_grace)
         finally:
-            send(signal.SIGKILL)
-            self._closed = True
-            report["exit_code"] = self._child.wait(timeout=kill_timeout)
+            deadline = time.monotonic() + kill_timeout
+            try:
+                send(signal.SIGKILL)
+                _require_proc_view()
+                while time.monotonic() < deadline:
+                    if not _group_has_live_members(pgid, deadline) and time.monotonic() < deadline:
+                        break
+                    time.sleep(max(0, min(0.01, deadline - time.monotonic())))
+                else:
+                    raise TimeoutError("owned process-group verification deadline exceeded")
+            finally:
+                # Keep the leader pinned through the last verification probe. No
+                # more group signals are allowed after this wait, even on failure.
+                self._closed = True
+                try:
+                    report["exit_code"] = self._child.wait(timeout=max(0, deadline - time.monotonic()))
+                except subprocess.TimeoutExpired as exc:
+                    raise TimeoutError("owned group leader could not be reaped by cleanup deadline") from exc
+            report["cleanup_status"] = "verified_no_live_members"

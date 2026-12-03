@@ -6,9 +6,9 @@ import os
 from pathlib import Path
 import platform
 import signal
+import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from unittest.mock import patch
 
@@ -156,6 +156,33 @@ time.sleep(30)
         self.assertEqual(report["cleanup_signals_sent"], ["SIGTERM", "SIGKILL"])
         self.assertEqual(report["exit_code"], -signal.SIGKILL)
 
+    def test_real_sigint_after_spawn_before_ownership(self):
+        real_popen = subprocess.Popen
+        spawned = []
+
+        def interrupt_before_return(*args, **kwargs):
+            child = real_popen(*args, **kwargs)
+            spawned.append(child)
+            self.addCleanup(child.wait, timeout=3)
+            os.kill(os.getpid(), signal.SIGINT)
+            return child
+
+        handler = signal.getsignal(signal.SIGINT)
+        signal.signal(signal.SIGINT, signal.default_int_handler)
+        self.addCleanup(signal.signal, signal.SIGINT, handler)
+        with patch("native_lifecycle.subprocess.Popen", side_effect=interrupt_before_return):
+            with self.assertRaises(KeyboardInterrupt):
+                with self.run.launch(python("import time; time.sleep(2)"), term_grace=0.01):
+                    self.fail("SIGINT was not replayed after ownership")
+        report = self.report()
+        self.assertEqual(report["pid"], spawned[0].pid)
+        self.assertEqual(report["error"]["type"], "KeyboardInterrupt")
+        self.assertEqual(report["cleanup_status"], "verified_no_live_members")
+        self.assertIn(report["exit_code"], (-signal.SIGTERM, -signal.SIGKILL))
+        self.assertIs(signal.getsignal(signal.SIGINT), signal.default_int_handler)
+        with self.assertRaises(ChildProcessError):
+            os.waitpid(report["pid"], os.WNOHANG)
+
     def test_cleanup_stops_same_group_descendant_after_leader_exit(self):
         descendant = """
 import fcntl, signal, time
@@ -182,17 +209,33 @@ while not Path('locked').exists():
             self.addCleanup(held.close)
             with self.assertRaises(BlockingIOError):
                 fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        deadline = time.monotonic() + 2
-        while True:
-            try:
-                fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            except BlockingIOError:
-                if time.monotonic() >= deadline:
-                    self.fail("descendant still holds its kernel file lock after group cleanup")
-                time.sleep(0.01)
-        self.assertEqual(self.report()["exit_code_before_cleanup"], 0)
-        self.assertEqual(self.report()["exit_code"], 0)
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)  # No polling after cleanup returns.
+        report = self.report()
+        self.assertEqual(report["exit_code_before_cleanup"], 0)
+        self.assertEqual(report["exit_code"], 0)
+        self.assertEqual(report["cleanup_status"], "verified_no_live_members")
+
+    def test_cleanup_fails_closed_when_membership_does_not_clear(self):
+        with patch("native_lifecycle._group_has_live_members", return_value=True) as probe:
+            with self.assertRaisesRegex(TimeoutError, "verification deadline exceeded"):
+                with self.run.launch(python("pass"), term_grace=0.01, kill_timeout=0.05) as child:
+                    self.assertEqual(child.wait_exit(timeout=3), 0)
+        report = self.report()
+        probe.assert_called()
+        self.assertEqual(probe.call_args.args[0], report["pid"])
+        self.assertEqual(report["cleanup_status"], "unverified")
+        self.assertEqual(report["cleanup_error"]["type"], "TimeoutError")
+        self.assertEqual(report["exit_code"], 0)
+
+    def test_cleanup_fails_closed_without_a_complete_proc_view(self):
+        with patch("native_lifecycle._require_proc_view", side_effect=PermissionError("procfs hidden")):
+            with self.assertRaisesRegex(PermissionError, "procfs hidden"):
+                with self.run.launch(python("pass"), term_grace=0.01) as child:
+                    self.assertEqual(child.wait_exit(timeout=3), 0)
+        report = self.report()
+        self.assertEqual(report["cleanup_status"], "unverified")
+        self.assertEqual(report["cleanup_error"]["type"], "PermissionError")
+        self.assertEqual(report["exit_code"], 0)
 
     def test_launch_failure_keeps_logs_and_error(self):
         with self.assertRaises(FileNotFoundError):
