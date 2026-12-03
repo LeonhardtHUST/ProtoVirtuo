@@ -7,11 +7,11 @@ This ledger tracks the plan's A01–A19, not mere task activation. `PARTIAL` mea
 | A01 | PARTIAL | T02 is reviewed and integrated: [Actions-only YAML](../../.github/dependabot.yml) matched the plan and the [inventory](../DEPENDENCIES.md) lists all workflow refs and CI boundaries. No config rollout or real updater run. T19 owns actual updater evidence. |
 | A02 | NOT RUN | Product, package, OS-entry and MCP naming migration not yet integrated. |
 | A03 | PARTIAL | [T00 native probe](baseline.md) froze four legacy templates, holes and buses. New embedded definitions and HUST defaults are not verified. |
-| A04 | NOT RUN | Draft contract has raw geometry and bus rules; no new resource validator exists to exercise them. |
+| A04 | PARTIAL | The unmerged T04 candidate validates raw JSON, missing pin coordinates and invalid bus references before PartDef conversion. [Candidate GCC tests](../../../../evidence/protovirtuo/t04-recheck-HlY5Bn/resources.log) and Clang 18 + ASan/UBSan tests in [standard](../../../../evidence/protovirtuo/t04-clang-sanitize-0mcpjG/standard/run.log) and [portable-float](../../../../evidence/protovirtuo/t04-clang-sanitize-0mcpjG/portable/run.log) modes passed on WSL2. This does not establish other-platform behavior; production template-only geometry validation still belongs to T07. |
 | A05 | PARTIAL | [T00 inventory](../../tests/baseline/evidence/start-probe.json) records existing model tags/parameters. It is not electrical-description coverage or per-model simulation evidence. |
 | A06 | NOT RUN | No new built-in resource export/isolated reinstall or no-unpack assertion. |
 | A07 | NOT RUN | No new DataRoot transaction, rollback, conflict, or restart test. |
-| A08 | NOT RUN | The catalog sample is a provisional shape/reference fixture, not a product import test. |
+| A08 | PARTIAL | The frozen catalog example and unmerged T04 validator exercise exact closure, conflicts, and all-or-nothing planning. There is no published store generation or verified durable import; those require T05/T11. |
 | A09 | NOT RUN | The assembly sample is provisional. Real graph closure, buses, explicit junctions and ports are unverified. |
 | A10 | NOT RUN | No two-instance, three-view, local-net isolation or single-undo test. |
 | A11 | NOT RUN | No resource manager UI or failure/conflict interaction test. |
@@ -27,7 +27,7 @@ This ledger tracks the plan's A01–A19, not mere task activation. `PARTIAL` mea
 ## Resume points
 
 1. **T01:** Frozen after the approved examples, independent review and reported consumer clarification. The [fixture checker](../../tests/contracts/check_examples.py) and old GND oracle pass; neither is a new production parser or transaction test.
-2. **T04/T05:** Separate parser/registry and storage leases can start in parallel from the frozen commit; T06 and T07 additionally need T04.
+2. **T04/T05:** After the host supplies team AU, preflight and run in parallel: Sol `high` reviewer for T04 candidate `7a98652` plus isolated build registration `cc0aeb2`; Sol `high` builder on the untouched `work/pv-t05` storage lease. The T04 test results do not authorize merging without the independent review. On approval, integrate its implementation and build registration in that order, then rerun the integrated native targets. T06 and T07 wait for that integration. No change to role, tier, or route was used to get around the budget refusal.
 3. **T19:** The reviewed T02 configuration is integrated locally; actual updater evidence still requires an authorized downstream run. No rollout happened in T02.
 
 No remote rename, push, tag, updater activation or release is authorized by this ledger.
