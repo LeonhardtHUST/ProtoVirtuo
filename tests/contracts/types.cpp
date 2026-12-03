@@ -18,6 +18,9 @@ int main() {
     const OperationKey otherEpoch{reopened.identity, "op-1"};
     const OperationKey libraryOp{LibraryIdentity{"document"}, "op-1"};
     static_assert(canAdvanceRevision(kMaxWireInteger - 1) && !canAdvanceRevision(kMaxWireInteger));
+    static_assert(isPlacedObjectId(1) && isPlacedObjectId(kObjectIdExhausted - 1));
+    static_assert(!isPlacedObjectId(0) && !isPlacedObjectId(kObjectIdExhausted) && !isPlacedObjectId(kMaxWireInteger));
+    static_assert(kOperationDigestVersion == 1 && kOperationReceiptVersion == 1);
     ValidationReport truncated;
     truncated.errorCount = 1;
     truncated.totalIssues = 21;

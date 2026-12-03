@@ -52,6 +52,22 @@ struct OperationKey {
     bool operator==(const OperationKey& other) const { return scope == other.scope && id == other.id; }
 };
 
+inline constexpr int kOperationDigestVersion = 1;
+inline constexpr int kOperationReceiptVersion = 1;
+using PlacedObjectId = std::int32_t;
+inline constexpr PlacedObjectId kObjectIdExhausted = 2147483647;
+constexpr bool isPlacedObjectId(std::int64_t id) { return id > 0 && id < kObjectIdExhausted; }
+
+// Stable command fields, not a transport request or a resolved import plan.
+// scope and operation ID are carried in the locator; only scope is hashed.
+struct OperationRequest {
+    OperationKey key;
+    std::string command;
+    Revision expectedRevision = 0;
+    std::optional<std::string> planId;
+    Json arguments = Json::object();
+};
+
 enum class CommitState { Unchanged, Queued, Running, Committed, Failed, Cancelled, Unknown };
 
 struct Artifact {
@@ -64,7 +80,7 @@ struct Artifact {
 
 struct OperationReceipt {
     OperationKey key;
-    std::string requestDigest;
+    std::optional<std::string> requestDigest; // absent only with Unknown and no recorded request
     CommitState state = CommitState::Unknown;
     std::optional<Revision> before;
     std::optional<Revision> after;
