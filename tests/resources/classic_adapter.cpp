@@ -43,6 +43,35 @@ sim = resistor
     std::string oldPart, newPart;
     CHECK(partDefToJson(original.def).canonicalize(oldPart) && partDefToJson(replay.def).canonicalize(newPart) && oldPart == newPart);
 
+    auto validateBlock = [&](const std::string& block, pv::ResourceIssues& report) {
+        auto wrapper = source;
+        wrapper.set("block",block);
+        return pv::validateResource(wrapper,report,options).root;
+    };
+    const std::string header = "[YX301]\npackage = ";
+    const std::string pins = "\npins = A B C D E F G H\nids = numbers\n";
+    for (const auto* package : {"DIP-8", "hdr-2x4 P2.54", "SOIC-8 p1.27 5x4", "QFN-8 3x3 P.5 EP1x1"}) {
+        pv::ResourceIssues report;
+        CHECK(validateBlock(header+package+pins.substr(0,pins.size()-1),report));
+    }
+    auto rejectBlock = [&](const std::string& bytes, const char* message) {
+        pv::ResourceIssues report;
+        CHECK(!validateBlock(bytes,report));
+        CHECK(!report.report().issues.empty());
+        const auto& issue = report.report().issues.front();
+        CHECK(issue.code == "LEGACY_BLOCK_UNRESOLVED" && issue.jsonPointer == "/block" && issue.message.find(message) != std::string::npos);
+    };
+    for (const auto* package : {
+             "DIP-1000000000", "DIP-99999999999999999999999W", "SOIC-8192W", "QFN-4294967304",
+             "HDR-2x1073741825", "HDR-2147483647x2", "HDR-2x-2147483648", "HDR-2x4junk", "HDR",
+             "DIP-8 P1e9999", "SOIC-8 D1000000", "QFN-8 3x4e1000", "QFN-8 EP1x1e9999",
+             "DIP-8, HDR-2x1073741825"})
+        rejectBlock(header+package+pins,"legacy package count, dimensions or syntax");
+    rejectBlock(header+"DIP-8"+pins+"sch = left:\n  4294967296\n","schematic pin index");
+    rejectBlock(header+"BGA-8 4x4 P.5"+pins+"pins = A2147483648:A\n","BGA column");
+    rejectBlock(header+"DIP-8"+pins+std::string(128*1024,' '),"expansion byte limit");
+    rejectBlock(header+"DIP-8\npins = "+std::string(257,'A')+"\n","pin and schematic token limit");
+
     const auto builtin = getPartDef("74hc02", {});
     CHECK(builtin && isBuiltinPartType("74hc02"));
     const auto builtinSnapshot = pv::validateResource(partDefToJson(*builtin),issues,options);

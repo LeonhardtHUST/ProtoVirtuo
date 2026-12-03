@@ -88,11 +88,12 @@ ImportPlan ResourceService::previewLegacyObject(const Json& object, const Librar
         for (auto k : {"local_path","installed_at","cache","content_hash"}) projection.erase(k);
         projection.canonicalize(bytes); // a subset of the just-validated object
     }
-    return prepare(InlineResource{std::move(bytes)},InputProvenance::LegacyObjectProjection,version,registry,choices,overwrite);
+    return prepare(InlineResource{std::move(bytes)},InputProvenance::LegacyObjectProjection,version,registry,choices,overwrite,&object);
 }
 
 ImportPlan ResourceService::prepare(ResourceSource source, InputProvenance provenance, const LibraryVersion& version,
-                                    const ResourceRegistry& registry, const RequestedImportChoices& choices, bool overwrite) {
+                                    const ResourceRegistry& registry, const RequestedImportChoices& choices, bool overwrite,
+                                    const Json* legacyObject) {
     auto batch = std::shared_ptr<PreparedBatch>(new PreparedBatch);
     auto& plan = batch->plan;
     plan.expected = version;
@@ -120,13 +121,16 @@ ImportPlan ResourceService::prepare(ResourceSource source, InputProvenance prove
     }
     Json doc;
     StrictJsonError error;
-    if (!Json::parseStrict(bytes,doc,error,kMaxResourceBytes)) {
+    if (!legacyObject && !Json::parseStrict(bytes,doc,error,kMaxResourceBytes)) {
         issues.add(error.code,error.pointer,"Byte offset " + std::to_string(error.offset)); return invalid();
     }
-    if (provenance == InputProvenance::LegacyObjectProjection && doc.has("format") && doc["format"].str() != "designElectronics-part") {
+    const auto& original = legacyObject ? *legacyObject : doc;
+    if (legacyObject && original.has("format") && original["format"].str() != "designElectronics-part") {
         issues.add("LEGACY_OBJECT_INVALID","/format"); return invalid();
     }
-    batch->descriptors = validateResource(doc,issues,options_);
+    // JCS projection supplies provenance bytes, not a new decoded object:
+    // serializing a rounded fractional token can spell a valid integer.
+    batch->descriptors = validateResource(original,issues,options_);
     if (!batch->descriptors.root || !issues.report().ok()) return invalid();
     plan.normalizedDigest = batch->descriptors.root->ref().contentHash;
     for (const auto& dep : batch->descriptors.dependencies) plan.dependencyClosure.push_back(dep->ref());

@@ -409,8 +409,12 @@ private:
         }
         if (issues_.report().errorCount != errorCount) return false;
         Json part;
-        if (bare) part = source;
-        else if (source.has("part")) part = source["part"];
+        if (bare) {
+            part = source;
+            // These were descriptor-root metadata in the original bare form,
+            // not nested PartDef data to retain after wrapping.
+            for (auto k : {"local_path","installed_at","cache","content_hash"}) part.erase(k);
+        } else if (source.has("part")) part = source["part"];
         else {
             std::string err;
             if (!nonempty(source["block"]) || !options_.resolveLegacyBlock || !options_.resolveLegacyBlock(source,part,err)) {
@@ -578,14 +582,19 @@ ResourceSnapshot rewriteResourceIdentity(const ResourceSnapshot& source, std::st
     Json doc = source->projection();
     doc.findMember("meta")->set("id",id);
     if (!replacements.empty()) {
+        auto fail = [&](const std::string& pointer) -> ResourceSnapshot {
+            issues.add("CLOSURE_REWRITE",pointer);
+            return {};
+        };
+        if (old.kind != ResourceKind::CatalogBundle && old.kind != ResourceKind::AssemblyBundle) return fail("/resources");
         auto* rows = doc.findMember("resources");
-        if (!rows || rows->size() != replacements.size()) { issues.add("CLOSURE_REWRITE","/resources"); return {}; }
+        if (!rows || !rows->isArray() || rows->size() != replacements.size()) return fail("/resources");
         std::map<DefinitionRef,DefinitionRef> remap;
         for (size_t i = 0; i < replacements.size(); ++i) {
             auto& row = *rows->findItem(i);
             Json ref = row; ref.erase("document");
             DefinitionRef before;
-            if (!replacements[i] || !readDefinitionRef(ref,before)) { issues.add("CLOSURE_REWRITE",pointerChild("/resources",i)); return {}; }
+            if (!row.has("document") || !replacements[i] || !readDefinitionRef(ref,before)) return fail(pointerChild("/resources",i));
             const auto& after = replacements[i]->ref();
             if (!(before == after)) {
                 remap.emplace(before,after);
@@ -593,13 +602,26 @@ ResourceSnapshot rewriteResourceIdentity(const ResourceSnapshot& source, std::st
                 row.set("document",replacements[i]->projection());
             }
         }
-        auto rewrite = [&](Json& j) {
+        auto rewrite = [&](Json* j) {
             DefinitionRef before;
-            if (readDefinitionRef(j,before)) if (auto it = remap.find(before); it != remap.end()) j = definitionRefJson(it->second);
+            if (!j || !readDefinitionRef(*j,before)) return false;
+            if (auto it = remap.find(before); it != remap.end()) *j = definitionRefJson(it->second);
+            return true;
         };
-        if (auto* m = doc.findMember("members")) for (size_t i=0;i<m->size();++i) rewrite(*m->findItem(i));
-        if (auto* a = doc.findMember("assembly")) if (auto* parts = a->findMember("parts"))
-            for (size_t i=0;i<parts->size();++i) rewrite(*parts->findItem(i)->findMember("definition"));
+        // Only the selected bundle kind's wire fields carry references. The
+        // other kind's fields may be arbitrary hashed extensions.
+        if (old.kind == ResourceKind::CatalogBundle) {
+            auto* members = doc.findMember("members");
+            if (!members || !members->isArray()) return fail("/members");
+            for (size_t i = 0; i < members->size(); ++i)
+                if (!rewrite(members->findItem(i))) return fail(pointerChild("/members",i));
+        } else {
+            auto* assembly = doc.findMember("assembly");
+            auto* parts = assembly ? assembly->findMember("parts") : nullptr;
+            if (!parts || !parts->isArray()) return fail("/assembly/parts");
+            for (size_t i = 0; i < parts->size(); ++i)
+                if (!rewrite(parts->findItem(i)->findMember("definition"))) return fail(pointerChild(pointerChild("/assembly/parts",i),"definition"));
+        }
     }
     std::string canonical;
     if (!doc.canonicalize(canonical)) { issues.add("CANONICAL_JSON",""); return {}; }

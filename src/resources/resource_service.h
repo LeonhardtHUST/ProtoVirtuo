@@ -62,7 +62,7 @@ private:
     void prune();
     void retire(const PinnedBatch&);
     ImportPlan prepare(ResourceSource, InputProvenance, const LibraryVersion&, const ResourceRegistry&,
-                       const RequestedImportChoices&, bool);
+                       const RequestedImportChoices&, bool, const Json* legacyObject = nullptr);
 };
 
 // T05 calls this after durable retry lookup and latest-generation CAS, while

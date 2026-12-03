@@ -200,6 +200,20 @@ static void compatibility(const Json& comp) {
     const auto held = service.pin(p.id,failure);
     CHECK(held && held->provenance == InputProvenance::LegacyObjectProjection && held->bytes() == canonical(legacy));
     CHECK(p.inputDigest == sha256(held->bytes()) && p.inputDigest != p.normalizedDigest);
+    // JCS spells both of these as version 2; only the exact token qualifies.
+    auto exact = wrapper;
+    exact.erase("meta");
+    CHECK(!service.previewLegacyObject(exact,{"root",1},{}).id.empty());
+    auto rounded = exact;
+    rounded.set("version",parse("2.00000000000000001"));
+    CHECK(canonical(rounded) == canonical(exact));
+    const auto badPlan = service.previewLegacyObject(rounded,{"root",1},{});
+    CHECK(badPlan.id.empty() && badPlan.inputDigest == sha256(canonical(exact)) &&
+          has(badPlan.validation,"UNSUPPORTED_VERSION","/version"));
+    auto decorated = legacy;
+    decorated.set("local_path","not part of the object projection");
+    const auto projected = service.previewLegacyObject(decorated,{"root",1},{});
+    CHECK(!projected.id.empty() && projected.inputDigest == p.inputDigest && projected.normalizedDigest == p.normalizedDigest);
 }
 
 static void registryAndService(const Json& comp,const Json& catalog,const std::filesystem::path& scratch) {
@@ -258,6 +272,16 @@ static void registryAndService(const Json& comp,const Json& catalog,const std::f
     held = svc.pin(p.id,setup);
     CHECK(held && valid(held->descriptors.root->projection()).root->ref() == held->descriptors.root->ref());
     CHECK(registry.exact(a->ref()) == a); // no preflight rewrite of installed snapshots
+    auto catalogWithExtension = catalog;
+    auto extension = parse(R"({"parts":[{},null,{"definition":null}]})");
+    extension.findMember("parts")->findItem(2)->set("definition",definitionRefJson(a->ref()));
+    catalogWithExtension.set("assembly",extension);
+    p = svc.preview(InlineResource{canonical(catalogWithExtension)},rev,registry,choice);
+    held = svc.pin(p.id,setup);
+    CHECK(held && p.dependencyClosure.front().id == "cloned-resistor");
+    const auto& afterCopy = held->descriptors.root->projection();
+    CHECK(canonical(afterCopy["assembly"]) == canonical(extension));
+    CHECK(afterCopy["members"][size_t{0}]["id"].str() == "cloned-resistor");
 
     ResourceRegistry catalogRegistry;
     CHECK(catalogRegistry.scan({{cat.root,ResourceOrigin::User}}, {}, setup));
@@ -271,6 +295,16 @@ static void registryAndService(const Json& comp,const Json& catalog,const std::f
     CHECK(p.validation.ok() && p.choices.size() == 1);
     held = svc.pin(p.id,setup);
     CHECK(held && held->changes.registrations.empty() && held->changes.selections.empty());
+    // The original root resolves exactly, but copying one dependency changes
+    // the projected root identity. Retaining the root must not leak either the
+    // copied dependency or any other registrations/selections from the batch.
+    p = svc.preview(InlineResource{canonical(catalog)},rev,catalogRegistry,
+                    {{cat.root->ref(),{ImportDecision::KeepExisting,cat.root->ref(),{}}},
+                     {a->ref(),{ImportDecision::CopyAsNewId,std::nullopt,"discarded-copy"}}});
+    held = svc.pin(p.id,setup);
+    CHECK(held && p.choices.size() == 1 && p.choices.back().resultingRef == std::optional<DefinitionRef>(cat.root->ref()));
+    CHECK(!(held->descriptors.root->ref() == cat.root->ref()));
+    CHECK(held->changes.registrations.empty() && held->changes.selections.empty());
     CHECK(!std::filesystem::exists(scratch/"incoming.dezpart"));
     const auto path = scratch/"incoming.dezpart";
     { std::ofstream f(path,std::ios::binary); f << canonical(comp); CHECK(f.good()); }

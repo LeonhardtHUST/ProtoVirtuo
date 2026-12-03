@@ -83,6 +83,7 @@ ImportChanges planRegistryImport(const ResourceRegistry& registry, ValidatedInpu
                                  ResourceIssues& issues, bool legacyOverwrite) {
     if (!batch.root) return {};
     const auto errorCount = issues.report().errorCount;
+    const auto firstChoice = choices.size();
     // Keeping a different installed bundle rejects the incoming bundle as a
     // unit; its unneeded dependency changes must not leak into the library.
     const auto& incomingRoot = batch.root->ref();
@@ -137,9 +138,17 @@ ImportChanges planRegistryImport(const ResourceRegistry& registry, ValidatedInpu
                 issues.add(conflict || snapshot->requestsLegacyOverrideReview() ? "RESOURCE_CONFLICT" : "IMPORT_REJECTED",path,key.second);
                 break;
             case ImportDecision::KeepExisting:
-                if (exact) choice.resultingRef = ref;
-                else if (active && !dependency) choice.resultingRef = active;
-                else issues.add("KEEP_EXISTING_UNRESOLVED",path,"Keep-existing cannot drop an exact dependency");
+                if (!dependency && closureChanged && request != requested.end()) {
+                    // The explicit choice names the pre-rewrite root. Prefer
+                    // that exact installed snapshot even if it is inactive.
+                    const auto original = registry.entries().find(lookupRef);
+                    if (original != registry.entries().end() && installed(original->second)) choice.resultingRef = lookupRef;
+                }
+                if (!choice.resultingRef) {
+                    if (exact) choice.resultingRef = ref;
+                    else if (active && !dependency) choice.resultingRef = active;
+                    else issues.add("KEEP_EXISTING_UNRESOLVED",path,"Keep-existing cannot drop an exact dependency");
+                }
                 break;
             case ImportDecision::SetActive:
                 if (builtin && (!exact || found->second.origin != ResourceOrigin::Builtin)) {
@@ -191,6 +200,18 @@ ImportChanges planRegistryImport(const ResourceRegistry& registry, ValidatedInpu
     if (result.root) process(result.root,false,batch.root->ref());
     if (matched.size() != requested.size()) issues.add("UNKNOWN_IMPORT_CHOICE","/choices");
     if (issues.report().errorCount != errorCount) return {};
+    if (closureChanged && choices.back().decision == ImportDecision::KeepExisting &&
+        choices.back().resultingRef && !(*choices.back().resultingRef == result.root->ref())) {
+        // Closure rewriting changed the incoming identity, but the root choice
+        // retained an installed bundle. Discard all provisional dependency
+        // changes and choices. Keep the rewritten incoming projection so the
+        // store can distinguish this discard from an exact reinstall.
+        auto root = std::move(choices.back());
+        choices.resize(firstChoice);
+        choices.push_back(std::move(root));
+        batch = std::move(result);
+        return {};
+    }
     batch = std::move(result);
     return changes;
 }
