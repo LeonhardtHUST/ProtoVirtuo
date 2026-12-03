@@ -7,7 +7,7 @@ python3 tests/mcp_regression_cases/standalone.py build/designElectronics
 python3 -B tests/mcp_regression_cases/late_attach.py build/designElectronics
 ```
 
-`standalone.py` uses stdio with `--standalone` and a synthetic project. It checks that valid part/pin aliases and rotations still work, invalid calls return an error, and readback is unchanged after every rejection. `late_attach.py` starts its own loopback fake peer and publishes a synthetic record in an isolated instance directory. It checks that failed requests and listing examples leave late attach eligible, while a successful edit retains the self-contained design. It does not connect to a real editor.
+`standalone.py` (also registered as `pv_mcp_standalone_regression` when Python is available) uses stdio with `--standalone` and a synthetic project. It checks that valid part/pin aliases and rotations still work, invalid calls return an error, readback is unchanged after every rejection, and rejected transformed geometry leaves the next placement cursor and object ID unchanged. `late_attach.py` starts its own loopback fake peer and publishes a synthetic record in an isolated instance directory. It checks that failed requests and listing examples leave late attach eligible, while a successful edit retains the self-contained design. It does not connect to a real editor.
 
 For the in-process session-hook test, build on Linux with Unix Makefiles and `CMAKE_EXPORT_COMPILE_COMMANDS=ON`, then run:
 

@@ -89,6 +89,15 @@ def main(executable, root):
     saved = tool("save_design", path=str(path))
     reopened = tool("open_design", path=str(path))
     ping = rpc("ping")
+
+    tool("new_design", title="Cursor control")
+    cursor_control_first = tool("add_part", type="resistor")
+    cursor_control_second = tool("add_part", type="led")
+    tool("new_design", title="Cursor after rejected placement")
+    cursor_trial_first = tool("add_part", type="resistor")
+    # The origin is in range, but the second part's transformed bounds are not.
+    rejected_candidate = tool("add_part", type="led", x=10_000_000)
+    cursor_trial_second = tool("add_part", type="led")
     result = subprocess.run(
         [executable, "--mcp", "--standalone"], env=isolated_env(root), cwd=root,
         input="".join(json.dumps(msg) + "\n" for msg in requests),
@@ -128,7 +137,11 @@ def main(executable, root):
     reopened_doc = ok(reopened)
     assert reopened_doc.pop("path") == str(path) and reopened_doc == unchanged
     assert replies[ping]["result"] == {}
-    print(f"PASS: {len(negative)} rejected calls with unchanged readback; {len(replies)} standalone RPC responses")
+    rejected = replies[rejected_candidate]["result"]
+    assert rejected["isError"] and "part geometry out of range" in rejected["content"][0]["text"], rejected
+    assert ok(cursor_control_first) == ok(cursor_trial_first)
+    assert ok(cursor_control_second) == ok(cursor_trial_second), "rejected placement changed the next cursor or object ID"
+    print(f"PASS: {len(negative)} unchanged rejections plus cursor preservation; {len(replies)} standalone RPC responses")
 
 
 if __name__ == "__main__":

@@ -221,7 +221,7 @@ if(NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS AND NOT CMAKE_SYSTEM_NAME STREQUAL
   target_link_libraries(${DE_TARGET} PRIVATE ${CMAKE_DL_LIBS})
 endif()
 
-# Contract tests have no SDL runtime or application-user-data dependency.
+# Native contract and isolated MCP regression tests.
 if(NOT CMAKE_CROSSCOMPILING)
   include(CTest)
   if(BUILD_TESTING)
@@ -232,6 +232,10 @@ if(NOT CMAKE_CROSSCOMPILING)
     if(Python3_Interpreter_FOUND)
       add_test(NAME pv_contract_examples
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/contracts/check_examples.py")
+      add_test(NAME pv_mcp_standalone_regression
+        COMMAND "${Python3_EXECUTABLE}" -B
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/mcp_regression_cases/standalone.py" "$<TARGET_FILE:${DE_TARGET}>")
+      set_tests_properties(pv_mcp_standalone_regression PROPERTIES TIMEOUT 45)
     endif()
   endif()
 endif()

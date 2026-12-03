@@ -34,7 +34,7 @@
 | --- | --- | --- |
 | T01 | HOLD | Independent Sol `high` review of `34e56cd` requested explicit descriptor identity, topology, and receipt/replay rules. The draft text and public value types were revised and the focused C++ test passed. The example/vector regeneration invocation was denied (`review-cancelled`, `next: stop`); prior examples remain provisional. Updated fixtures, consumer acknowledgment, and the separate old GND oracle are still open. |
 | T02 | BLOCKED (review cancellation) | No change to the recorded denial; no reroute or alternate worker. |
-| T03 | STARTED | Routed Sol `high` after T00; `work/pv-t03` is limited to defensive MCP validation and local regression tests. T01 is not a dependency. |
+| T03 | REVIEWED, INTEGRATED | Worker patch recovered from `work/pv-t03`; independent Sol `high` review approved `3d77464` after coordinate bounds, cache revisions and no-view connect were corrected. Integrated as `eeb4e91`. The final WSL2 build passed native CTest (3/3), including 36 unchanged standalone rejections plus placement cursor/ID preservation, eight in-process fake-hook rejections, five successful edits, and synthetic late attach. Prior worker-tree evidence also covers existing MCP smoke, mock agent and fake attach. Logs: `/tmp/pv-t03-integrated.ivnyKB`, `/tmp/pv-t03-final.WBtkRA`. Full-document save staging cost is deferred; real GUI/live, durable receipts and file atomicity were not verified here. |
 | T04 / T05 | WAITING | Separate leases for resource parsing/registry and storage; both require T01 freeze. T06 additionally depends on T04. |
 
 The prior T01 shape and canonicalization examples are checked by `tests/contracts/check_examples.py`, registered in native CTest when Python is available. Both tests passed for that earlier draft. The revised type test also passed in WSL2, but the prior example checker does not verify the revised format, a production parser, serializer, or compatibility migration. This test-only native configuration detected no libcurl; the older T00 runs with explicit libcurl paths remain separate evidence.
@@ -44,5 +44,5 @@ The prior T01 shape and canonicalization examples are checked by `tests/contract
 | Gate | Status | Reason |
 | --- | --- | --- |
 | G0 | PASS | Root headless rules/runner, both real WSL2 builds, frozen baseline assets, eight static X11/software screenshots, independent review and durable local evidence. |
-| G1 | IN PROGRESS | T01 builds and contract sample hashes pass; freeze/consumer review and T03 remain open. T02 dispatch is stopped at review approval; actual updater evidence belongs to the release gate. |
+| G1 | IN PROGRESS | T03's local rejection/unchanged-state portion of A13 is integrated. T01 still needs revised examples and consumer confirmation; T02 dispatch is stopped at review approval. Lost-response retry belongs to T14; actual updater evidence belongs to the release gate. |
 | G2–G6 | NOT RUN | Resource/transaction features and later independent/platform/interactive verification pending. |
