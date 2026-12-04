@@ -207,7 +207,8 @@ void ResourceIssues::add(std::string code, std::string pointer, std::string mess
     report_.issues.push_back(std::move(issue));
 }
 
-void validateRawPart(const Json& j, ResourceKind kind, bool legacy, ResourceIssues& issues, const std::string& p) {
+static void validateRawPartImpl(const Json& j, ResourceKind kind, bool legacy, ResourceIssues& issues,
+                                const std::string& p, bool documentSubstrate) {
     const Check c{issues};
     if (!j.isObject()) { c.require(false,p,"PART_OBJECT"); return; }
     c.require(nonempty(j["type"]),pointerChild(p,"type"),"PART_TYPE");
@@ -243,7 +244,7 @@ void validateRawPart(const Json& j, ResourceKind kind, bool legacy, ResourceIssu
     const auto& pins = j["pins"];
     const auto pp = pointerChild(p,"pins");
     std::set<std::string_view> ids;
-    c.require(pins.isArray() && pins.size() != 0,pp,"PINS_REQUIRED");
+    c.require(pins.isArray() && (documentSubstrate ? pins.size() == 0 : pins.size() != 0),pp,"PINS_REQUIRED");
     if (kind == ResourceKind::Template && pins.size() > kMaxTemplatePins) { c.require(false,pp,"TEMPLATE_PIN_LIMIT"); return; }
     for (size_t i = 0; i < pins.items().size(); ++i) {
         const auto& pin = pins[i];
@@ -287,8 +288,88 @@ void validateRawPart(const Json& j, ResourceKind kind, bool legacy, ResourceIssu
     }
 }
 
-ValidatedResource::ValidatedResource(DefinitionRef ref, Json doc, std::string bytes, bool overrideReview)
-    : ref_(std::move(ref)), projection_(std::move(doc)), canonical_(std::move(bytes)), legacyOverride_(overrideReview) {}
+void validateRawPart(const Json& j, ResourceKind kind, bool legacy, ResourceIssues& issues, const std::string& p) {
+    validateRawPartImpl(j, kind, legacy, issues, p, false);
+}
+
+namespace {
+constexpr double substrateMaxMm = 10000;
+double substrateDimension(const Json& j) {
+    const auto& s = j.str();
+    if (s.empty() || s.size() > 24) return 0;
+    double n = 0, fraction = 0;
+    bool dot = false, digit = false;
+    for (char c : s) {
+        if (c == '.' && !dot && digit) { dot = true; fraction = .1; digit = false; continue; }
+        if (c < '0' || c > '9') return 0;
+        digit = true;
+        if (dot) { n += (c - '0') * fraction; fraction *= .1; }
+        else { n = n * 10 + c - '0'; }
+        if (n > substrateMaxMm) return 0;
+    }
+    return digit && n >= 5 ? n : 0;
+}
+
+bool documentSubstrate(const Json& d) {
+    return d["format"].str() == kComponentFormat && d["compatibility"]["legacy_type"].str() == "pcb_board";
+}
+
+bool checkSubstratePart(const Json& part, ResourceIssues& issues, const std::string& p, bool placed) {
+    const auto before = issues.report().errorCount;
+    const Check c{issues};
+    validateRawPartImpl(part, ResourceKind::Component, false, issues, p, true);
+    c.require(part["type"].str() == "pcb_board", pointerChild(p,"type"), "PCB_SUBSTRATE_TYPE");
+    c.require(part["isBoard"].type() == Json::Bool && part["isBoard"].boolean() &&
+              !part["isBreadboard"].boolean(), p, "PCB_SUBSTRATE_FLAGS");
+    const auto& views = part["views"];
+    c.require(views.isArray() && views.size() == 1 && views[size_t{0}].str() == "pcb",
+              pointerChild(p,"views"), "PCB_SUBSTRATE_VIEW");
+    auto emptyArray = [](const Json& a) { return a.isArray() && a.size() == 0; };
+    c.require(emptyArray(part["buses"]), pointerChild(p,"buses"), "PCB_SUBSTRATE_NO_CONTACTS");
+    if (part.has("holes")) c.require(emptyArray(part["holes"]), pointerChild(p,"holes"), "PCB_SUBSTRATE_NO_HOLES");
+    for (auto key : {"netProp", "sim", "simParams", "electrical"})
+        c.require(!part.has(key), pointerChild(p,key), "PCB_SUBSTRATE_NO_ELECTRICAL");
+    const auto& props = part["properties"];
+    const auto pp = pointerChild(p,"properties");
+    c.require(props.isObject() && props.size() == 3, pp, "PCB_SUBSTRATE_PROPERTIES");
+    const double width = substrateDimension(props["width"]), height = substrateDimension(props["height"]);
+    c.require(width != 0, pointerChild(pp,"width"), "PCB_SUBSTRATE_DIMENSION");
+    c.require(height != 0, pointerChild(pp,"height"), "PCB_SUBSTRATE_DIMENSION");
+    const auto& layers = props["layers"].str();
+    c.require(layers == "one layer (single-sided)" || layers == "two layers (double-sided)",
+              pointerChild(pp,"layers"), "PCB_SUBSTRATE_LAYER");
+    const auto& gfx = part["graphics"];
+    const auto gp = pointerChild(p,"graphics");
+    for (auto v : {"breadboard", "schematic"}) if (gfx.has(v))
+        c.require(emptyArray(gfx[v]), pointerChild(gp,v), "PCB_SUBSTRATE_VIEW");
+    c.require(gfx.size() <= 1 + size_t(gfx.has("breadboard")) + size_t(gfx.has("schematic")), gp, "PCB_SUBSTRATE_VIEW");
+    const auto& rects = gfx["pcb"];
+    const auto& rect = rects[size_t{0}];
+    const auto& a = rect["a"]; const auto& b = rect["b"];
+    const auto pcb = pointerChild(gp,"pcb");
+    const bool outline = rects.isArray() && rects.size() == 1 && rect["k"].str() == "rect" &&
+        a[size_t{0}].num(1) == 0 && a[size_t{1}].num(1) == 0 &&
+        inRange(b[size_t{0}], 1, substrateMaxMm / .0254 + .05) &&
+        inRange(b[size_t{1}], 1, substrateMaxMm / .0254 + .05) &&
+        (!rect.has("r") || rect["r"].num() == 0) && !rect.has("tag");
+    c.require(outline, pcb, "PCB_SUBSTRATE_OUTLINE");
+    if (outline && placed && width != 0 && height != 0) {
+        // Allow float arithmetic from the pinned legacy geometry calculation.
+        const auto mil = [](double mm) { return static_cast<float>(mm) / .0254f; };
+        c.require(std::abs(b[size_t{0}].num() - mil(width)) <= .01 &&
+                  std::abs(b[size_t{1}].num() - mil(height)) <= .01, pcb, "PCB_SUBSTRATE_OUTLINE_DIMENSION");
+    }
+    return issues.report().errorCount == before;
+}
+}
+
+bool validateLegacyDocumentPcbSubstrate(const Json& part, ResourceIssues& issues, const std::string& pointer) {
+    return checkSubstratePart(part, issues, pointer, false);
+}
+
+ValidatedResource::ValidatedResource(DefinitionRef ref, Json doc, std::string bytes, bool overrideReview, bool documentOnly)
+    : ref_(std::move(ref)), projection_(std::move(doc)), canonical_(std::move(bytes)),
+      legacyOverride_(overrideReview), documentOnly_(documentOnly) {}
 
 class ResourceValidator {
 public:
@@ -368,10 +449,28 @@ public:
         if (variant.has("kind")) c_.require(variant["kind"].str() == "resolved",pointerChild(vp,"kind"),"VARIANT_KIND");
         if (variant.has("editable_properties")) c_.strings(variant["editable_properties"],pointerChild(vp,"editable_properties"));
         if (variant.has("geometry_properties")) c_.props(variant["geometry_properties"],pointerChild(vp,"geometry_properties"));
-        descriptor.set("variant",std::move(variant));
+        descriptor.set("variant",variant);
+        const bool substrate = kind == ResourceKind::Component && !legacy && documentSubstrate(descriptor);
         std::vector<ResourceSnapshot> dependencies;
         if (bundle) checkBundle(descriptor,kind,p,dependencies);
-        else {
+        else if (substrate) {
+            if (!options_.allowDocumentPcbSubstrate || closureRow) {
+                issues_.add("PCB_SUBSTRATE_DOCUMENT_ONLY", cp);
+                return {};
+            }
+            const auto& part = descriptor["part"];
+            const auto& frozen = variant["geometry_properties"];
+            c_.require(id == "pcb_board" && part["type"].str() == "pcb_board", mp, "PCB_SUBSTRATE_TYPE");
+            c_.require(!descriptor.has("electrical") && !descriptor.has("block") &&
+                       descriptor["compatibility"].isObject() && descriptor["compatibility"].size() == 1,
+                       cp, "PCB_SUBSTRATE_NO_ELECTRICAL");
+            c_.require(variant["kind"].str() == "resolved" && !variant.has("editable_properties") &&
+                       frozen.isObject() && frozen.size() == 3, vp, "PCB_SUBSTRATE_VARIANT");
+            for (auto key : {"width", "height", "layers"})
+                c_.require(frozen[key].isString() && frozen[key].str() == part["properties"][key].str(),
+                           pointerChild(pointerChild(vp,"geometry_properties"),key), "PCB_SUBSTRATE_VARIANT");
+            checkSubstratePart(part, issues_, pointerChild(p,"part"), true);
+        } else {
             validateRawPart(descriptor["part"],kind,false,issues_,pointerChild(p,"part"));
             if (kind == ResourceKind::Component) checkElectrical(descriptor,p);
             else if (issues_.report().errorCount == errors) {
@@ -386,7 +485,7 @@ public:
         std::string canonical;
         if (!descriptor.canonicalize(canonical)) { c_.require(false,p,"CANONICAL_JSON"); return {}; }
         const auto contentHash = sha256(canonical);
-        return {ResourceSnapshot(new ValidatedResource({kind,id,contentHash,variantId}, std::move(descriptor), std::move(canonical), legacyOverride)), std::move(dependencies)};
+        return {ResourceSnapshot(new ValidatedResource({kind,id,contentHash,variantId}, std::move(descriptor), std::move(canonical), legacyOverride, substrate)), std::move(dependencies)};
     }
 
 private:
@@ -573,6 +672,7 @@ namespace pv {
 ResourceSnapshot rewriteResourceIdentity(const ResourceSnapshot& source, std::string id,
                                          const std::vector<ResourceSnapshot>& replacements, ResourceIssues& issues) {
     if (!source) return {};
+    if (source->documentOnly()) { issues.add("PCB_SUBSTRATE_DOCUMENT_ONLY", "/compatibility"); return {}; }
     const auto& old = source->ref();
     if (id.empty()) id = old.id;
     if (id != old.id && (!logicalId(id) || reservedId(id) || source->projection().has("compatibility"))) {
@@ -595,6 +695,7 @@ ResourceSnapshot rewriteResourceIdentity(const ResourceSnapshot& source, std::st
             Json ref = row; ref.erase("document");
             DefinitionRef before;
             if (!row.has("document") || !replacements[i] || !readDefinitionRef(ref,before)) return fail(pointerChild("/resources",i));
+            if (replacements[i]->documentOnly()) return fail(pointerChild("/resources",i));
             const auto& after = replacements[i]->ref();
             if (!(before == after)) {
                 remap.emplace(before,after);
@@ -626,6 +727,6 @@ ResourceSnapshot rewriteResourceIdentity(const ResourceSnapshot& source, std::st
     std::string canonical;
     if (!doc.canonicalize(canonical)) { issues.add("CANONICAL_JSON",""); return {}; }
     const auto hash = sha256(canonical);
-    return ResourceSnapshot(new ValidatedResource({old.kind,std::move(id),hash,old.variant},std::move(doc),std::move(canonical),source->legacyOverride_));
+    return ResourceSnapshot(new ValidatedResource({old.kind,std::move(id),hash,old.variant},std::move(doc),std::move(canonical),source->legacyOverride_,false));
 }
 } // namespace pv
