@@ -21,10 +21,9 @@ bool readPoint(const Json& value, Point& point) {
     return true;
 }
 
-bool phaseAxis(double relative) {
-    const double lattice = kTemplatePitchMil * std::round(relative / kTemplatePitchMil);
+bool withinGeometryTolerance(double coordinate, double reference) {
     // A closed coordinate interval avoids cancellation evaluating e.g. 100.01 - 100.
-    return relative >= lattice - kTemplateGridToleranceMil && relative <= lattice + kTemplateGridToleranceMil;
+    return coordinate >= reference - kTemplateGridToleranceMil && coordinate <= reference + kTemplateGridToleranceMil;
 }
 
 class Translation {
@@ -178,8 +177,8 @@ bool normalizeTemplate(Json& descriptor, ResourceIssues& issues, const std::stri
         if (!rawHoles.insert(raw).second) issues.add("TEMPLATE_HOLE_DUPLICATE", path);
         for (std::size_t axis = 0; axis < 2; ++axis) {
             const double relative = raw[axis] - anchor[axis];
-            if (!phaseAxis(relative)) {
-                const double lattice = kTemplatePitchMil * std::round(relative / kTemplatePitchMil);
+            const double lattice = kTemplatePitchMil * std::round(relative / kTemplatePitchMil);
+            if (!withinGeometryTolerance(relative, lattice)) {
                 issues.add("TEMPLATE_HOLE_OFF_GRID", pointerChild(path, axis), "Socket " + pins[i]["id"].str() +
                            " at " + std::to_string(raw[axis]) + " mil differs from its grid by " +
                            std::to_string(relative - lattice) + " mil");
@@ -199,7 +198,7 @@ bool normalizeTemplate(Json& descriptor, ResourceIssues& issues, const std::stri
             Point p{};
             if (!translate.point(pin.findMember(view), viewPath, &p)) continue;
             const std::array<float, 2> narrowed{static_cast<float>(p[0]), static_cast<float>(p[1])};
-            for (std::size_t axis = 0; axis < 2; ++axis) if (std::abs(narrowed[axis] - p[axis]) > kTemplateGridToleranceMil)
+            for (std::size_t axis = 0; axis < 2; ++axis) if (!withinGeometryTolerance(p[axis], narrowed[axis]))
                 issues.add("COORDINATE_PRECISION", pointerChild(viewPath, axis));
             if (std::string_view(view) == "breadboard" && !runtimeHoles.insert(narrowed).second)
                 issues.add("TEMPLATE_HOLE_COLLAPSE", viewPath);

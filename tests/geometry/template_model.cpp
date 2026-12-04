@@ -125,8 +125,10 @@ void rawChecks(const Json& source) {
     pin(at, 1).set("breadboard", point(100.01,-100.01));
     addIsolated(at, "a3", -200.01, 200.01);
     addIsolated(at, "a4", -400, -200);
+    addIsolated(at, "far", 9'000'000.01, -9'000'000.01); // phase and float tolerance at a large magnitude
     const auto accepted = validate(at);
     CHECK(canonical(accepted->projection()["part"]["pins"][std::size_t{1}]["breadboard"]) == "[100.01,-100.01]");
+    CHECK(canonical(accepted->projection()["part"]["pins"][std::size_t{4}]["breadboard"]) == "[9000000.01,-9000000.01]");
     pin(at, 1).set("breadboard", point(std::nextafter(100.01, 101.0),-100.01));
     reject(at, "TEMPLATE_HOLE_OFF_GRID", "/part/pins/1/breadboard/0");
     pin(at, 1).set("breadboard", point(100.01,std::nextafter(-100.01, -101.0)));
