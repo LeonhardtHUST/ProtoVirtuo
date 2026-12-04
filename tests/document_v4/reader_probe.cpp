@@ -1,0 +1,204 @@
+#include "doc.h"
+
+#include <cstdlib>
+#include <iostream>
+#include <stdexcept>
+
+#define CHECK(expr) do { if (!(expr)) throw std::runtime_error(std::to_string(__LINE__) + ": " #expr); } while (false)
+
+static void emitPartition(const Document& document) {
+    Connectivity graph;
+    graph.build(document);
+    for (const auto& part : document.parts) {
+        std::cout << part.id << ' ' << part.label << ' ' << part.type << ' ' << partDefToJson(*part.def).dump() << '\n';
+        for (size_t k = 0; k < part.def->pins.size(); ++k) {
+            const auto& pin = part.def->pins[k];
+            std::cout << pin.id << ' ' << graph.netOf(part.id, int(k));
+            for (int view = 0; view != NUM_VIEWS; ++view) if (part.inView(view)) {
+                const auto pos = part.pinPos(int(k), view);
+                std::cout << ' ' << view << ':' << pos.x << ',' << pos.y << ':' << graph.viewGroup(view, part.id, int(k));
+            }
+            std::cout << '\n';
+        }
+    }
+    for (const auto& wire : document.wires) {
+        std::cout << "wire " << wire.id << ' ' << wire.view << ' ' << wire.layer << ' ' << graph.wireNet(wire.id);
+        for (const auto& pos : wire.pts) std::cout << ' ' << pos.x << ',' << pos.y;
+        std::cout << '\n';
+    }
+}
+
+#ifndef PV_OLD_READER
+static Json legacy() {
+    return Json::parse(R"({"format":"designElectronics","version":4,"parts":[
+      {"id":1,"type":"resistor","label":"R1","views":{"schematic":{"at":[2000,2000]}}},
+      {"id":2,"type":"ground","label":"G1","views":{"schematic":{"at":[-1000,900]}}}],"wires":[]})");
+}
+static void saveChecked(const std::string& name, const std::string& text) { CHECK(writeTextFile(name, text)); }
+
+static void checkDomain(const std::string& example) {
+    std::string err;
+    Document d;
+    CHECK(d.deserialize(readTextFile(example), &err));
+    CHECK(d.ports.size() == 1 && d.ports.front().pin.pin == 0 && d.netLabels.at(1).scope.localId == "seed_scope");
+    CHECK(d.assemblyInstances.at(0).members[AssemblyInstance::Ports] == std::vector<int>({2}));
+    const std::string snapshot = d.snapshot(), epoch = d.epoch(), uid = d.uid;
+    auto second = d;
+    second.title = "revision test";
+    CHECK(d.commitEdit(second, epoch, 0, &err) && d.liveRevision() == 1);
+    const auto redo = d.snapshot();
+    CHECK(d.restoreSnapshot(snapshot, &err) && d.liveRevision() == 2 && d.epoch() == epoch);
+    CHECK(d.restoreSnapshot(redo, &err) && d.liveRevision() == 3 && d.epoch() == epoch);
+    CHECK(d.restoreSnapshot(redo, &err) && d.liveRevision() == 3);
+    CHECK(!d.commitEdit(second, epoch, 0, &err) && err == "STALE_DOCUMENT");
+    CHECK(!d.deserialize("{", &err) && d.epoch() == epoch && d.liveRevision() == 3);
+    CHECK(d.deserialize(snapshot, &err) && d.uid == uid && d.epoch() != epoch && d.liveRevision() == 0);
+    const auto reopened = d.epoch(); d.clear(); CHECK(d.epoch() != reopened && d.uid != uid && d.liveRevision() == 0);
+
+    Json project = Json::parse(snapshot);
+    Json resource = project["resources"][size_t(0)];
+    Json changed = resource["document"];
+    changed.findMember("part")->findMember("properties")->set("resistance", "2k");
+    pv::ResourceIssues issues;
+    auto exact = pv::validateResource(changed, issues).root;
+    CHECK(exact);
+    Json row = pv::definitionRefJson(exact->ref()); row.set("document", changed);
+    project.findMember("resources")->push(row);
+    Json instance = project["parts"][size_t(0)];
+    instance.set("definition", pv::definitionRefJson(exact->ref())); instance.set("id", 3);
+    instance.set("properties", Json::object());
+    project.findMember("parts")->push(instance);
+    CHECK(d.fromJson(project, &err));
+    CHECK(d.parts.at(0).definition->ref().id == d.parts.at(1).definition->ref().id);
+    CHECK(d.parts.at(0).definition->ref().contentHash != d.parts.at(1).definition->ref().contentHash);
+    PartDef competing = *d.parts.at(0).def;
+    competing.defaults["resistance"] = "99k";
+    registerCustomPart(competing);
+    CHECK(d.deserialize(d.compactJson(), &err));
+    for (auto& part : d.parts) part.refresh();
+    CHECK(d.parts.at(0).prop("resistance") == "1k" && d.parts.at(1).prop("resistance") == "2k");
+    auto missing = project;
+    Json only = Json::array(); only.push(row); missing.set("resources", only);
+    const auto saved = d.snapshot();
+    CHECK(!d.fromJson(missing, &err) && err.find("DEFINITION_UNRESOLVED") != std::string::npos && d.snapshot() == saved);
+    project.findMember("resources")->push(row);
+    CHECK(!d.fromJson(project, &err) && err.find("DUPLICATE_CLOSURE_REF") != std::string::npos);
+    unregisterCustomPart(competing.type);
+
+    auto j = legacy();
+    for (int v : {1, 2, 3}) { j.set("version", v); CHECK(d.fromJson(j, &err)); }
+    j.erase("version"); CHECK(d.fromJson(j, &err));
+    j.set("version", 4);
+    j.set("netLabels", Json::parse(R"([{"part":1,"pin":0,"name":"obsolete"},{"part":1,"pin":0,"name":" gnd "},{"part":1,"pin":0,"name":"  "},{"part":999,"pin":0,"name":"ignored"},{"part":1,"pin":99,"name":"ignored"}])"));
+    pv::ValidationReport report;
+    CHECK(d.fromJson(j, &err, &report));
+    CHECK(report.totalIssues == 3 && report.issues.front().jsonPointer == "/netLabels/2/name");
+    CHECK(d.netLabels.size() == 1 && d.netLabels[0].name == "gnd" && d.wires.empty());
+    Connectivity before, after;
+    before.build(d, Connectivity::Semantics::Legacy090);
+    CHECK(before.netOf(1, 0) == before.netOf(2, 0));
+    CHECK(d.deserialize(d.snapshot(), &err));
+    after.build(d);
+    CHECK(before.samePartition(after) && after.viewGroup(SCH, 1, 0) == after.viewGroup(SCH, 2, 0));
+    std::string exportText = "untouched";
+    CHECK(!d.exportLegacyV3(exportText, &err) && err.find("LEGACY_BEHAVIOR_UNREPRESENTABLE") == 0 && exportText == "untouched");
+    saveChecked("named-v4.dez", d.snapshot());
+
+    // Positions line up without needing an old-reader net flatten. Include one
+    // real explicit wire, testing both geometry and an actual connected conductor.
+    j = legacy();
+    j.set("version", 3);
+    j.set("wires", Json::parse(R"([{"id":3,"view":"schematic","points":[[2000,2000],[100,2000],[-1000,900]],"from":{"part":1,"pin":"pin0"},"to":{"part":2,"pin":"gnd"}}])"));
+    CHECK(d.fromJson(j, &err));
+    if (!d.exportLegacyV3(exportText, &err)) throw std::runtime_error(err);
+    saveChecked("accepted-v3.dez", exportText);
+    saveChecked("same-native.dez", d.snapshot());
+    d.parts.at(0).code = "opaque sketch";
+    CHECK(!d.exportLegacyV3(exportText, &err));
+    // Persisted junctions, not visual intersections or metadata ports, create
+    // conductive edges. A pure wire component still has a conductor identity.
+    Json native = Json::parse(snapshot);
+    native.set("junctions", Json::parse(R"([{"id":6,"view":"pcb","at":[2000,0],"layers":["top","bottom"],"via":true}])"));
+    native.set("wires", Json::parse(R"([
+      {"id":4,"view":"pcb","layer":"top","points":[[1000,0],[2000,0]],"from":null,"to":{"kind":"junction","junction":6}},
+      {"id":5,"view":"pcb","layer":"bottom","points":[[2000,0],[3000,0]],"from":{"kind":"junction","junction":6},"to":null},
+      {"id":7,"view":"pcb","layer":"bottom","points":[[1000,0],[1500,0]],"from":null,"to":null}])"));
+    native.findMember("ports")->push(Json::parse(R"({"id":8,"name":"OUT","binding":{"kind":"wire_end","wire":5,"end":1}})"));
+    CHECK(d.fromJson(native, &err));
+    after.build(d);
+    CHECK(after.wireNet(4) >= 0 && after.wireNet(4) == after.wireNet(5) && after.wireNet(4) != after.wireNet(7));
+    CHECK(d.deserialize(d.snapshot(), &err) && d.ports.size() == 2);
+    d.removeWire(5); CHECK(d.ports.size() == 1);
+    d.removePart(1); CHECK(d.ports.empty() && d.assemblyInstances.front().members[AssemblyInstance::Ports].empty());
+    CHECK(d.assemblyInstances.front().scopeIds == std::vector<std::string>{"seed_scope"});
+
+    auto scoped = legacy();
+    scoped.findMember("parts")->push(Json::parse(R"({"id":3,"type":"ground","views":{"schematic":{"at":[9000,9000]}}})"));
+    CHECK(d.fromJson(scoped, &err));
+    d.part(2)->netScope.localId = "lhs"; d.part(3)->netScope.localId = "rhs";
+    CHECK(d.deserialize(d.snapshot(), &err));
+    after.build(d);
+    CHECK(after.netOf(2, 0) != after.netOf(3, 0) && after.netByName("GND") == -1);
+    const auto withScopes = d.snapshot();
+    CHECK(!d.exportLegacyV3(exportText, &err) && d.snapshot() == withScopes);
+
+    auto clipped = legacy();
+    Json invalid = Json::object(), array = Json::array();
+    invalid.set("part", 1); invalid.set("pin", 0); invalid.set("name", std::string(47, 'x') + "é");
+    array.push(invalid); clipped.set("netLabels", array);
+    CHECK(!d.fromJson(clipped, &err) && err.find("NET_LABEL_UNREPRESENTABLE") == 0 && d.snapshot() == withScopes);
+
+    std::cout << "PASS closure, membership, undo/redo, v1-v4, gnd partition and v3 refusal gates\n";
+}
+
+static void checkBoards() {
+    Json j = Json::parse(R"({"format":"designElectronics","version":3,"parts":[],"wires":[]})");
+    const char* sizes[] = {"half+", "full+", "mini", "HUST EIC Lesson"};
+    int id = 0;
+    for (auto size : sizes) {
+        Json o = Json::object(), props = Json::object(), views = Json::object(), bb = Json::object(), at = Json::array();
+        o.set("type", "breadboard"); o.set("id", ++id); props.set("size", size);
+        at.push(id * 20000); at.push(id * -3000);
+        bb.set("at", at); bb.set("rot", (id - 1) * 90); bb.set("flip", id % 2 == 1);
+        views.set("breadboard", bb); o.set("views", views); o.set("props", props);
+        j.findMember("parts")->push(o);
+    }
+    // Emulate old same-type deduplication: only a single board made it into library.
+    Json embedded = Json::array(); embedded.push(partDefToJson(*getPartDef("breadboard", {{"size", "mini"}})));
+    j.set("library", embedded);
+    Document d; std::string err;
+    if (!d.fromJson(j, &err)) throw std::runtime_error(err);
+    CHECK(d.deserialize(d.snapshot(), &err));
+    saveChecked("boards-v3.dez", j.dump()); saveChecked("boards-v4.dez", d.snapshot());
+    int i = 0;
+    for (const auto& p : d.parts) {
+        auto original = getPartDef("breadboard", {{"size", sizes[i]}});
+        Xform pose; pose.rot = i; pose.flip = (i + 1) % 2 == 1; pose.pos = {float((i + 1) * 20000), float((i + 1) * -3000)};
+        CHECK(p.id == i + 1 && p.def->pins.size() == original->pins.size() && p.def->buses == original->buses);
+        for (size_t k = 0; k < original->pins.size(); ++k) {
+            CHECK(p.def->pins[k].id == original->pins[k].id);
+            CHECK(dist(p.pinPos(int(k), BB), pose.apply(original->pins[k].pos[BB])) <= .01f);
+        }
+        CHECK(p.def->gfx[BB].size() == original->gfx[BB].size());
+        for (size_t k = 0; k < original->gfx[BB].size(); ++k) {
+            const auto& g = p.def->gfx[BB][k]; const auto& old = original->gfx[BB][k];
+            CHECK(g.kind == old.kind && g.r == old.r && g.w == old.w);
+            if (g.kind != Prim::POLY) CHECK(dist(p.place[BB].apply(g.a), pose.apply(old.a)) <= .01f);
+            if (g.kind == Prim::RECT || g.kind == Prim::LINE) CHECK(dist(p.place[BB].apply(g.b), pose.apply(old.b)) <= .01f);
+        }
+        std::cout << sizes[i++] << ": " << p.def->pins.size() << " IDs/world positions, " << p.def->buses.size() << " buses\n";
+    }
+}
+#endif
+
+int main(int argc, char** argv) try {
+    if (argc != 3) return 64;
+#ifndef PV_OLD_READER
+    if (std::string(argv[1]) == "test") { checkDomain(argv[2]); checkBoards(); return 0; }
+#endif
+    if (std::string(argv[1]) != "read") return 64;
+    Document document; std::string error;
+    if (!document.deserialize(readTextFile(argv[2]), &error)) { std::cerr << error << '\n'; return 2; }
+    emitPartition(document);
+    return 0;
+} catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
