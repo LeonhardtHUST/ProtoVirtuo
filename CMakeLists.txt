@@ -25,8 +25,13 @@ set(DE_PV_RESOURCE_SOURCES
   src/resources/resource_registry.cpp
   src/resources/resource_service.cpp)
 
+set(DE_PV_GEOMETRY_SOURCES
+  src/geometry/placement.cpp
+  src/resources/template_model.cpp)
+
 set(DE_SOURCES
   ${DE_PV_RESOURCE_SOURCES}
+  ${DE_PV_GEOMETRY_SOURCES}
   src/main.cpp
   src/app.cpp
   src/canvas.cpp
@@ -272,6 +277,22 @@ if(NOT CMAKE_CROSSCOMPILING)
     endif()
     add_test(NAME pv_resource_classic_adapter COMMAND pv_resource_adapter_test)
     set_tests_properties(pv_resource_unit pv_resource_classic_adapter PROPERTIES TIMEOUT 40)
+
+    add_executable(pv_template_test tests/geometry/template_model.cpp src/json.cpp
+      ${DE_PV_RESOURCE_SOURCES} src/resources/template_model.cpp)
+    add_executable(pv_placement_test tests/geometry/placement.cpp src/json.cpp src/geometry/placement.cpp)
+    target_include_directories(pv_template_test PRIVATE src)
+    target_include_directories(pv_placement_test PRIVATE src)
+    target_link_libraries(pv_template_test PRIVATE Threads::Threads)
+    if(MSVC)
+      target_compile_options(pv_template_test PRIVATE /utf-8)
+      target_compile_options(pv_placement_test PRIVATE /utf-8)
+    endif()
+    add_test(NAME pv_template COMMAND pv_template_test
+      "${CMAKE_CURRENT_SOURCE_DIR}/docs/contracts/examples/template-normalization.json"
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/baseline/templates")
+    add_test(NAME pv_placement COMMAND pv_placement_test "${CMAKE_CURRENT_SOURCE_DIR}/tests/baseline/templates")
+    set_tests_properties(pv_template pv_placement PROPERTIES TIMEOUT 30)
 
     if(TARGET pv_native_storage)
       add_executable(pv_storage_test tests/storage/storage.cpp src/json.cpp ${DE_PV_RESOURCE_SOURCES})
