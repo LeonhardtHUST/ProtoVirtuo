@@ -395,15 +395,10 @@ static void checkSubstrateFixture(const std::string& path) {
     std::string error;
     const auto source = readTextFile(path);
     Document full;
-    if (full.deserialize(source, &error)) {
-        saveChecked("original-v1-native.dez", full.serialize());
-        std::cout << "PASS full historical v1 document migrated\n";
-    } else {
-        // Pinless substrate is no longer the first failure. Keep the original
-        // fixture and test its real board independently of the older breadboard.
-        CHECK(error == "AMBIGUOUS_LEGACY_OVERRIDE at /parts/1");
-        std::cout << "BLOCKED full historical v1 document: " << error << " (breadboard)\n";
-    }
+    const auto before = full.snapshot();
+    CHECK(!full.deserialize(source, &error));
+    CHECK(error == "AMBIGUOUS_LEGACY_OVERRIDE at /parts/2" && full.snapshot() == before);
+    std::cout << "BLOCKED full historical v1 document: " << error << " (resistor artwork)\n";
     Json project;
     StrictJsonError strict;
     CHECK(Json::parseStrict(source, project, strict));
@@ -482,6 +477,59 @@ static void checkSubstrateFixture(const std::string& path) {
     std::cout << "PASS zero-pin substrate and invalid pin indices do not alias real pin/wire nodes\n";
     emitSubstrate(live);
     std::cout << "PASS actual v1 substrate extracted and migrated with frozen exact ref " << exact.contentHash << '\n';
+}
+
+static void checkHistoricalHalfPlus(const std::string& path) {
+    const auto source = readTextFile(path);
+    Json candidate;
+    StrictJsonError strict;
+    CHECK(Json::parseStrict(source, candidate, strict));
+    Json parts = Json::array(), library = Json::array();
+    for (const auto& part : candidate["parts"].items()) if (part["type"].str() == "breadboard") parts.push(part);
+    for (const auto& part : candidate["library"].items()) if (part["type"].str() == "breadboard") library.push(part);
+    CHECK(parts.size() == 1 && library.size() == 1);
+    candidate.set("parts", parts); candidate.set("library", library); candidate.set("wires", Json::array());
+    Document installed;
+    std::string error;
+    if (!installed.fromJson(candidate, &error)) throw std::runtime_error(error);
+    CHECK(installed.parts.size() == 1 && installed.parts.front().id == 1);
+    CHECK(installed.parts.front().def->pins.size() == 396 && installed.parts.front().def->buses.size() == 64);
+    CHECK(installed.parts.front().def->gfx[BB].size() == 440);
+    const auto ref = installed.parts.front().definition->ref();
+    const auto state = installed.snapshot(), epoch = installed.epoch();
+    auto modern = candidate;
+    Json modernRows = Json::array(); modernRows.push(partDefToJson(*getPartDef("breadboard", {{"size", "half+"}})));
+    modern.set("library", modernRows);
+    Document control;
+    CHECK(control.fromJson(modern, &error) && control.parts.front().definition->ref() == ref);
+    CHECK(control.deserialize(state, &error) && control.parts.front().definition->ref() == ref);
+    CHECK(control.parts.front().def->propDefs.front().options.back() == "HUST EIC Lesson");
+    saveChecked("half-historical.dez", candidate.dump());
+    saveChecked("half-native.dez", state);
+
+    auto corrupt = [&](auto mutate) {
+        auto changed = candidate;
+        mutate(*changed.findMember("library")->findItem(0));
+        CHECK(!installed.fromJson(changed, &error) && error == "AMBIGUOUS_LEGACY_OVERRIDE at /parts/0");
+        CHECK(installed.epoch() == epoch && installed.liveRevision() == 0 && installed.snapshot() == state);
+    };
+    corrupt([](Json& row) { row.findMember("pins")->findItem(0)->set("breadboard", Json::parse("[0,310]")); });
+    corrupt([](Json& row) { row.findMember("graphics")->findMember("breadboard")->findItem(0)->set("a", Json::parse("[-200,-149]")); });
+    corrupt([](Json& row) {
+        auto* buses = row.findMember("buses");
+        std::swap(*buses->findItem(0)->findItem(0), *buses->findItem(1)->findItem(0));
+    });
+    corrupt([](Json& row) { row.set("description", "different metadata"); });
+    auto later = candidate; later.set("version", 3);
+    CHECK(!installed.fromJson(later, &error) && error == "AMBIGUOUS_LEGACY_OVERRIDE at /parts/0");
+    auto mini = candidate;
+    mini.findMember("parts")->findItem(0)->findMember("props")->set("size", "mini");
+    auto miniRow = partDefToJson(*getPartDef("breadboard", {{"size", "mini"}}));
+    miniRow.findMember("propertyDefs")->findItem(0)->set("options", Json::parse(R"(["half+","full+","mini"])"));
+    *mini.findMember("library")->findItem(0) = std::move(miniRow);
+    CHECK(!installed.fromJson(mini, &error) && error == "AMBIGUOUS_LEGACY_OVERRIDE at /parts/0");
+    CHECK(readTextFile(path) == source);
+    std::cout << "PASS v1 Half+ historical option omission only: same exact ref; pin, geometry, bus and other metadata deltas rejected\n";
 }
 
 static void checkBoards() {
@@ -568,6 +616,7 @@ static void checkBoards() {
 int main(int argc, char** argv) try {
     if (argc != 3) return 64;
 #ifndef PV_OLD_READER
+    if (std::string(argv[1]) == "half-plus-fixture") { checkHistoricalHalfPlus(argv[2]); return 0; }
     if (std::string(argv[1]) == "substrate-fixture") { checkSubstrateFixture(argv[2]); return 0; }
     if (std::string(argv[1]) == "substrate-schema") { checkSubstrateSchema(); return 0; }
     if (std::string(argv[1]) == "test") { checkDomain(argv[2]); checkBoards(); return 0; }

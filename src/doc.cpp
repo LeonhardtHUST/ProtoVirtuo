@@ -6,6 +6,7 @@
 #include <cctype>
 #include <cmath>
 #include <ctime>
+#include <iterator>
 #include <set>
 #include <limits>
 #include <stdexcept>
@@ -745,6 +746,23 @@ void freezeGeometryProperties(Json& descriptor, Json& part, const PartInst& inst
     part.set("properties", effective);
 }
 
+bool historicalHalfPlusMatches(const Json& embedded, Json generated) {
+    // Match the actual historical row, not a lossy PartDef projection of it.
+    // The one proven delta is the appended palette size choice. Do not change
+    // the runtime generator's definition or any native descriptor/hash.
+    auto* defs = generated.findMember("propertyDefs");
+    if (!defs || !defs->isArray() || defs->size() != 1) return false;
+    auto* size = defs->findItem(0);
+    const auto& options = (*size)["options"];
+    constexpr const char* current[] = {"half+", "full+", "mini", "HUST EIC Lesson"};
+    if ((*size)["key"].str() != "size" || !options.isArray() || options.size() != std::size(current)) return false;
+    for (size_t i = 0; i < std::size(current); ++i) if (options[i].str() != current[i]) return false;
+    Json historical = Json::array();
+    for (size_t i = 0; i + 1 < std::size(current); ++i) historical.push(options[i]);
+    size->set("options", std::move(historical));
+    return exactJson(embedded) == exactJson(generated);
+}
+
 bool substrateOutlineMatches(const PartDef& saved, const PartDef& generated) {
     if (saved.type != "pcb_board" || generated.type != "pcb_board" ||
         saved.gfx[PCB].size() != 1 || generated.gfx[PCB].size() != 1) return false;
@@ -1142,6 +1160,7 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
     pv::DocumentResources resources;
     if (native && !resources.load(j["resources"], issues, documentOptions())) return resourceFailure();
     std::map<std::string, PartDefPtr> embedded;
+    const Json* embeddedBreadboard = nullptr;
     if (!native) {
         if (j.has("library") && !j["library"].isArray()) return fail("LEGACY_LIBRARY_INVALID", "/library");
         for (size_t i = 0; i < j["library"].size(); ++i) {
@@ -1155,6 +1174,7 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
             if (!partDefFromJson(raw, *resolved)) return fail("LEGACY_DEFINITION_UNRESOLVED", path);
             auto inserted = embedded.emplace(resolved->type, resolved);
             if (!inserted.second) return fail("AMBIGUOUS_LEGACY_DEFINITION", path);
+            if (resolved->type == "breadboard") embeddedBreadboard = &raw;
         }
     }
     int maxId = 0;
@@ -1168,6 +1188,7 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
     // file used multiple generator variants. Index all recoverable variants.
     std::map<std::string, std::set<std::string>> generated;
     std::vector<PartDefPtr> classicParts;
+    bool verifiedHistoricalHalfPlus = false;
     if (!native) for (const auto& o : j["parts"].items()) {
         Props props;
         for (const auto& kv : o["props"].members()) props[kv.first] = kv.second.isString() ? kv.second.str() : kv.second.dump();
@@ -1178,7 +1199,15 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
             if (type == "breadboard" && props.count("size") && !legacyBoardId(props["size"]))
                 return fail("LEGACY_BOARD_VARIANT_UNRESOLVED", "/parts");
             def = getPartDef(type, props);
-            if (def && embedded.count(type) && type != "pcb_board") generated[type].insert(exactJson(partDefToJson(*def)));
+            if (def && embedded.count(type) && type != "pcb_board") {
+                auto resolved = partDefToJson(*def);
+                generated[type].insert(exactJson(resolved));
+                const auto size = props.find("size");
+                if (version == 1 && type == "breadboard" && embeddedBreadboard && !verifiedHistoricalHalfPlus &&
+                    def->isBreadboard && resolved["properties"]["size"].str() == "half+" &&
+                    (size == props.end() || size->second == "half+"))
+                    verifiedHistoricalHalfPlus = historicalHalfPlusMatches(*embeddedBreadboard, std::move(resolved));
+            }
         }
         classicParts.push_back(std::move(def));
     }
@@ -1225,7 +1254,8 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
             p.def = classicParts[i];
             if (p.def && saved != embedded.end() && p.type != "pcb_board") {
                 auto wire = exactJson(partDefToJson(*saved->second));
-                if (!generated[p.type].count(wire)) return fail("AMBIGUOUS_LEGACY_OVERRIDE", path);
+                if (!generated[p.type].count(wire) && !(p.type == "breadboard" && verifiedHistoricalHalfPlus))
+                    return fail("AMBIGUOUS_LEGACY_OVERRIDE", path);
             } else if (saved != embedded.end() && !isBuiltinPartType(p.type)) p.def = saved->second;
             if (!p.def) return fail("LEGACY_DEFINITION_UNRESOLVED", path);
         }

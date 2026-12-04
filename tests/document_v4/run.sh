@@ -19,6 +19,11 @@ cmake --build "$scratch/historical" --parallel 2
 cd "$scratch/results"
 "$scratch/current/pv_document_probe" substrate-schema unused
 fixture="$root/tests/baseline/projects/v1-led.dez"
+"$scratch/current/pv_document_probe" half-plus-fixture "$fixture"
+"$scratch/current/pv_document_probe" world-boards half-native.dez > native-half.txt
+"$scratch/historical/pv_document_probe" world-boards half-historical.dez > historical-half.txt
+diff -u historical-half.txt native-half.txt
+printf 'PASS v1 Half+ world geometry, pin IDs and buses against exact historical reader\n'
 "$scratch/current/pv_document_probe" substrate-fixture "$fixture"
 "$scratch/current/pv_document_probe" substrate-evidence substrate-native.dez > native-substrate.txt
 "$scratch/historical/pv_document_probe" substrate-evidence "$fixture" > historical-substrate.txt
