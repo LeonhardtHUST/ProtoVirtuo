@@ -4,6 +4,7 @@
 #include "logo.h"
 #include "licenses.h"
 #include "partmodels.h"
+#include "resources/template_model.h"
 #include "settings.h"
 
 #include <algorithm>
@@ -43,6 +44,7 @@ bool App::init(int argc, char** argv) {
         // can review the exact target and resolve any migration conflicts.
         pv::LibraryStoreOptions options;
         options.recoveryValidation = pv::classicPartResourceOptions();
+        options.recoveryValidation.normalizeTemplate = pv::normalizeTemplate;
         storage = pv::openAppStorage(std::filesystem::u8path(prefPath.get()),
             pv::AppEnvironment::capture(), options, {}, issues);
         if (!storage) {
