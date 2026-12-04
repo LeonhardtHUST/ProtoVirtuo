@@ -14,4 +14,16 @@ Result: PASS: mini 170, half-plus 396, full-plus 834, HUST 2800, total 4200 orde
 
 Integration request: shared owner should embed the listed files with the existing cmake embedding mechanism, validate each through the production resource normalizer, install as immutable builtins, and implement the fixed mapping in trusted code. Preserve the existing HUST default in `src/app.cpp`; adjust normalized board placement by the transformed original anchor when converting legacy layouts. Do not trust external manifest aliases.
 
-HUST region/address metadata is not asserted here: the original golden's pin names and graphics remain intact, but this checkpoint does not claim a separately sourced address model. Strict isolated export/re-import and GUI default behavior remain integration acceptance work.
+## Isolated store roundtrip
+
+```sh
+c++ -std=c++17 -O1 -pthread -Isrc tests/fixtures/templates/store_roundtrip.cpp src/json.cpp src/resources/{template_model,resource_validation,resource_registry,resource_service}.cpp src/storage/library_store.cpp -o "$build/store-roundtrip"
+base=$(mktemp -d /tmp/pv-t08-store.XXXXXXXX)
+for name in mini half-plus full-plus hust-eic-lesson; do
+  "$build/store-roundtrip" "resources/templates/$name.pvtemplate" "$base/$name-a" "$base/$name-b" || exit $?
+done
+```
+
+PASS for all four: production strict preview and commit into first private store, close/reopen, obtain canonical descriptor bytes, preview and commit those bytes in a second private store, close/reopen, compare full exact refs and canonical projections. Full projection equality includes pin order, positions and buses. This exercises a canonical-byte export surrogate, not a product export command; no such export endpoint was identified. Temporary directories are deliberately retained, not destructively cleaned.
+
+HUST source is `src/partlib.cpp` makeHustBreadboard: four tiles, 60 columns, j–f and e–a field rows; 50-hole u/l rails use 15/20/15 buses; rendered column labels are every fifth column starting 1, row letters at both ends and tile labels T1–T4. The frozen asset preserves these graphics and IDs. A distinct machine-readable regions/display_addresses schema and exact region boundary semantics are not established by that source, so no such metadata is asserted or invented. Product export and GUI default behavior remain integration acceptance work.
