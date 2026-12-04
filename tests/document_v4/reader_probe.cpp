@@ -100,6 +100,23 @@ static void checkDomain(const std::string& example) {
         malformed = valid;
         malformed.set("wires", Json::parse(R"([{"id":4,"view":"schematic","points":[[0,0],[10,0]],"from":null,"to":null,"tidy":"true"}])"));
         rejectWithoutMutation(malformed, "/wires/0/tidy");
+        malformed = valid;
+        malformed.set("wires", Json::parse(R"([{"id":4,"view":"breadboard","points":[[0,0],[10,0]],"from":null,"to":null,"color":"not-a-color"}])"));
+        rejectWithoutMutation(malformed, "/wires/0/color");
+        for (const auto* field : {"stroke", "fill"}) {
+            malformed = valid;
+            Json annotations = Json::parse(R"([{"id":4,"view":"schematic","kind":"rect","a":[0,0],"b":[1,1]}])");
+            annotations.findItem(0)->set(field, "#00xz11");
+            malformed.set("annotations", annotations);
+            rejectWithoutMutation(malformed, std::string("/annotations/0/") + field);
+        }
+        for (const auto* image : {"", "missing-image-key"}) {
+            auto broken = legacy();
+            Json annotations = Json::parse(R"([{"id":4,"view":"schematic","kind":"image","a":[0,0],"b":[1,1]}])");
+            if (*image) annotations.findItem(0)->set("image", image);
+            broken.set("annos", annotations);
+            rejectWithoutMutation(broken, "/annos/0/image");
+        }
     }
     CHECK(!d.commitEdit(second, d.epoch(), d.liveRevision(), &err) && err == "STALE_DOCUMENT");
     const auto reopened = d.epoch(); d.clear(); CHECK(d.epoch() != reopened && d.uid != uid && d.liveRevision() == 0);
@@ -273,6 +290,22 @@ static void checkDomain(const std::string& example) {
 static void checkBoards() {
     Json j = Json::parse(R"({"format":"designElectronics","version":3,"parts":[],"wires":[]})");
     const char* sizes[] = {"half+", "full+", "mini", "HUST EIC Lesson"};
+    {
+        Document live;
+        std::string err;
+        auto edited = live;
+        auto& unresolved = edited.addPart("breadboard", {{"size", "mini"}}, {0, 0});
+        const auto miniPins = unresolved.def->pins.size();
+        unresolved.props["size"] = "full+";
+        const auto stamp = live.epoch();
+        CHECK(!live.commitEdit(edited, stamp, live.liveRevision(), &err));
+        CHECK(err.find("CLASSIC_DEFINITION_INPUT_MISMATCH") == 0);
+        CHECK(live.parts.empty() && live.epoch() == stamp && live.liveRevision() == 0);
+        unresolved.refresh();
+        CHECK(unresolved.def->pins.size() != miniPins);
+        CHECK(live.commitEdit(edited, stamp, live.liveRevision(), &err));
+        CHECK(live.parts.front().prop("size") == "full+" && live.parts.front().def->pins.size() == 834);
+    }
     int id = 0;
     for (auto size : sizes) {
         Json o = Json::object(), props = Json::object(), views = Json::object(), bb = Json::object(), at = Json::array();

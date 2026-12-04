@@ -585,6 +585,13 @@ bool point(const Json& j) {
     return j.isArray() && j.size() == 2 && real(j[size_t(0)], -coordLimit, coordLimit) &&
            real(j[size_t(1)], -coordLimit, coordLimit);
 }
+bool colorHex(const Json& value) {
+    const auto& color = value.str();
+    return (color.size() == 7 || color.size() == 9) && color.front() == '#' &&
+           std::all_of(color.begin() + 1, color.end(), [](unsigned char c) {
+               return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+           });
+}
 Json scopeJson(const pv::NetScope& scope) {
     Json j = Json::object();
     j.set("kind", scope.global() ? "global" : "local");
@@ -741,7 +748,18 @@ pv::ResourceSnapshot freezeClassic(const PartInst& part, Vec2& anchor, pv::Resou
                                    const std::string& path) {
     if (part.definition) return part.definition;
     if (!part.def) { issues.add("DEFINITION_UNRESOLVED", path); return {}; }
+    if (part.def->type != part.type) { issues.add("DEFINITION_TYPE_MISMATCH", path); return {}; }
     auto raw = partDefToJson(*part.def);
+    if (isBuiltinPartType(part.type)) {
+        // Resolve a comparison only. A preview/save must never regenerate or
+        // replace the live PartDef, because attachments still index its pins.
+        const auto expected = !isCustomType(part.type) ? getPartDef(part.type, part.effectiveProps()) : nullptr;
+        if (!expected || (expected != part.def && exactJson(partDefToJson(*expected)) != exactJson(raw))) {
+            issues.add("CLASSIC_DEFINITION_INPUT_MISMATCH", path,
+                       "Resolve the edited generator variant before freezing the definition");
+            return {};
+        }
+    }
     if (!part.def->isBreadboard) {
         auto legacy = pv::validateResource(raw, issues, documentOptions(), path).root;
         if (!legacy) return {};
@@ -932,6 +950,7 @@ Json Document::encode(bool legacyV3, bool timestamp) const {
     // compact form: undo snapshots and share links would otherwise lose the markup.
     Json aarr = Json::array();
     for (const auto& a : annos) {
+        if (a.kind == AnnoKind::Image && a.image.empty()) throw std::runtime_error("IMAGE_UNRESOLVED");
         Json row = annoToJson(a);
         if (!legacyV3) {
             // The classic annotation writer rounded placement and omitted small
@@ -1251,7 +1270,10 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
         }
         if (native && (!fields(o, path, Json::Bool, {"autorouted", "tidy"}) ||
                        !fields(o, path, Json::String, {"color"}))) return false;
-        if (o.has("color")) w.color = parseColor(o["color"].str(), w.color);
+        if (o.has("color")) {
+            if (native && !colorHex(o["color"])) return fail("INVALID_COLOR", path + "/color");
+            w.color = parseColor(o["color"].str(), w.color);
+        }
         if (o.has("width") && !real(o["width"], 0, coordLimit)) return fail("WIRE_WIDTH_INVALID", path);
         w.width = o["width"].f(24);
         const auto layer = o["layer"].str();
@@ -1312,9 +1334,11 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
                        !fields(o, path, Json::Bool, {"dashed", "point", "framed", "hidden"}))) return false;
         if (native && (!o.has("kind") || (o.has("font") && o["font"].str() != "mono" && o["font"].str() != "ui")))
             return fail("ANNOTATION_INVALID", path);
+        if (native) for (auto field : {"stroke", "fill"})
+            if (o.has(field) && !colorHex(o[field])) return fail("INVALID_COLOR", pv::pointerChild(path, field));
         Anno anno;
         if (!annoFromJson(o, &anno)) return fail("ANNOTATION_KIND_UNSUPPORTED", path);
-        if (native && anno.kind == AnnoKind::Image && anno.image.empty()) return fail("IMAGE_UNRESOLVED", path + "/image");
+        if (anno.kind == AnnoKind::Image && anno.image.empty()) return fail("IMAGE_UNRESOLVED", path + "/image");
         d.annos.push_back(std::move(anno));
     }
     const auto labelKey = native ? "named_nets" : "netLabels";
@@ -1433,8 +1457,11 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
         if (blob.bytes.empty() || imageKey(blob) != kv.first) return fail("IMAGE_CONTENT_INVALID", path);
         d.images.emplace(kv.first, std::move(blob));
     }
-    for (const auto& anno : d.annos)
-        if (!anno.image.empty() && !d.image(anno.image)) return fail("IMAGE_UNRESOLVED", "/annotations");
+    for (size_t i = 0; i < d.annos.size(); ++i) {
+        const auto& anno = d.annos[i];
+        if (anno.kind == AnnoKind::Image && !d.image(anno.image))
+            return fail("IMAGE_UNRESOLVED", pv::pointerChild(pv::pointerChild("", annoKey), i) + "/image");
+    }
     for (auto key : {"nextId", "nextGroup"})
         if (j.has(key) && !integer(j[key], 1, double(kMaxObjectId) + 1)) return fail("ALLOCATOR_INVALID", pv::pointerChild("", key));
     d.nextId = std::max(j["nextId"].i(1), maxId + 1);
