@@ -1629,6 +1629,10 @@ bool isKnownType(const std::string& type) {
     return generators().count(type) || g_custom.count(type);
 }
 
+bool isBuiltinPartType(const std::string& type) {
+    return generators().count(type) != 0;
+}
+
 bool isCustomType(const std::string& type) {
     std::lock_guard<std::mutex> lk(g_mutex);
     return g_custom.count(type) > 0;

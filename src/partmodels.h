@@ -9,6 +9,17 @@
 #include <vector>
 
 #include "partlib.h"
+#include "resources/resource_validation.h"
+
+struct PartModel;
+
+namespace pv {
+// Opt-in adapter for transactional resources; classic callers below retain
+// their original API until the shared entry points are migrated.
+ResourceValidationOptions classicPartResourceOptions();
+bool partModelFromSnapshot(const ResourceSnapshot&, PartModel& out, std::string* error);
+bool legacyPartDescriptor(const ResourceSnapshot&, Json& out, std::string* error);
+} // namespace pv
 
 struct PartModelMeta {
     std::string id;         // type id, e.g. "74hc03"

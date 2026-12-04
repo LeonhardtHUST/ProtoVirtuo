@@ -20,7 +20,13 @@ else()
   find_package(SDL3_ttf REQUIRED CONFIG)
 endif()
 
+set(DE_PV_RESOURCE_SOURCES
+  src/resources/resource_validation.cpp
+  src/resources/resource_registry.cpp
+  src/resources/resource_service.cpp)
+
 set(DE_SOURCES
+  ${DE_PV_RESOURCE_SOURCES}
   src/main.cpp
   src/app.cpp
   src/canvas.cpp
@@ -90,7 +96,6 @@ add_custom_command(
   DEPENDS ${DE_PART_DATA} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_parts.cmake
   COMMENT "Embedding parts library"
   VERBATIM)
-list(APPEND DE_SOURCES ${DE_PART_BLOB})
 
 # Translation packs (i18n/*.json), compiled in for the same reason: the web and
 # mobile builds then carry every language without extra packaging. A copy in
@@ -105,7 +110,9 @@ add_custom_command(
   DEPENDS ${DE_I18N} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_parts.cmake
   COMMENT "Embedding translations"
   VERBATIM)
-list(APPEND DE_SOURCES ${DE_I18N_BLOB})
+# Share one set of generated tables between the product and model tests.
+add_library(de_model_blobs OBJECT ${DE_PART_BLOB} ${DE_I18N_BLOB})
+set_target_properties(de_model_blobs PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 set(DE_NOTICE_FILES
   ${CMAKE_CURRENT_SOURCE_DIR}/LICENSE
@@ -216,7 +223,7 @@ if(NOT ANDROID AND NOT IOS AND NOT EMSCRIPTEN)
     message(STATUS "libcurl not found: GitHub sync disabled (local history still works)")
   endif()
 endif()
-target_link_libraries(${DE_TARGET} PRIVATE SDL3_ttf::SDL3_ttf SDL3::SDL3 de_webp)
+target_link_libraries(${DE_TARGET} PRIVATE SDL3_ttf::SDL3_ttf SDL3::SDL3 de_webp de_model_blobs)
 if(NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
   target_link_libraries(${DE_TARGET} PRIVATE ${CMAKE_DL_LIBS})
 endif()
@@ -228,6 +235,31 @@ if(NOT CMAKE_CROSSCOMPILING)
     add_executable(pv_contract_types_test tests/contracts/types.cpp)
     target_include_directories(pv_contract_types_test PRIVATE src)
     add_test(NAME pv_contract_types COMMAND pv_contract_types_test)
+
+    find_package(Threads REQUIRED)
+    add_executable(pv_resource_test tests/resources/resources.cpp src/json.cpp ${DE_PV_RESOURCE_SOURCES})
+    target_include_directories(pv_resource_test PRIVATE src)
+    target_link_libraries(pv_resource_test PRIVATE Threads::Threads)
+    add_test(NAME pv_resource_unit COMMAND "${CMAKE_COMMAND}"
+      "-DTEST_EXE=$<TARGET_FILE:pv_resource_test>"
+      "-DTEST_FIXTURES=${CMAKE_CURRENT_SOURCE_DIR}/docs/contracts/examples"
+      "-DSCRATCH_ROOT=${CMAKE_CURRENT_BINARY_DIR}/Testing/pv-resource"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/run_resource_test.cmake")
+
+    add_executable(pv_resource_adapter_test
+      tests/resources/classic_adapter.cpp tests/resources/classic_adapter_no_io.cpp
+      src/partmodels.cpp src/partlib.cpp src/partdata.cpp src/catalog.cpp src/packages.cpp
+      src/i18n.cpp src/colorcode.cpp src/toml.cpp src/json.cpp src/resources/resource_validation.cpp)
+    target_include_directories(pv_resource_adapter_test PRIVATE src)
+    target_link_libraries(pv_resource_adapter_test PRIVATE SDL3::SDL3 Threads::Threads de_model_blobs)
+    if(MSVC)
+      target_compile_options(pv_resource_test PRIVATE /utf-8)
+      target_compile_options(pv_resource_adapter_test PRIVATE /utf-8)
+      target_compile_definitions(pv_resource_adapter_test PRIVATE _USE_MATH_DEFINES)
+    endif()
+    add_test(NAME pv_resource_classic_adapter COMMAND pv_resource_adapter_test)
+    set_tests_properties(pv_resource_unit pv_resource_classic_adapter PROPERTIES TIMEOUT 40)
+
     find_package(Python3 QUIET COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)
       add_test(NAME pv_contract_examples
