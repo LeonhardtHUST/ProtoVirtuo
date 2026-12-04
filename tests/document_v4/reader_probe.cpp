@@ -54,6 +54,72 @@ static void emitWorldBoards(const Document& document) {
 }
 
 #ifndef PV_OLD_READER
+static void checkSubstrateSchema() {
+    const auto descriptor = Json::parse(R"pcb({
+      "format":"ProtoVirtuo-part","version":3,"meta":{"id":"pcb_board"},
+      "compatibility":{"legacy_type":"pcb_board"},
+      "variant":{"id":"default","kind":"resolved","geometry_properties":{"width":"80","height":"50","layers":"two layers (double-sided)"}},
+      "part":{"type":"pcb_board","isBoard":true,"views":["pcb"],"pins":[],"buses":[],"holes":[],
+        "properties":{"width":"80","height":"50","layers":"two layers (double-sided)"},
+        "graphics":{"pcb":[{"k":"rect","a":[0,0],"b":[3149.6064453125,1968.50390625]}]}}})pcb");
+    pv::ResourceValidationOptions document;
+    document.allowResolvedLegacy = document.allowDocumentPcbSubstrate = true;
+    auto validate = [](const Json& json, const pv::ResourceValidationOptions& options) {
+        pv::ResourceIssues issues;
+        auto result = pv::validateResource(json, issues, options).root;
+        CHECK(bool(result) == issues.report().ok());
+        return result;
+    };
+    const auto exact = validate(descriptor, document);
+    CHECK(exact && exact->ref().id == "pcb_board" && exact->ref().contentHash == pv::sha256(exact->canonicalBytes()));
+    CHECK(!validate(descriptor, {}));
+    auto storage = document; storage.allowDocumentPcbSubstrate = false;
+    CHECK(!validate(descriptor, storage));
+    storage.allowLegacyComponent = true;
+    CHECK(!validate(descriptor["part"], storage));
+    auto generic = descriptor; generic.erase("compatibility");
+    generic.findMember("meta")->set("id", "arbitrary");
+    generic.findMember("part")->set("type", "arbitrary");
+    CHECK(!validate(generic, document));
+    auto hole = descriptor;
+    hole.findMember("meta")->set("id", "hole");
+    hole.findMember("compatibility")->set("legacy_type", "hole");
+    hole.findMember("part")->set("type", "hole");
+    CHECK(!validate(hole, document));
+    auto row = pv::definitionRefJson(exact->ref()); row.set("document", descriptor);
+    auto bundle = Json::parse(R"({"format":"protovirtuo-bundle","version":1,"kind":"catalog","meta":{"id":"test"},"members":[],"resources":[]})");
+    bundle.findMember("members")->push(pv::definitionRefJson(exact->ref()));
+    bundle.findMember("resources")->push(row);
+    CHECK(!validate(bundle, storage) && !validate(bundle, document));
+    bundle.set("kind", "assembly"); bundle.erase("members"); bundle.set("assembly", Json::parse(R"({"parts":[]})"));
+    CHECK(!validate(bundle, document));
+    for (const auto& field : {"electrical", "block"}) {
+        auto bad = descriptor; bad.set(field, Json());
+        CHECK(!validate(bad, document));
+    }
+    for (const auto& field : {"netProp", "sim", "simParams", "electrical"}) {
+        auto bad = descriptor; bad.findMember("part")->set(field, Json());
+        CHECK(!validate(bad, document));
+    }
+    for (const auto& spec : {std::pair{"pins", R"([{"id":"ghost"}])"}, std::pair{"buses", R"([["ghost","x"]])"},
+                            std::pair{"views", R"(["breadboard"] )"}, std::pair{"isBoard", "false"}}) {
+        auto bad = descriptor; bad.findMember("part")->set(spec.first, Json::parse(spec.second));
+        CHECK(!validate(bad, document));
+    }
+    for (const auto& spec : {std::pair{"width", "10001"}, std::pair{"height", "NaN"}, std::pair{"layers", "three"}}) {
+        auto bad = descriptor;
+        bad.findMember("part")->findMember("properties")->set(spec.first, spec.second);
+        bad.findMember("variant")->findMember("geometry_properties")->set(spec.first, spec.second);
+        CHECK(!validate(bad, document));
+    }
+    auto changedOutline = descriptor;
+    changedOutline.findMember("part")->findMember("graphics")->findMember("pcb")->findItem(0)->set("b", Json::parse("[1,2]"));
+    CHECK(!validate(changedOutline, document));
+    pv::ResourceIssues rewrite;
+    CHECK(!pv::rewriteResourceIdentity(exact, "", {}, rewrite));
+    std::cout << "PASS document-only pcb_board schema (external/storage/catalog/assembly/generic/hole rejected)\n";
+}
+
 static Json legacy() {
     return Json::parse(R"({"format":"designElectronics","version":4,"parts":[
       {"id":1,"type":"resistor","label":"R1","views":{"schematic":{"at":[2000,2000]}}},
@@ -371,6 +437,7 @@ static void checkBoards() {
 int main(int argc, char** argv) try {
     if (argc != 3) return 64;
 #ifndef PV_OLD_READER
+    if (std::string(argv[1]) == "substrate-schema") { checkSubstrateSchema(); return 0; }
     if (std::string(argv[1]) == "test") { checkDomain(argv[2]); checkBoards(); return 0; }
 #endif
     const std::string command = argv[1];
