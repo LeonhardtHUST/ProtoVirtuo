@@ -32,6 +32,7 @@ set(DE_PV_GEOMETRY_SOURCES
 set(DE_SOURCES
   ${DE_PV_RESOURCE_SOURCES}
   ${DE_PV_GEOMETRY_SOURCES}
+  src/resources/builtin_templates.cpp
   src/main.cpp
   src/app.cpp
   src/canvas.cpp
@@ -115,8 +116,24 @@ add_custom_command(
   DEPENDS ${DE_I18N} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_parts.cmake
   COMMENT "Embedding translations"
   VERBATIM)
+# The manifest is immutable application data, not a source of user aliases.
+set(DE_TEMPLATE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/resources/templates")
+set(DE_TEMPLATE_DATA
+  "${DE_TEMPLATE_DIR}/manifest.json"
+  "${DE_TEMPLATE_DIR}/mini.pvtemplate"
+  "${DE_TEMPLATE_DIR}/half-plus.pvtemplate"
+  "${DE_TEMPLATE_DIR}/full-plus.pvtemplate"
+  "${DE_TEMPLATE_DIR}/hust-eic-lesson.pvtemplate")
+set(DE_TEMPLATE_BLOB "${CMAKE_CURRENT_BINARY_DIR}/template_blob.c")
+add_custom_command(
+  OUTPUT ${DE_TEMPLATE_BLOB}
+  COMMAND ${CMAKE_COMMAND} "-DOUT=${DE_TEMPLATE_BLOB}" "-DIN=${DE_TEMPLATE_DATA}" "-DSYMBOL=de_templates"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_parts.cmake
+  DEPENDS ${DE_TEMPLATE_DATA} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_parts.cmake
+  COMMENT "Embedding builtin board templates"
+  VERBATIM)
 # Share one set of generated tables between the product and model tests.
-add_library(de_model_blobs OBJECT ${DE_PART_BLOB} ${DE_I18N_BLOB})
+add_library(de_model_blobs OBJECT ${DE_PART_BLOB} ${DE_I18N_BLOB} ${DE_TEMPLATE_BLOB})
 set_target_properties(de_model_blobs PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 set(DE_NOTICE_FILES
@@ -293,6 +310,16 @@ if(NOT CMAKE_CROSSCOMPILING)
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/baseline/templates")
     add_test(NAME pv_placement COMMAND pv_placement_test "${CMAKE_CURRENT_SOURCE_DIR}/tests/baseline/templates")
     set_tests_properties(pv_template pv_placement PROPERTIES TIMEOUT 30)
+
+    add_executable(pv_builtin_templates_test tests/resources/builtin_templates.cpp src/json.cpp
+      ${DE_PV_RESOURCE_SOURCES} src/resources/template_model.cpp src/resources/builtin_templates.cpp)
+    target_include_directories(pv_builtin_templates_test PRIVATE src)
+    target_link_libraries(pv_builtin_templates_test PRIVATE Threads::Threads de_model_blobs)
+    if(MSVC)
+      target_compile_options(pv_builtin_templates_test PRIVATE /utf-8)
+    endif()
+    add_test(NAME pv_builtin_templates COMMAND pv_builtin_templates_test)
+    set_tests_properties(pv_builtin_templates PROPERTIES TIMEOUT 30)
 
     if(TARGET pv_native_storage)
       add_executable(pv_storage_test tests/storage/storage.cpp src/json.cpp ${DE_PV_RESOURCE_SOURCES})
