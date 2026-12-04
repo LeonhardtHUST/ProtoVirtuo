@@ -49,6 +49,8 @@ The frozen T01 shape and canonicalization examples are checked by `tests/contrac
 
 The initial integration-tree rebuild failed during CMake generation because the previous curl header path in `/tmp` no longer exists. Reconfiguring with `CMAKE_DISABLE_FIND_PACKAGE_CURL=TRUE` yielded [CTest 6/6](../../../../evidence/protovirtuo/t04-t05-integrated-BsxIZU/ctest.log) and four [static Xvfb renders](../../../../evidence/protovirtuo/t04-t05-integrated-BsxIZU/gui.log) on WSL2 from `fd2ed00`, with actual X11/software. This run does not cover HTTPS or the GitHub mock; the earlier curl-enabled evidence remains scoped to T03.
 
+Before enabling T06 in the product, the existing editable-startup build (pre-T06, binary SHA-256 recorded) passed the full [WSL2/Xvfb `--selftest`](../../../../evidence/protovirtuo/pre-t06-selftest-33CTou/selftest.log) on isolated data roots. This is the regression baseline, not a T06 pass. The next compatibility candidate is limited to a frozen, document-only `pcb_board` closure. Keep generic zero-pin external resources rejected; the separate `hole` builtin is not a PCB substrate. Compare the actual v1 LED fixture's placed board, not its embedded defaults, against the exact old reader before enabling native writing.
+
 ## Gate status
 
 See the [A01–A19 acceptance ledger](acceptance-status.md) for scoped evidence and prerequisites.
