@@ -123,15 +123,27 @@ void rawChecks(const Json& source) {
     // With the T01 anchor [50,-25], binary64 subtraction makes these
     // distinct x coordinates equal. A raw inverted box is still invalid.
     const auto inverted = parse(R"({"min":[1.0000000000000002,0],"max":[1,0]})");
+    pv::ResourceService service(options());
+    pv::ResourceRegistry registry;
+    const auto rejectBounds = [&](const Json& candidate, const char* path) {
+        reject(candidate, "TEMPLATE_BOUNDS_ORDER", path);
+        const auto bytes = canonical(candidate);
+        const auto plan = service.preview(pv::InlineResource{bytes}, {"synthetic-root", 0}, registry);
+        CHECK(plan.inputDigest == pv::sha256(bytes));
+        CHECK(!plan.validation.ok() && plan.id.empty() && plan.normalizedDigest.empty());
+        CHECK(std::any_of(plan.validation.issues.begin(), plan.validation.issues.end(), [&](const auto& i) {
+            return i.code == "TEMPLATE_BOUNDS_ORDER" && i.jsonPointer == path && i.severity == pv::Severity::Error;
+        }));
+    };
     auto box = source;
     box.set("bounds", inverted);
-    reject(box, "TEMPLATE_BOUNDS_ORDER", "/bounds");
+    rejectBounds(box, "/bounds");
     box = source;
     part(box).set("bounds", inverted);
-    reject(box, "TEMPLATE_BOUNDS_ORDER", "/part/bounds");
+    rejectBounds(box, "/part/bounds");
     box = source;
     box.findMember("regions")->findItem(0)->set("bounds", inverted);
-    reject(box, "TEMPLATE_BOUNDS_ORDER", "/regions/0/bounds");
+    rejectBounds(box, "/regions/0/bounds");
     box = source;
     box.set("bounds", parse(R"({"min":[1,0],"max":[1.0000000000000002,0]})"));
     CHECK(canonical(validate(box)->projection()["bounds"]) == R"({"max":[-49,25],"min":[-49,25]})");
