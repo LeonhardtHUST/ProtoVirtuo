@@ -1,4 +1,7 @@
 #include "doc.h"
+#ifndef PV_OLD_READER
+#include "resources/resource_registry.h"
+#endif
 
 #include <cstdlib>
 #include <iostream>
@@ -127,6 +130,31 @@ static void checkSubstrateSchema() {
     CHECK(!validate(changedOutline, document));
     pv::ResourceIssues rewrite;
     CHECK(!pv::rewriteResourceIdentity(exact, "", {}, rewrite));
+    CHECK(exact->documentOnly());
+    pv::DocumentResources local;
+    CHECK(local.add(exact) && local.resolve(exact->ref())->descriptor() == exact);
+    pv::ResourceRegistry registry;
+    const auto ordinary = validate(Json::parse(R"({"format":"protovirtuo-bundle","version":1,"kind":"catalog","meta":{"id":"test"},"members":[],"resources":[]})"), {});
+    CHECK(ordinary && !ordinary->documentOnly());
+    pv::ResourceIssues initial;
+    CHECK(registry.scan({{ordinary, pv::ResourceOrigin::User}}, {}, initial));
+    for (const auto origin : {pv::ResourceOrigin::Builtin, pv::ResourceOrigin::User, pv::ResourceOrigin::Bundle, pv::ResourceOrigin::Document}) {
+        pv::ResourceIssues denied;
+        CHECK(!registry.scan({{exact, origin}}, {}, denied));
+        CHECK(denied.report().issues.at(0).code == "PCB_SUBSTRATE_DOCUMENT_ONLY");
+        CHECK(!registry.exact(exact->ref()) && registry.exact(ordinary->ref()) == ordinary);
+    }
+    for (pv::ValidatedInput batch : {pv::ValidatedInput{exact, {}}, pv::ValidatedInput{ordinary, {exact}}}) {
+        const auto root = batch.root;
+        const auto deps = batch.dependencies;
+        pv::ResourceIssues denied;
+        std::vector<pv::ImportChoice> choices;
+        const auto plan = pv::planRegistryImport(registry, batch, {}, choices, denied);
+        CHECK(plan.registrations.empty() && plan.selections.empty() && choices.empty());
+        CHECK(denied.report().issues.at(0).code == "PCB_SUBSTRATE_DOCUMENT_ONLY");
+        CHECK(batch.root == root && batch.dependencies == deps);
+    }
+    std::cout << "PASS registry plan/scan reject document-only root/dependency without mutation\n";
     std::cout << "PASS document-only pcb_board schema (external/storage/catalog/assembly/generic/hole rejected)\n";
 }
 
@@ -418,6 +446,40 @@ static void checkSubstrateFixture(const std::string& path) {
     const int id = fresh.addPart("pcb_board", {{"width", "45"}, {"height", "35"}, {"layers", "one layer (single-sided)"}}, {0, 0}).id;
     CHECK(fresh.deserialize(fresh.snapshot(), &error));
     CHECK(fresh.part(id)->def->pins.empty() && fresh.part(id)->prop("layers") == "one layer (single-sided)");
+    auto checkEncodeReject = [&](const Document& invalid, const std::string& expected) {
+        try { (void)invalid.serialize(); }
+        catch (const std::runtime_error& e) { CHECK(std::string(e.what()).find(expected) == 0); return; }
+        CHECK(false);
+    };
+    Document invalidBoard = fresh;
+    invalidBoard.part(id)->code = "unrepresentable";
+    checkEncodeReject(invalidBoard, "PCB_SUBSTRATE_NO_ELECTRICAL");
+    CHECK(!fresh.commitEdit(invalidBoard, fresh.epoch(), fresh.liveRevision(), &error));
+    CHECK(fresh.part(id)->code.empty() && fresh.liveRevision() == 0);
+    invalidBoard = fresh;
+    invalidBoard.part(id)->props["unknown"] = "bad";
+    checkEncodeReject(invalidBoard, "PCB_SUBSTRATE_PROPERTIES");
+    invalidBoard = fresh;
+    invalidBoard.part(id)->place[PCB].pos.x = 1e8f;
+    checkEncodeReject(invalidBoard, "PLACEMENT_INVALID");
+    invalidBoard = fresh;
+    invalidBoard.part(id)->netScope.localId = "not-a-symbol";
+    checkEncodeReject(invalidBoard, "NET_SCOPE_INVALID");
+    CHECK(fresh.deserialize(fresh.serialize(), &error));
+    std::cout << "PASS bound substrate encoding rejects code, properties, placement and scope\n";
+
+    const int real = fresh.addPart("resistor", {}, {10, 10}).id;
+    Wire wire;
+    wire.id = fresh.newId(); wire.view = PCB;
+    wire.pts = {fresh.part(real)->pinPos(1, PCB), {7000, 7000}};
+    wire.ends[0] = {real, 1}; wire.ends[1] = {id, 0}; // malformed live link must not alias resistor pin 0
+    fresh.wires.push_back(wire);
+    Connectivity graph; graph.build(fresh);
+    CHECK(graph.netOf(id, 0) == -1 && graph.viewGroup(PCB, id, 0) == -1 && !graph.pinConnectedInView(PCB, id, 0));
+    CHECK(graph.netOf(real, -1) == -1 && graph.netOf(real, 2) == -1);
+    CHECK(graph.netOf(real, 0) >= 0 && graph.netOf(real, 1) == graph.wireNet(wire.id));
+    CHECK(graph.netOf(real, 0) != graph.wireNet(wire.id));
+    std::cout << "PASS zero-pin substrate and invalid pin indices do not alias real pin/wire nodes\n";
     emitSubstrate(live);
     std::cout << "PASS actual v1 substrate extracted and migrated with frozen exact ref " << exact.contentHash << '\n';
 }

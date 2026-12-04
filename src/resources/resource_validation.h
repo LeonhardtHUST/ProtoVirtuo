@@ -63,12 +63,14 @@ public:
     const Json& projection() const { return projection_; }
     const std::string& canonicalBytes() const { return canonical_; }
     bool requestsLegacyOverrideReview() const { return legacyOverride_; }
+    bool documentOnly() const { return documentOnly_; }
 private:
-    ValidatedResource(DefinitionRef, Json, std::string, bool);
+    ValidatedResource(DefinitionRef, Json, std::string, bool, bool documentOnly);
     DefinitionRef ref_;
     Json projection_;
     std::string canonical_;
     bool legacyOverride_;
+    const bool documentOnly_;
     friend class ResourceValidator;
     friend ResourceSnapshot rewriteResourceIdentity(const ResourceSnapshot&, std::string,
                                                     const std::vector<ResourceSnapshot>&, ResourceIssues&);

@@ -311,7 +311,7 @@ public:
 
 private:
     int numNets_ = 0;
-    std::unordered_map<int, int> partBase_;       // part id -> first node index
+    std::unordered_map<int, std::pair<int, int>> partNodes_; // part id -> (first node index, pin count)
     std::unordered_map<int, int> wireNode_;       // wire id -> node index
     std::vector<int> globalRoot_;
     std::vector<int> globalNet_;                  // node -> net id

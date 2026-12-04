@@ -753,8 +753,26 @@ bool substrateOutlineMatches(const PartDef& saved, const PartDef& generated) {
            a.r == b.r && a.w == b.w && a.stroke == b.stroke && a.fill == b.fill;
 }
 
+// Common placed-substrate checks. Descriptor validation alone cannot see live
+// instance overrides, code, scope or placement when a snapshot is already bound.
+std::pair<const char*, std::string> substrateInstanceIssue(const PartInst& p) {
+    if (p.type != "pcb_board" || !p.def || p.def->type != "pcb_board" || !p.def->isBoard ||
+        p.def->views != (1u << PCB) || !p.def->pins.empty() || !p.def->buses.empty())
+        return {"PCB_SUBSTRATE_TYPE", "/definition"};
+    if (!p.code.empty()) return {"PCB_SUBSTRATE_NO_ELECTRICAL", "/code"};
+    if (!p.netScope.global()) return {"NET_SCOPE_INVALID", "/net_scope"};
+    if (!point(vec(p.place[PCB].pos))) return {"PLACEMENT_INVALID", "/placement/pcb"};
+    for (const auto& item : p.props) if (item.first != "width" && item.first != "height" && item.first != "layers")
+        return {"PCB_SUBSTRATE_PROPERTIES", pv::pointerChild("/properties", item.first)};
+    return {nullptr, {}};
+}
+
 pv::ResourceSnapshot freezeClassic(const PartInst& part, Vec2& anchor, pv::ResourceIssues& issues,
                                    const std::string& path) {
+    if ((part.definition && part.definition->documentOnly()) || (!part.definition && part.type == "pcb_board")) {
+        const auto [code, field] = substrateInstanceIssue(part);
+        if (code) { issues.add(code, path + field); return {}; }
+    }
     if (part.definition) return part.definition;
     if (!part.def) { issues.add("DEFINITION_UNRESOLVED", path); return {}; }
     if (part.def->type != part.type) { issues.add("DEFINITION_TYPE_MISMATCH", path); return {}; }
@@ -770,7 +788,6 @@ pv::ResourceSnapshot freezeClassic(const PartInst& part, Vec2& anchor, pv::Resou
         }
     }
     if (part.type == "pcb_board") {
-        if (!part.code.empty()) { issues.add("PCB_SUBSTRATE_NO_ELECTRICAL", path); return {}; }
         Json descriptor = Json::object(), meta = Json::object(), compatibility = Json::object();
         meta.set("id", "pcb_board"); meta.set("name", part.def->title);
         compatibility.set("legacy_type", "pcb_board");
@@ -1246,10 +1263,10 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
         p.group = native ? 0 : o["group"].i();
         p.code = o["code"].str();
         if (!native && p.code.empty() && p.props.count("code")) { p.code = p.props["code"]; p.props.erase("code"); }
-        if (p.type == "pcb_board" && p.def->pins.empty()) {
-            if (!p.code.empty()) return fail("PCB_SUBSTRATE_NO_ELECTRICAL", path + "/code");
-            for (const auto& prop : p.props) if (prop.first != "width" && prop.first != "height" && prop.first != "layers")
-                return fail("PCB_SUBSTRATE_PROPERTIES", pv::pointerChild(path + (native ? "/properties" : "/props"), prop.first));
+        if ((p.definition && p.definition->documentOnly()) || (!native && p.type == "pcb_board")) {
+            auto [code, field] = substrateInstanceIssue(p);
+            if (!native && field.rfind("/properties/", 0) == 0) field.replace(0, 11, "/props");
+            if (code) return fail(code, path + field);
         }
         d.parts.push_back(std::move(p));
     }
@@ -1655,8 +1672,9 @@ constexpr float kPinSnap = 15;   // pins within this distance (mils) touch
 }  // namespace
 
 int Connectivity::node(int partId, int pin) const {
-    auto it = partBase_.find(partId);
-    return it == partBase_.end() ? -1 : it->second + pin;
+    const auto it = partNodes_.find(partId);
+    if (it == partNodes_.end() || pin < 0 || pin >= it->second.second) return -1;
+    return it->second.first + pin;
 }
 
 void Connectivity::build(const Document& doc, Semantics semantics) {
@@ -1665,19 +1683,20 @@ void Connectivity::build(const Document& doc, Semantics semantics) {
     auto namedKey = [&](const pv::NetScope& scope, const std::string& name) {
         return std::make_pair(native ? scope.localId : std::string(), old ? name : lowerNetName(name));
     };
-    partBase_.clear();
+    partNodes_.clear();
     wireNode_.clear();
     int n = 0;
     for (auto& p : doc.parts) {
-        partBase_[p.id] = n;
-        n += p.def ? (int)p.def->pins.size() : 0;
+        const int count = p.def ? int(p.def->pins.size()) : 0;
+        partNodes_.emplace(p.id, std::make_pair(n, count));
+        n += count;
     }
     for (auto& w : doc.wires) wireNode_[w.id] = n++;
 
     std::vector<unsigned> pinLayers(n, 3);
     if (native) for (const auto& p : doc.parts) {
         if (!p.inView(PCB)) continue;
-        const int base = partBase_[p.id];
+        const int base = partNodes_.at(p.id).first;
         for (size_t i = 0; i < p.def->pins.size(); ++i)
             if (p.def->pins[i].smd()) pinLayers[base + i] = p.place[PCB].flip ? 2 : 1;
     }
@@ -1692,7 +1711,7 @@ void Connectivity::build(const Document& doc, Semantics semantics) {
         SpatialHash pins(100);
         for (auto& p : doc.parts) {
             if (!p.inView(v)) continue;
-            int base = partBase_[p.id];
+            int base = partNodes_.at(p.id).first;
             for (auto& bus : p.def->buses)
                 for (size_t i = 1; i < bus.size(); i++) both(base + bus[0], base + bus[i]);
             for (size_t i = 0; i < p.def->pins.size(); i++) pins.add(p.pinPos((int)i, v), base + (int)i);
@@ -1700,7 +1719,7 @@ void Connectivity::build(const Document& doc, Semantics semantics) {
         // pins touching pins of other parts (parts plugged into breadboards/headers)
         for (auto& p : doc.parts) {
             if (!p.inView(v)) continue;
-            int base = partBase_[p.id];
+            int base = partNodes_.at(p.id).first;
             int cnt = (int)p.def->pins.size();
             for (int i = 0; i < cnt; i++) {
                 int me = base + i;
@@ -1719,7 +1738,7 @@ void Connectivity::build(const Document& doc, Semantics semantics) {
         for (auto& p : doc.parts) {
             if (!p.inView(v) || p.def->netProp.empty() || p.def->pins.empty()) continue;
             auto name = namedKey(p.netScope, p.prop(p.def->netProp));
-            int nd = partBase_[p.id];
+            int nd = partNodes_.at(p.id).first;
             auto it = namedInView.find(name);
             if (it == namedInView.end()) namedInView[name] = nd;
             else both(it->second, nd);
@@ -1727,7 +1746,7 @@ void Connectivity::build(const Document& doc, Semantics semantics) {
         if (!old) for (auto& l : doc.netLabels) {
             const PartInst* p = doc.part(l.part);
             if (!p || !p->def || !p->inView(v) || l.pin < 0 || l.pin >= (int)p->def->pins.size() || l.name.empty()) continue;
-            int nd = partBase_[l.part] + l.pin;
+            int nd = partNodes_.at(l.part).first + l.pin;
             auto key = namedKey(l.scope, l.name);
             auto it = namedInView.find(key);
             if (it == namedInView.end()) namedInView[key] = nd;
@@ -1773,7 +1792,7 @@ void Connectivity::build(const Document& doc, Semantics semantics) {
     for (auto& p : doc.parts) {
         if (!p.def || p.def->netProp.empty() || p.def->pins.empty()) continue;
         auto key = namedKey(p.netScope, p.prop(p.def->netProp));
-        int nd = partBase_[p.id];
+        int nd = partNodes_.at(p.id).first;
         auto it = named.find(key);
         if (it == named.end()) named[key] = nd;
         else global.unite(it->second, nd);
@@ -1783,7 +1802,7 @@ void Connectivity::build(const Document& doc, Semantics semantics) {
     if (!old) for (auto& l : doc.netLabels) {
         const PartInst* p = doc.part(l.part);
         if (!p || !p->def || l.pin < 0 || l.pin >= (int)p->def->pins.size() || l.name.empty()) continue;
-        int nd = partBase_[l.part] + l.pin;
+        int nd = partNodes_.at(l.part).first + l.pin;
         auto key = namedKey(l.scope, l.name);
         auto it = named.find(key);
         if (it == named.end()) named[key] = nd;
@@ -1798,7 +1817,7 @@ void Connectivity::build(const Document& doc, Semantics semantics) {
     netPins_.clear();
     for (auto& p : doc.parts) {
         if (!p.def) continue;
-        int base = partBase_[p.id];
+        int base = partNodes_.at(p.id).first;
         for (size_t i = 0; i < p.def->pins.size(); i++) {
             int r = global.find(base + (int)i);
             auto it = rootToNet.find(r);
@@ -1826,7 +1845,7 @@ void Connectivity::build(const Document& doc, Semantics semantics) {
     if (!old) for (auto& l : doc.netLabels) {
         const PartInst* p = doc.part(l.part);
         if (!p || !p->def || l.pin < 0 || l.pin >= (int)p->def->pins.size() || l.name.empty()) continue;
-        int nd = partBase_[l.part] + l.pin;
+        int nd = partNodes_.at(l.part).first + l.pin;
         int net = globalNet_[(size_t)nd];
         if (net < 0) continue;
         auto& names = netLabelsOf_[(size_t)net];
@@ -1841,7 +1860,7 @@ void Connectivity::build(const Document& doc, Semantics semantics) {
     netSymbolName_.assign((size_t)numNets_, "");
     for (auto& p : doc.parts) {
         if (!p.def || p.def->netProp.empty() || p.def->pins.empty()) continue;
-        int net = globalNet_[(size_t)partBase_[p.id]];
+        int net = globalNet_[(size_t)partNodes_.at(p.id).first];
         if (net >= 0 && netSymbolName_[(size_t)net].empty()) netSymbolName_[(size_t)net] = p.prop(p.def->netProp);
     }
     // The generated N<k> names must not collide with a name the user (or a symbol)
@@ -1865,7 +1884,7 @@ void Connectivity::build(const Document& doc, Semantics semantics) {
 }
 
 bool Connectivity::samePartition(const Connectivity& other) const {
-    if (partBase_ != other.partBase_ || wireNode_ != other.wireNode_ || globalRoot_ != other.globalRoot_) return false;
+    if (partNodes_ != other.partNodes_ || wireNode_ != other.wireNode_ || globalRoot_ != other.globalRoot_) return false;
     for (int v = 0; v < NUM_VIEWS; ++v) if (viewRoot_[v] != other.viewRoot_[v]) return false;
     return true;
 }

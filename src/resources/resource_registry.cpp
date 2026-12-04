@@ -23,6 +23,7 @@ bool ResourceRegistry::scan(const std::vector<RegistryEntry>& entries, const Act
     for (size_t i=0;i<entries.size();++i) {
         const auto& e = entries[i];
         if (!e.snapshot) { issues.add("INVALID_SNAPSHOT",pointerChild("/resources",i)); continue; }
+        if (e.snapshot->documentOnly()) { issues.add("PCB_SUBSTRATE_DOCUMENT_ONLY",pointerChild("/resources",i)); continue; }
         const auto& ref = e.snapshot->ref();
         const auto [it, inserted] = next.entries_.try_emplace(ref,e);
         if (!inserted && it->second.snapshot->canonicalBytes() != e.snapshot->canonicalBytes()) {
@@ -82,6 +83,16 @@ ImportChanges planRegistryImport(const ResourceRegistry& registry, ValidatedInpu
                                  const RequestedImportChoices& requested, std::vector<ImportChoice>& choices,
                                  ResourceIssues& issues, bool legacyOverwrite) {
     if (!batch.root) return {};
+    // ValidatedInput can come from the document codec. Origin and conflict
+    // choices cannot grant install capability to its local-only snapshots.
+    if (batch.root->documentOnly()) { issues.add("PCB_SUBSTRATE_DOCUMENT_ONLY", "/"); return {}; }
+    for (size_t i = 0; i < batch.dependencies.size(); ++i) {
+        const auto& dep = batch.dependencies[i];
+        if (!dep || dep->documentOnly()) {
+            issues.add(dep ? "PCB_SUBSTRATE_DOCUMENT_ONLY" : "INVALID_SNAPSHOT", pointerChild("/resources", i));
+            return {};
+        }
+    }
     const auto errorCount = issues.report().errorCount;
     const auto firstChoice = choices.size();
     // Keeping a different installed bundle rejects the incoming bundle as a

@@ -367,8 +367,9 @@ bool validateLegacyDocumentPcbSubstrate(const Json& part, ResourceIssues& issues
     return checkSubstratePart(part, issues, pointer, false);
 }
 
-ValidatedResource::ValidatedResource(DefinitionRef ref, Json doc, std::string bytes, bool overrideReview)
-    : ref_(std::move(ref)), projection_(std::move(doc)), canonical_(std::move(bytes)), legacyOverride_(overrideReview) {}
+ValidatedResource::ValidatedResource(DefinitionRef ref, Json doc, std::string bytes, bool overrideReview, bool documentOnly)
+    : ref_(std::move(ref)), projection_(std::move(doc)), canonical_(std::move(bytes)),
+      legacyOverride_(overrideReview), documentOnly_(documentOnly) {}
 
 class ResourceValidator {
 public:
@@ -484,7 +485,7 @@ public:
         std::string canonical;
         if (!descriptor.canonicalize(canonical)) { c_.require(false,p,"CANONICAL_JSON"); return {}; }
         const auto contentHash = sha256(canonical);
-        return {ResourceSnapshot(new ValidatedResource({kind,id,contentHash,variantId}, std::move(descriptor), std::move(canonical), legacyOverride)), std::move(dependencies)};
+        return {ResourceSnapshot(new ValidatedResource({kind,id,contentHash,variantId}, std::move(descriptor), std::move(canonical), legacyOverride, substrate)), std::move(dependencies)};
     }
 
 private:
@@ -671,7 +672,7 @@ namespace pv {
 ResourceSnapshot rewriteResourceIdentity(const ResourceSnapshot& source, std::string id,
                                          const std::vector<ResourceSnapshot>& replacements, ResourceIssues& issues) {
     if (!source) return {};
-    if (documentSubstrate(source->projection())) { issues.add("PCB_SUBSTRATE_DOCUMENT_ONLY", "/compatibility"); return {}; }
+    if (source->documentOnly()) { issues.add("PCB_SUBSTRATE_DOCUMENT_ONLY", "/compatibility"); return {}; }
     const auto& old = source->ref();
     if (id.empty()) id = old.id;
     if (id != old.id && (!logicalId(id) || reservedId(id) || source->projection().has("compatibility"))) {
@@ -694,7 +695,7 @@ ResourceSnapshot rewriteResourceIdentity(const ResourceSnapshot& source, std::st
             Json ref = row; ref.erase("document");
             DefinitionRef before;
             if (!row.has("document") || !replacements[i] || !readDefinitionRef(ref,before)) return fail(pointerChild("/resources",i));
-            if (documentSubstrate(replacements[i]->projection())) return fail(pointerChild("/resources",i));
+            if (replacements[i]->documentOnly()) return fail(pointerChild("/resources",i));
             const auto& after = replacements[i]->ref();
             if (!(before == after)) {
                 remap.emplace(before,after);
@@ -726,6 +727,6 @@ ResourceSnapshot rewriteResourceIdentity(const ResourceSnapshot& source, std::st
     std::string canonical;
     if (!doc.canonicalize(canonical)) { issues.add("CANONICAL_JSON",""); return {}; }
     const auto hash = sha256(canonical);
-    return ResourceSnapshot(new ValidatedResource({old.kind,std::move(id),hash,old.variant},std::move(doc),std::move(canonical),source->legacyOverride_));
+    return ResourceSnapshot(new ValidatedResource({old.kind,std::move(id),hash,old.variant},std::move(doc),std::move(canonical),source->legacyOverride_,false));
 }
 } // namespace pv
