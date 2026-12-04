@@ -45,35 +45,38 @@ def probe(binary, out, revision):
         flags = ["--screenshot", png, "--frames", "12"] if mode == "screenshot" else []
         command = [*env_args, xvfb, "-a", "-e", run.artifacts / "xvfb.log", "-s",
                    "-screen 0 1600x1000x24 -dpi 96 -nolisten tcp", binary, "--lang", "en", *flags]
-        log = run.artifacts / "stderr.log"
+        def logs():
+            return "\n".join((run.artifacts / name).read_text(errors="replace")
+                             for name in ("stdout.log", "stderr.log"))
+
         with run.launch(command, kill_timeout=5) as child:
             if mode in ("screenshot", "invalid"):
                 code = child.wait_exit(timeout=35)
                 check((code == 0) == (mode == "screenshot"), f"{mode}: unexpected exit {code}")
             else:
                 child.wait_ready("desktop app initialization",
-                                 lambda: "Library startup complete" in log.read_text(errors="replace"),
+                                 lambda: "Library startup complete" in logs(),
                                  timeout=35)
         check(run.report["cleanup_status"] == "verified_no_live_members", f"{mode}: teardown not verified")
-        logs = log.read_text(errors="replace") + (run.artifacts / "stdout.log").read_text(errors="replace")
+        output = logs()
         if mode in ("default", "pending", "override"):
             index_path = requested / "index.v1.json" if mode == "override" else default_index
             index = json.loads(index_path.read_text(encoding="utf-8"))
             check(isinstance(index["data_root_id"], str) and index["data_root_id"], f"{mode}: missing root identity")
-            check((legacy.name in logs) == (mode != "override"), f"{mode}: wrong legacy scan")
+            check((legacy.name in output) == (mode != "override"), f"{mode}: wrong legacy scan")
         if mode == "pending":
-            check("PENDING_DATA_ROOT_REVIEW_REQUIRED" in logs, "pending: no rejection diagnostic")
+            check("PENDING_DATA_ROOT_REVIEW_REQUIRED" in output, "pending: no rejection diagnostic")
             check(settings.read_bytes() == before_settings and not pending.exists(), "pending: cutover changed state")
         if mode in ("override", "invalid", "screenshot"):
             check(not default_index.exists() and not settings.exists(), f"{mode}: wrote default library files")
         if mode in ("invalid", "screenshot"):
             check(not list(requested.iterdir()), f"{mode}: wrote override library files")
-            check(legacy.name not in logs, f"{mode}: scanned the implicit legacy directory")
+            check(legacy.name not in output, f"{mode}: scanned the implicit legacy directory")
         if mode == "invalid":
-            check("DATA_ROOT_NOT_ABSOLUTE" in logs and not (run.work / "relative-override").exists(),
+            check("DATA_ROOT_NOT_ABSOLUTE" in output and not (run.work / "relative-override").exists(),
                   "invalid: missing rejection or a relative store was created")
         if mode == "screenshot":
-            check(png.read_bytes().startswith(b"\x89PNG\r\n\x1a\n") and "saved " + str(png) in logs,
+            check(png.read_bytes().startswith(b"\x89PNG\r\n\x1a\n") and "saved " + str(png) in output,
                   "screenshot: missing PNG and success receipt")
         check(legacy.read_text(encoding="utf-8") == "not a part", f"{mode}: legacy fixture changed")
         check(autosave.read_bytes() == old_autosave, f"{mode}: autosave changed")
