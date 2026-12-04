@@ -17,6 +17,13 @@ cmake --build "$scratch/current" --parallel 2
 cmake -S "$root/tests/document_v4" -B "$scratch/historical" -DCMAKE_PREFIX_PATH="$PV_TEST_SDL_PREFIX" -DDE_SOURCE_ROOT="$scratch/old" -DOLD_READER=ON
 cmake --build "$scratch/historical" --parallel 2
 cd "$scratch/results"
+"$scratch/current/pv_document_probe" substrate-schema unused
+fixture="$root/tests/baseline/projects/v1-led.dez"
+"$scratch/current/pv_document_probe" substrate-fixture "$fixture"
+"$scratch/current/pv_document_probe" substrate-evidence substrate-native.dez > native-substrate.txt
+"$scratch/historical/pv_document_probe" substrate-evidence "$fixture" > historical-substrate.txt
+diff -u historical-substrate.txt native-substrate.txt
+printf 'PASS real v1 fixture substrate geometry and layer semantics against exact historical reader\n'
 "$scratch/current/pv_document_probe" test "$root/docs/contracts/examples/project.v4.json"
 "$scratch/current/pv_document_probe" read same-native.dez > expected.txt
 "$scratch/historical/pv_document_probe" read accepted-v3.dez > historical.txt

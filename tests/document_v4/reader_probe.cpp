@@ -53,6 +53,16 @@ static void emitWorldBoards(const Document& document) {
     }
 }
 
+static void emitSubstrate(const Document& document) {
+    for (const auto& p : document.parts) if (p.type == "pcb_board") {
+        CHECK(p.def && p.def->isBoard && p.def->pins.empty() && p.def->buses.empty());
+        const auto bounds = p.worldBounds(PCB);
+        std::cout << std::hexfloat << "pcb_board id=" << p.id << " pins=" << p.def->pins.size()
+                  << " bounds=" << bounds.x << ',' << bounds.y << ',' << bounds.w << ',' << bounds.h
+                  << " width=" << p.prop("width") << " height=" << p.prop("height") << " layers=" << p.prop("layers") << '\n';
+    }
+}
+
 #ifndef PV_OLD_READER
 static void checkSubstrateSchema() {
     const auto descriptor = Json::parse(R"pcb({
@@ -353,6 +363,65 @@ static void checkDomain(const std::string& example) {
     std::cout << "PASS closure, membership, undo/redo, v1-v4, gnd partition and v3 refusal gates\n";
 }
 
+static void checkSubstrateFixture(const std::string& path) {
+    std::string error;
+    const auto source = readTextFile(path);
+    Document full;
+    if (full.deserialize(source, &error)) {
+        saveChecked("original-v1-native.dez", full.serialize());
+        std::cout << "PASS full historical v1 document migrated\n";
+    } else {
+        // Pinless substrate is no longer the first failure. Keep the original
+        // fixture and test its real board independently of the older breadboard.
+        CHECK(error == "AMBIGUOUS_LEGACY_OVERRIDE at /parts/1");
+        std::cout << "BLOCKED full historical v1 document: " << error << " (breadboard)\n";
+    }
+    Json project;
+    StrictJsonError strict;
+    CHECK(Json::parseStrict(source, project, strict));
+    Json parts = Json::array(), library = Json::array();
+    for (const auto& part : project["parts"].items()) if (part["type"].str() == "pcb_board") parts.push(part);
+    for (const auto& part : project["library"].items()) if (part["type"].str() == "pcb_board") library.push(part);
+    CHECK(parts.size() == 1 && library.size() == 1);
+    CHECK(parts[size_t{0}]["props"]["width"].str() == "45" && library[size_t{0}]["properties"]["width"].str() == "80");
+    project.set("parts", parts); project.set("library", library); project.set("wires", Json::array());
+    Document live;
+    if (!live.fromJson(project, &error)) throw std::runtime_error(error);
+    CHECK(live.part(5)->def->pins.empty() && live.part(5)->prop("height") == "35");
+    const auto exact = live.part(5)->definition->ref();
+    CHECK(exact.id == "pcb_board" && exact.kind == pv::ResourceKind::Component);
+    const auto saved = live.serialize();
+    saveChecked("substrate-native.dez", saved);
+    const auto content = live.snapshot(), epoch = live.epoch();
+    auto invalid = project;
+    invalid.findMember("library")->findItem(0)->findMember("graphics")->findMember("pcb")->findItem(0)->set("b", Json::parse("[100,100]"));
+    CHECK(!live.fromJson(invalid, &error) && error.find("AMBIGUOUS_LEGACY_PCB_SUBSTRATE") == 0);
+    invalid = project;
+    invalid.findMember("parts")->findItem(0)->findMember("props")->set("layers", "invalid");
+    CHECK(!live.fromJson(invalid, &error) && error.find("PCB_SUBSTRATE_LAYER") == 0);
+    CHECK(live.epoch() == epoch && live.liveRevision() == 0 && live.snapshot() == content);
+    CHECK(readTextFile(path) == source);
+
+    Document noFallback;
+    auto missing = Json::parse(saved); missing.set("resources", Json::array());
+    CHECK(!noFallback.fromJson(missing, &error) && error.find("DEFINITION_UNRESOLVED") == 0);
+    PartDef competing = *live.part(5)->def;
+    competing.defaults["width"] = "95";
+    competing.gfx[PCB].front().b.x = 4000;
+    registerCustomPart(competing);
+    CHECK(noFallback.deserialize(saved, &error));
+    CHECK(noFallback.part(5)->definition->ref() == exact && noFallback.part(5)->prop("width") == "45");
+    CHECK(noFallback.snapshot() == content);
+    unregisterCustomPart("pcb_board");
+
+    Document fresh;
+    const int id = fresh.addPart("pcb_board", {{"width", "45"}, {"height", "35"}, {"layers", "one layer (single-sided)"}}, {0, 0}).id;
+    CHECK(fresh.deserialize(fresh.snapshot(), &error));
+    CHECK(fresh.part(id)->def->pins.empty() && fresh.part(id)->prop("layers") == "one layer (single-sided)");
+    emitSubstrate(live);
+    std::cout << "PASS actual v1 substrate extracted and migrated with frozen exact ref " << exact.contentHash << '\n';
+}
+
 static void checkBoards() {
     Json j = Json::parse(R"({"format":"designElectronics","version":3,"parts":[],"wires":[]})");
     const char* sizes[] = {"half+", "full+", "mini", "HUST EIC Lesson"};
@@ -437,14 +506,16 @@ static void checkBoards() {
 int main(int argc, char** argv) try {
     if (argc != 3) return 64;
 #ifndef PV_OLD_READER
+    if (std::string(argv[1]) == "substrate-fixture") { checkSubstrateFixture(argv[2]); return 0; }
     if (std::string(argv[1]) == "substrate-schema") { checkSubstrateSchema(); return 0; }
     if (std::string(argv[1]) == "test") { checkDomain(argv[2]); checkBoards(); return 0; }
 #endif
     const std::string command = argv[1];
-    if (command != "read" && command != "world-boards") return 64;
+    if (command != "read" && command != "world-boards" && command != "substrate-evidence") return 64;
     Document document; std::string error;
     if (!document.deserialize(readTextFile(argv[2]), &error)) { std::cerr << error << '\n'; return 2; }
     if (command == "world-boards") emitWorldBoards(document);
+    else if (command == "substrate-evidence") emitSubstrate(document);
     else emitPartition(document);
     return 0;
 } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }

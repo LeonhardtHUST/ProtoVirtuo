@@ -718,6 +718,7 @@ bool normalizeDocumentTemplate(Json& j, pv::ResourceIssues& issues, const std::s
 pv::ResourceValidationOptions documentOptions() {
     auto options = pv::classicPartResourceOptions();
     options.allowResolvedLegacy = true;
+    options.allowDocumentPcbSubstrate = true;
     options.normalizeTemplate = normalizeDocumentTemplate;
     return options;
 }
@@ -744,6 +745,14 @@ void freezeGeometryProperties(Json& descriptor, Json& part, const PartInst& inst
     part.set("properties", effective);
 }
 
+bool substrateOutlineMatches(const PartDef& saved, const PartDef& generated) {
+    if (saved.type != "pcb_board" || generated.type != "pcb_board" ||
+        saved.gfx[PCB].size() != 1 || generated.gfx[PCB].size() != 1) return false;
+    const auto& a = saved.gfx[PCB].front(); const auto& b = generated.gfx[PCB].front();
+    return a.kind == Prim::RECT && b.kind == Prim::RECT && dist(a.a, b.a) <= .01f && dist(a.b, b.b) <= .01f &&
+           a.r == b.r && a.w == b.w && a.stroke == b.stroke && a.fill == b.fill;
+}
+
 pv::ResourceSnapshot freezeClassic(const PartInst& part, Vec2& anchor, pv::ResourceIssues& issues,
                                    const std::string& path) {
     if (part.definition) return part.definition;
@@ -759,6 +768,17 @@ pv::ResourceSnapshot freezeClassic(const PartInst& part, Vec2& anchor, pv::Resou
                        "Resolve the edited generator variant before freezing the definition");
             return {};
         }
+    }
+    if (part.type == "pcb_board") {
+        if (!part.code.empty()) { issues.add("PCB_SUBSTRATE_NO_ELECTRICAL", path); return {}; }
+        Json descriptor = Json::object(), meta = Json::object(), compatibility = Json::object();
+        meta.set("id", "pcb_board"); meta.set("name", part.def->title);
+        compatibility.set("legacy_type", "pcb_board");
+        descriptor.set("format", pv::kComponentFormat); descriptor.set("version", pv::kComponentVersion);
+        descriptor.set("meta", std::move(meta)); descriptor.set("compatibility", std::move(compatibility));
+        freezeGeometryProperties(descriptor, raw, part);
+        descriptor.set("part", std::move(raw));
+        return pv::validateResource(descriptor, issues, documentOptions(), path).root;
     }
     if (!part.def->isBreadboard) {
         auto legacy = pv::validateResource(raw, issues, documentOptions(), path).root;
@@ -1110,12 +1130,9 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
         for (size_t i = 0; i < j["library"].size(); ++i) {
             const auto& raw = j["library"][i];
             const auto path = pv::pointerChild("/library", i);
-            if (raw["pins"].isArray() && raw["pins"].size() == 0 && isBuiltinPartType(raw["type"].str())) {
-                // No current T04 zero-pin snapshot format; report instead of silently dropping geometry.
-                return fail("PINLESS_LEGACY_DEFINITION_UNSUPPORTED", path);
-            }
             const auto before = issues.report().errorCount;
-            pv::validateRawPart(raw, pv::ResourceKind::Component, true, issues, path);
+            if (raw["type"].str() == "pcb_board") pv::validateLegacyDocumentPcbSubstrate(raw, issues, path);
+            else pv::validateRawPart(raw, pv::ResourceKind::Component, true, issues, path);
             if (issues.report().errorCount != before) return resourceFailure();
             auto resolved = std::make_shared<PartDef>();
             if (!partDefFromJson(raw, *resolved)) return fail("LEGACY_DEFINITION_UNRESOLVED", path);
@@ -1144,9 +1161,18 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
             if (type == "breadboard" && props.count("size") && !legacyBoardId(props["size"]))
                 return fail("LEGACY_BOARD_VARIANT_UNRESOLVED", "/parts");
             def = getPartDef(type, props);
-            if (def && embedded.count(type)) generated[type].insert(exactJson(partDefToJson(*def)));
+            if (def && embedded.count(type) && type != "pcb_board") generated[type].insert(exactJson(partDefToJson(*def)));
         }
         classicParts.push_back(std::move(def));
+    }
+    if (const auto savedBoard = embedded.find("pcb_board"); savedBoard != embedded.end()) {
+        // Historical .dez emitted one embedded row per type, copying a placed
+        // variant's outline but retaining the generator defaults in that row.
+        // The old reader used each instance's properties. Check the supplied
+        // outline against those actual variants (not the embedded defaults).
+        if (std::none_of(classicParts.begin(), classicParts.end(), [&](const PartDefPtr& def) {
+                return def && substrateOutlineMatches(*savedBoard->second, *def);
+            })) return fail("AMBIGUOUS_LEGACY_PCB_SUBSTRATE", "/library");
     }
     for (size_t i = 0; i < j["parts"].size(); ++i) {
         const auto& o = j["parts"][i];
@@ -1180,7 +1206,7 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
             p.type = o["type"].str();
             auto saved = embedded.find(p.type);
             p.def = classicParts[i];
-            if (p.def && saved != embedded.end()) {
+            if (p.def && saved != embedded.end() && p.type != "pcb_board") {
                 auto wire = exactJson(partDefToJson(*saved->second));
                 if (!generated[p.type].count(wire)) return fail("AMBIGUOUS_LEGACY_OVERRIDE", path);
             } else if (saved != embedded.end() && !isBuiltinPartType(p.type)) p.def = saved->second;
@@ -1220,6 +1246,11 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
         p.group = native ? 0 : o["group"].i();
         p.code = o["code"].str();
         if (!native && p.code.empty() && p.props.count("code")) { p.code = p.props["code"]; p.props.erase("code"); }
+        if (p.type == "pcb_board" && p.def->pins.empty()) {
+            if (!p.code.empty()) return fail("PCB_SUBSTRATE_NO_ELECTRICAL", path + "/code");
+            for (const auto& prop : p.props) if (prop.first != "width" && prop.first != "height" && prop.first != "layers")
+                return fail("PCB_SUBSTRATE_PROPERTIES", pv::pointerChild(path + (native ? "/properties" : "/props"), prop.first));
+        }
         d.parts.push_back(std::move(p));
     }
     auto view = [&](const Json& o) { return viewFromKey(o["view"].str(native ? "" : "breadboard")); };
