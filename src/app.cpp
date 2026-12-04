@@ -4,6 +4,7 @@
 #include "logo.h"
 #include "licenses.h"
 #include "partmodels.h"
+#include "resources/builtin_templates.h"
 #include "resources/template_model.h"
 #include "settings.h"
 
@@ -45,6 +46,14 @@ bool App::init(int argc, char** argv) {
         pv::LibraryStoreOptions options;
         options.recoveryValidation = pv::classicPartResourceOptions();
         options.recoveryValidation.normalizeTemplate = pv::normalizeTemplate;
+        auto templates = pv::loadBuiltinTemplates(issues);
+        if (!templates) {
+            const auto failure = issues.report();
+            for (const auto& issue : failure.issues)
+                SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Builtin templates: %s", issue.code.c_str());
+            return false;
+        }
+        options.builtins = std::move(*templates);
         storage = pv::openAppStorage(std::filesystem::u8path(prefPath.get()),
             pv::AppEnvironment::capture(), options, {}, issues);
         if (!storage) {
