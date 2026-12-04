@@ -78,6 +78,29 @@ static void checkDomain(const std::string& example) {
     CHECK(!d.commitEdit(second, epoch, 0, &err) && err == "STALE_DOCUMENT");
     CHECK(!d.deserialize("{", &err) && d.epoch() == epoch && d.liveRevision() == 3);
     CHECK(d.deserialize(snapshot, &err) && d.uid == uid && d.epoch() != epoch && d.liveRevision() == 0);
+    auto rejectWithoutMutation = [&](Json malformed, const std::string& pointer) {
+        pv::ValidationReport rejected;
+        const auto stamp = d.epoch(); const auto content = d.snapshot(); const auto rev = d.liveRevision();
+        CHECK(!d.fromJson(malformed, &err, &rejected));
+        CHECK(!rejected.ok() && rejected.issues.at(0).jsonPointer == pointer);
+        CHECK(d.epoch() == stamp && d.liveRevision() == rev && d.snapshot() == content);
+    };
+    {
+        const auto valid = Json::parse(snapshot);
+        for (auto key : {"title", "author", "project_notes", "rules", "github"}) {
+            auto malformed = valid; malformed.set(key, 123);
+            rejectWithoutMutation(malformed, std::string("/") + key);
+        }
+        auto malformed = valid;
+        malformed.set("notes", Json::parse(R"([{"id":4,"view":"schematic","at":[0,0],"text":false}])"));
+        rejectWithoutMutation(malformed, "/notes/0/text");
+        malformed = valid;
+        malformed.set("annotations", Json::parse(R"([{"id":4,"view":"schematic","kind":42,"a":[0,0],"b":[1,1]}])"));
+        rejectWithoutMutation(malformed, "/annotations/0/kind");
+        malformed = valid;
+        malformed.set("wires", Json::parse(R"([{"id":4,"view":"schematic","points":[[0,0],[10,0]],"from":null,"to":null,"tidy":"true"}])"));
+        rejectWithoutMutation(malformed, "/wires/0/tidy");
+    }
     const auto reopened = d.epoch(); d.clear(); CHECK(d.epoch() != reopened && d.uid != uid && d.liveRevision() == 0);
 
     Json project = Json::parse(snapshot);
@@ -152,6 +175,12 @@ static void checkDomain(const std::string& example) {
     if (!d.exportLegacyV3(exportText, &err)) throw std::runtime_error(err);
     saveChecked("accepted-v3.dez", exportText);
     saveChecked("same-native.dez", d.snapshot());
+    const auto sound = d.snapshot();
+    Wire pure;
+    pure.id = d.newId(); pure.view = SCH; pure.pts = {{5000,5000}, {6000,5000}};
+    d.wires.push_back(pure);
+    CHECK(!d.exportLegacyV3(exportText, &err) && err.find("pure-wire conductor identity") != std::string::npos);
+    CHECK(d.deserialize(sound, &err));
     d.parts.at(0).code = "opaque sketch";
     CHECK(!d.exportLegacyV3(exportText, &err));
     // Persisted junctions, not visual intersections or metadata ports, create
@@ -178,6 +207,12 @@ static void checkDomain(const std::string& example) {
     CHECK(d.deserialize(d.snapshot(), &err));
     after.build(d);
     CHECK(after.netOf(2, 0) != after.netOf(3, 0) && after.netByName("GND") == -1);
+    d.netLabels = {{1, 0, "SAME", {}}, {1, 1, "same", {"lhs"}}};
+    d.clearNetLabels("same");
+    CHECK(d.netLabels.size() == 1 && d.netLabels.front().scope.localId == "lhs");
+    const auto afterClear = d.revision;
+    d.clearNetLabels("same");
+    CHECK(d.revision == afterClear);
     const auto withScopes = d.snapshot();
     CHECK(!d.exportLegacyV3(exportText, &err) && d.snapshot() == withScopes);
 
@@ -209,6 +244,14 @@ static void checkBoards() {
     if (!d.fromJson(j, &err)) throw std::runtime_error(err);
     CHECK(d.deserialize(d.snapshot(), &err));
     saveChecked("boards-v3.dez", j.dump()); saveChecked("boards-v4.dez", d.snapshot());
+    const auto before = d.snapshot();
+    auto wrong = d;
+    wrong.part(3)->props["size"] = "full+";
+    CHECK(!d.commitEdit(wrong, d.epoch(), 0, &err) && err.find("GEOMETRY_OVERRIDE_REQUIRES_NEW_DEFINITION") == 0);
+    CHECK(d.snapshot() == before && d.liveRevision() == 0 && d.part(3)->prop("size") == "mini");
+    auto wrongFile = Json::parse(before);
+    wrongFile.findMember("parts")->findItem(2)->findMember("properties")->set("size", "full+");
+    CHECK(!d.fromJson(wrongFile, &err) && err.find("/parts/2/properties/size") != std::string::npos && d.snapshot() == before);
     int i = 0;
     for (const auto& p : d.parts) {
         auto original = getPartDef("breadboard", {{"size", sizes[i]}});

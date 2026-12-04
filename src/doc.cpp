@@ -523,9 +523,11 @@ void Document::labelPins(const std::vector<NetLabel>& pins, const std::string& n
 void Document::clearNetLabels(const std::string& name) {
     std::string clean = trimNetName(name);
     if (clean.empty()) return;
-    netLabels.erase(std::remove_if(netLabels.begin(), netLabels.end(), [&](const NetLabel& l) { return l.name == clean; }),
-                    netLabels.end());
-    touch();
+    const auto before = netLabels.size();
+    netLabels.erase(std::remove_if(netLabels.begin(), netLabels.end(), [&](const NetLabel& label) {
+        return label.scope.global() && sameNameFold(label.name, clean);
+    }), netLabels.end());
+    if (netLabels.size() != before) touch();
 }
 
 
@@ -712,6 +714,29 @@ pv::ResourceValidationOptions documentOptions() {
     options.normalizeTemplate = normalizeDocumentTemplate;
     return options;
 }
+const std::string* geometryOverride(const pv::ResourceSnapshot& definition, const Props& properties) {
+    if (!definition) return nullptr;
+    const auto& frozen = definition->projection()["variant"]["geometry_properties"];
+    for (const auto& item : frozen.members()) {
+        const auto found = properties.find(item.first);
+        if (found != properties.end() && found->second != item.second.str()) return &item.first;
+    }
+    return nullptr;
+}
+
+void freezeGeometryProperties(Json& descriptor, Json& part, const PartInst& instance) {
+    // Classic generators predate editable/geometry metadata. Take the
+    // conservative set of all effective generator inputs rather than guessing
+    // which knobs drive a pin, graphics, package or MCU configuration.
+    if (!isBuiltinPartType(instance.type)) return;
+    const auto effective = stringProps(instance.effectiveProps());
+    auto variant = descriptor["variant"];
+    variant.set("kind", "resolved");
+    variant.set("geometry_properties", effective);
+    descriptor.set("variant", std::move(variant));
+    part.set("properties", effective);
+}
+
 pv::ResourceSnapshot freezeClassic(const PartInst& part, Vec2& anchor, pv::ResourceIssues& issues,
                                    const std::string& path) {
     if (part.definition) return part.definition;
@@ -724,6 +749,7 @@ pv::ResourceSnapshot freezeClassic(const PartInst& part, Vec2& anchor, pv::Resou
         // silkscreen). Here the producer already resolved its classic PartDef;
         // retain that exact payload, while using the validated compatibility ID.
         auto frozen = legacy->projection();
+        freezeGeometryProperties(frozen, raw, part);
         frozen.set("part", std::move(raw));
         return pv::validateResource(frozen, issues, documentOptions(), path).root;
     }
@@ -741,7 +767,8 @@ pv::ResourceSnapshot freezeClassic(const PartInst& part, Vec2& anchor, pv::Resou
     grid.set("anchor_pin", socket.id); grid.set("unit", "mil"); grid.set("pitch_mil", 100);
     for (int angle : {0, 90, 180, 270}) rotations.push(angle);
     grid.set("rotations", rotations); grid.set("mirror", true); doc.set("grid", grid);
-    doc.set("part", raw);
+    freezeGeometryProperties(doc, raw, part);
+    doc.set("part", std::move(raw));
     return pv::validateResource(doc, issues, documentOptions(), path).root;
 }
 } // namespace
@@ -789,6 +816,8 @@ Json Document::encode(bool legacyV3, bool timestamp) const {
             o.set("type", p.type);
             o.set("props", stringProps(p.effectiveProps()));
         } else {
+            if (const auto* key = geometryOverride(p.definition, p.props))
+                throw std::runtime_error("GEOMETRY_OVERRIDE_REQUIRES_NEW_DEFINITION: " + *key);
             auto resource = freezeClassic(p, anchor, issues, "/parts");
             if (!resource) throw std::runtime_error(issues.report().issues.front().code + ": " + p.type);
             resources.emplace(resource->ref(), resource);
@@ -986,6 +1015,13 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
         issues.add(code, path);
         return false;
     };
+    auto fields = [&](const Json& object, const std::string& path, Json::Type type,
+                      std::initializer_list<const char*> keys) {
+        for (const char* key : keys)
+            if (object.has(key) && object[key].type() != type)
+                return fail("PROJECT_FIELD_TYPE", pv::pointerChild(path, key));
+        return true;
+    };
     auto resourceFailure = [&] {
         if (err) {
             *err = "DEFINITION_VALIDATION_FAILED";
@@ -1008,6 +1044,12 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
         if (j.has(key) && !j[key].isArray()) return fail("PROJECT_ARRAY_REQUIRED", pv::pointerChild("", key));
     if (!native && version < 4 && j["netLabels"].size()) return fail("LEGACY_LABEL_VERSION", "/netLabels");
     if (j.has("images") && !j["images"].isObject()) return fail("IMAGE_STORE_INVALID", "/images");
+    if (native) {
+        if (!fields(j, "", Json::String, {"title", "author", "project_notes", "app", "saved", "autosaveOf"}) ||
+            !fields(j, "", Json::Object, {"rules", "github"}) ||
+            !fields(j, "", Json::Bool, {"autosaveDirty"}) ||
+            !fields(j["github"], "/github", Json::String, {"repo", "path", "branch"})) return false;
+    }
     auto validUid = [](const Json& uid) {
         const auto& str = uid.str();
         return !str.empty() && str.size() <= 128 && std::all_of(str.begin(), str.end(), [](unsigned char c) {
@@ -1024,13 +1066,13 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
     d.author = j["author"].str();
     d.notesText = j[native ? "project_notes" : "notes"].str();
     const Json& rj = j["rules"];
+    for (const char* key : {"traceWidth", "clearance", "viaPad", "viaDrill"})
+        if (rj.has(key) && !real(rj[key], 0, coordLimit)) return fail("DESIGN_RULE_RANGE", pv::pointerChild("/rules", key));
     d.rules.traceWidth = rj["traceWidth"].f(24);
     d.rules.clearance = rj["clearance"].f(12);
     d.rules.viaPad = rj["viaPad"].f(40);
     d.rules.viaDrill = rj["viaDrill"].f(20);
 
-    for (const char* key : {"traceWidth", "clearance", "viaPad", "viaDrill"})
-        if (rj.has(key) && !real(rj[key], 0, coordLimit)) return fail("DESIGN_RULE_RANGE", pv::pointerChild("/rules", key));
     pv::DocumentResources resources;
     if (native && !resources.load(j["resources"], issues, documentOptions())) return resourceFailure();
     std::map<std::string, PartDefPtr> embedded;
@@ -1097,13 +1139,10 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
             if (!pv::readDefinitionRef(o["definition"], ref)) return fail("DEFINITION_REF_INVALID", path + "/definition");
             const auto* exact = resources.resolve(ref);
             if (!exact || !p.bindDefinition(*exact)) return fail("DEFINITION_UNRESOLVED", path + "/definition");
-            const auto& geo = p.definition->projection()["variant"]["geometry_properties"];
-            for (const auto& kv : geo.members()) {
-                auto override = p.props.find(kv.first);
-                if (override != p.props.end() && override->second != kv.second.str())
-                    return fail("GEOMETRY_OVERRIDE_REQUIRES_NEW_DEFINITION", path + "/properties");
-            }
-            if ((!p.def->netProp.empty() || o.has("net_scope")) && !readScope(o["net_scope"], p.netScope))
+            if (const auto* key = geometryOverride(p.definition, p.props))
+                return fail("GEOMETRY_OVERRIDE_REQUIRES_NEW_DEFINITION", pv::pointerChild(path + "/properties", *key));
+            if ((!p.def->netProp.empty() && !readScope(o["net_scope"], p.netScope)) ||
+                (p.def->netProp.empty() && o.has("net_scope")))
                 return fail("NET_SCOPE_INVALID", path + "/net_scope");
             if (!p.def->netProp.empty() && !netNameValid(p.prop(p.def->netProp)) &&
                 !(p.netScope.global() && p.definition->projection().has("compatibility")))
@@ -1200,6 +1239,8 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
             if (!point(pt)) return fail("WIRE_POINT_INVALID", path + "/points");
             w.pts.push_back(vecOf(pt));
         }
+        if (native && (!fields(o, path, Json::Bool, {"autorouted", "tidy"}) ||
+                       !fields(o, path, Json::String, {"color"}))) return false;
         if (o.has("color")) w.color = parseColor(o["color"].str(), w.color);
         if (o.has("width") && !real(o["width"], 0, coordLimit)) return fail("WIRE_WIDTH_INVALID", path);
         w.width = o["width"].f(24);
@@ -1240,6 +1281,7 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
         if (!id(o["id"], AssemblyInstance::Notes, n.id) || (n.view = view(o)) < 0 || !point(o["at"]) ||
             (o.has("size") && !point(o["size"])) || (o.has("layer") && !integer(o["layer"], 0, kMaxObjectId)) ||
             (o.has("textSize") && !real(o["textSize"], 24, 400))) return fail("NOTE_INVALID", path);
+        if (native && (!fields(o, path, Json::String, {"text"}) || !fields(o, path, Json::Bool, {"hidden"}))) return false;
         n.pos = vecOf(o["at"]);
         if (o.has("size")) n.size = vecOf(o["size"]);
         n.text = o["text"].str(); n.textSize = o["textSize"].f(kNoteTextSize);
@@ -1256,8 +1298,13 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
             (o.has("widthStep") && !integer(o["widthStep"], 0, 3)) ||
             (o.has("textSize") && !real(o["textSize"], 24, 400)) ||
             (o.has("rotation") && !real(o["rotation"], -coordLimit, coordLimit))) return fail("ANNOTATION_INVALID", path);
+        if (native && (!fields(o, path, Json::String, {"kind", "stroke", "fill", "text", "font", "image"}) ||
+                       !fields(o, path, Json::Bool, {"dashed", "point", "framed", "hidden"}))) return false;
+        if (native && (!o.has("kind") || (o.has("font") && o["font"].str() != "mono" && o["font"].str() != "ui")))
+            return fail("ANNOTATION_INVALID", path);
         Anno anno;
         if (!annoFromJson(o, &anno)) return fail("ANNOTATION_KIND_UNSUPPORTED", path);
+        if (native && anno.kind == AnnoKind::Image && anno.image.empty()) return fail("IMAGE_UNRESOLVED", path + "/image");
         d.annos.push_back(std::move(anno));
     }
     const auto labelKey = native ? "named_nets" : "netLabels";
@@ -1353,8 +1400,10 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
     }
     for (auto& kv : j["images"].members()) {
         ImageBlob blob;
-        blob.mime = kv.second["mime"].str();
         const auto path = pv::pointerChild("/images", kv.first);
+        if (native && (!kv.second["mime"].isString() || !kv.second["data"].isString()))
+            return fail("IMAGE_FIELD_TYPE", path);
+        blob.mime = kv.second["mime"].str();
         if (!integer(kv.second["w"], 1, kMaxObjectId) || !integer(kv.second["h"], 1, kMaxObjectId))
             return fail("IMAGE_SIZE_INVALID", path);
         blob.w = kv.second["w"].i(); blob.h = kv.second["h"].i();
@@ -1487,6 +1536,9 @@ bool Document::exportLegacyV3(std::string& out, std::string* err) const {
         Connectivity current, oldReader;
         current.build(*this);
         oldReader.build(replay, Connectivity::Semantics::Legacy087);
+        for (const auto& wire : wires)
+            if (current.wireNet(wire.id) >= 0 && oldReader.wireNet(wire.id) < 0)
+                return fail("pure-wire conductor identity does not exist in the old reader");
         if (!current.samePartition(oldReader)) return fail("candidate conductor partition changed");
         out = bytes;
         if (err) err->clear();
