@@ -225,8 +225,7 @@ if(NOT ANDROID AND NOT IOS AND NOT EMSCRIPTEN)
 endif()
 target_link_libraries(${DE_TARGET} PRIVATE SDL3_ttf::SDL3_ttf SDL3::SDL3 de_webp de_model_blobs)
 if(NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
-  # The native backend is linked on desktop but not opened until app bootstrap
-  # supplies its explicit paths and stable resource-validation policy.
+  target_compile_definitions(${DE_TARGET} PRIVATE PV_NATIVE_STORAGE=1)
   find_package(Threads REQUIRED)
   add_library(pv_native_storage OBJECT
     src/storage/app_paths.cpp

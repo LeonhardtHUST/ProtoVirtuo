@@ -30,6 +30,31 @@ bool App::init(int argc, char** argv) {
         SDL_Log("SDL_Init failed: %s", SDL_GetError());
         return false;
     }
+#ifdef PV_NATIVE_STORAGE
+    if (!scratchSession && !readOnly) {
+        char* prefs = SDL_GetPrefPath("designElectronics", "designElectronics");
+        if (!prefs) {
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Library startup: APP_ROOT_UNAVAILABLE");
+            return false;
+        }
+        const std::unique_ptr<char, decltype(&SDL_free)> prefPath(prefs, SDL_free);
+        pv::ResourceIssues issues;
+        // No cutover callback yet. Leave pending settings intact until the UI
+        // can review the exact target and resolve any migration conflicts.
+        pv::LibraryStoreOptions options;
+        options.recoveryValidation = pv::classicPartResourceOptions();
+        storage = pv::openAppStorage(std::filesystem::u8path(prefPath.get()),
+            pv::AppEnvironment::capture(), options, {}, issues);
+        if (!storage) {
+            const auto failure = issues.report();
+            for (const auto& issue : failure.issues)
+                SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Library startup: %s", issue.code.c_str());
+            return false;
+        }
+        for (const auto& issue : storage->pendingValidation.issues)
+            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Library pending root: %s", issue.code.c_str());
+    }
+#endif
     // Preferences first: they hold the interface language, and a damaged or read-only
     // config.toml has to be reported. Migrating an old settings.json happens here too.
     settingsInit();
@@ -104,12 +129,17 @@ bool App::init(int argc, char** argv) {
     // attach to it from here on. The welcome screen publishes nothing, because
     // there is no design behind it yet.
     if (!startScreen) ensureAgentBridge();
+    startupCompleted = true;
+#ifdef PV_NATIVE_STORAGE
+    if (storage) SDL_Log("Library startup complete");
+#endif
     return true;
 }
 
 void App::shutdown() {
     stopAgentBridge();
-    autosave(true);
+    // SDL also calls the quit callback after a failed or partial initialization.
+    if (startupCompleted) autosave(true);
     g.shutdown();
     imageCache.clear();  // its textures belong to the renderer we are about to destroy
     imageCache.setRenderer(nullptr);

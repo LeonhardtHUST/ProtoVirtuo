@@ -61,7 +61,16 @@ std::string partModelSlug(const std::string& s) {
 
 std::string partModelDir() {
     static const std::string dir = [] {
-        if (const char* env = std::getenv("DE_PARTS_DIR")) return std::string(env);  // tests / portable installs
+        if (const char* env = std::getenv("DE_PARTS_DIR")) return std::string(env);  // explicit legacy input
+#ifdef PV_NATIVE_STORAGE
+        // An explicit data root may not fall back to the real legacy library.
+        // Keep this policy for reloads and for the standalone CLI as well.
+#ifdef _WIN32
+        if (_wgetenv(L"PV_DATA_DIR")) return std::string();
+#else
+        if (std::getenv("PV_DATA_DIR")) return std::string();
+#endif
+#endif
         std::string p = prefDir();
         if (p.empty()) return std::string();
         while (!p.empty() && (p.back() == '/' || p.back() == '\\')) p.pop_back();
@@ -72,6 +81,9 @@ std::string partModelDir() {
 
 std::string partModelPathFor(const std::string& type) {
     std::string dir = partModelDir();
+#ifdef PV_NATIVE_STORAGE
+    if (dir.empty()) return {}; // no implicit write to the process working directory
+#endif
     std::string name = partModelSlug(type);
     if (name.empty()) name = "part";
     return dir.empty() ? name + ".dezpart" : dir + "/" + name + ".dezpart";
@@ -276,6 +288,10 @@ bool installPartModel(const PartModel& m, bool overwrite, std::string* err, std:
     }
     PartModel stored = m;
     stored.path = partModelPathFor(type);
+    if (stored.path.empty()) {
+        if (err) *err = "legacy part installation requires an explicit parts directory in this session";
+        return false;
+    }
     if (stored.meta.id.empty()) stored.meta.id = type;
     if (stored.meta.name.empty()) stored.meta.name = m.def.title;
     if (!writePartModelFile(stored.path, stored, err)) return false;

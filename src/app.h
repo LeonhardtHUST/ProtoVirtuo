@@ -18,6 +18,9 @@
 #include "tools.h"
 #include "ui.h"
 #include "wiregrid.h"
+#ifdef PV_NATIVE_STORAGE
+#include "storage/app_paths.h"
+#endif
 
 // Per-view drawing layers (toggled in the Layers panel; visual only, not saved).
 enum CanvasLayer { LY_PARTS, LY_WIRES, LY_LABELS, LY_NOTES, LY_ANNO, LY_RATSNEST, LY_BOARD, LY_COPPER_BOTTOM, LY_COPPER_TOP, LY_PADS, LY_SILK, LY_COUNT };
@@ -291,6 +294,10 @@ public:
     bool quitNow = false;
     std::function<void(SDL_Surface*)> frameTap;
     bool scratchSession = false;
+    bool startupCompleted = false;
+#ifdef PV_NATIVE_STORAGE
+    std::optional<pv::AppStorage> storage; // editable desktop session; root frozen at startup
+#endif
     bool startScreen = false;        // first launch: pick Open or New before anything else
     bool autosaveAvailable = false;  // an unsaved session can be restored from the welcome screen
     std::function<void(double t)> videoAnimate;
