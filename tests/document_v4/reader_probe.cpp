@@ -2,6 +2,7 @@
 
 #include <cstdlib>
 #include <iostream>
+#include <filesystem>
 #include <stdexcept>
 
 #define CHECK(expr) do { if (!(expr)) throw std::runtime_error(std::to_string(__LINE__) + ": " #expr); } while (false)
@@ -25,6 +26,30 @@ static void emitPartition(const Document& document) {
         std::cout << "wire " << wire.id << ' ' << wire.view << ' ' << wire.layer << ' ' << graph.wireNet(wire.id);
         for (const auto& pos : wire.pts) std::cout << ' ' << pos.x << ',' << pos.y;
         std::cout << '\n';
+    }
+}
+
+static void emitWorldBoards(const Document& document) {
+    std::cout << std::hexfloat;
+    for (const auto& p : document.parts) {
+        CHECK(p.def->isBreadboard);
+        std::cout << p.id << ' ' << p.def->pins.size() << ' ' << p.def->buses.size() << '\n';
+        auto pose = [&](Vec2 point) {
+            point = p.place[BB].apply(point);
+            std::cout << point.x << ',' << point.y << ' ';
+        };
+        for (const auto& pin : p.def->pins) { std::cout << pin.id << ' '; pose(pin.pos[BB]); std::cout << '\n'; }
+        for (const auto& bus : p.def->buses) {
+            for (const auto pin : bus) std::cout << p.def->pins[pin].id << ' ';
+            std::cout << '\n';
+        }
+        for (const auto& g : p.def->gfx[BB]) {
+            std::cout << g.kind << ' ' << g.w << ' ' << g.r << ' ' << g.fill << ' ' << g.stroke << ' ';
+            if (g.kind != Prim::POLY) pose(g.a);
+            if (g.kind == Prim::LINE || g.kind == Prim::RECT) pose(g.b);
+            for (Vec2 p : g.pts) pose(p);
+            std::cout << g.text << '\n';
+        }
     }
 }
 
@@ -84,6 +109,20 @@ static void checkDomain(const std::string& example) {
     project.findMember("resources")->push(row);
     CHECK(!d.fromJson(project, &err) && err.find("DUPLICATE_CLOSURE_REF") != std::string::npos);
     unregisterCustomPart(competing.type);
+
+    const auto vectorPath = std::filesystem::path(example).parent_path() / "template-normalization.json";
+    const Json vector = Json::parse(readTextFile(vectorPath.string()));
+    Json board = Json::parse(R"({"format":"ProtoVirtuo","version":4,"uid":"normalized-test","resources":[],"parts":[],"ports":[],"junctions":[],"assembly_instances":[]})");
+    pv::DefinitionRef ref{pv::ResourceKind::Template, "demo_phase", vector["normalized_digest"].str(), "default"};
+    Json templateRow = pv::definitionRefJson(ref);
+    templateRow.set("document", Json::parse(vector["source_utf8"].str()));
+    board.findMember("resources")->push(templateRow);
+    auto placed = Json::parse(R"({"id":1,"properties":{},"placement":{"breadboard":{"at":[0,0],"rotation":90,"flip":true}}})");
+    placed.set("definition", pv::definitionRefJson(ref));
+    board.findMember("parts")->push(placed);
+    CHECK(d.fromJson(board, &err));
+    CHECK(d.parts.front().definition->ref() == ref && dist(d.parts.front().pinPos(1, BB), {0, -100}) == 0);
+    CHECK(d.deserialize(d.snapshot(), &err)); // normalization must not shift it twice
 
     auto j = legacy();
     for (int v : {1, 2, 3}) { j.set("version", v); CHECK(d.fromJson(j, &err)); }
@@ -196,9 +235,11 @@ int main(int argc, char** argv) try {
 #ifndef PV_OLD_READER
     if (std::string(argv[1]) == "test") { checkDomain(argv[2]); checkBoards(); return 0; }
 #endif
-    if (std::string(argv[1]) != "read") return 64;
+    const std::string command = argv[1];
+    if (command != "read" && command != "world-boards") return 64;
     Document document; std::string error;
     if (!document.deserialize(readTextFile(argv[2]), &error)) { std::cerr << error << '\n'; return 2; }
-    emitPartition(document);
+    if (command == "world-boards") emitWorldBoards(document);
+    else emitPartition(document);
     return 0;
 } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }

@@ -74,9 +74,9 @@ std::string PartInst::prop(const std::string& key) const {
 }
 
 bool PartInst::bindDefinition(const pv::DocumentDefinition& exact) {
-    if (!exact.descriptor || !exact.part) return false;
-    definition = exact.descriptor;
-    def = exact.part;
+    if (!exact.descriptor() || !exact.part()) return false;
+    definition = exact.descriptor();
+    def = exact.part();
     type = def->type;
     return true;
 }
@@ -629,7 +629,21 @@ bool normalizeDocumentTemplate(Json& j, pv::ResourceIssues& issues, const std::s
     auto& part = *j.findMember("part");
     const auto& grid = j["grid"];
     if (!part["isBreadboard"].boolean() || grid["unit"].str() != "mil" ||
-        !integer(grid["pitch_mil"], 100, 100) || !grid["anchor_pin"].isString()) return fail();
+        !integer(grid["pitch_mil"], 100, 100) || !grid["anchor_pin"].isString() ||
+        grid["mirror"].type() != Json::Bool || !grid["rotations"].isArray() || !grid["rotations"].size()) return fail();
+    std::set<int> rotations;
+    for (const auto& rot : grid["rotations"].items())
+        if (!integer(rot, 0, 270) || rot.i() % 90 || !rotations.insert(rot.i()).second) return fail();
+    std::set<std::string> connected, isolated;
+    for (const auto& bus : part["buses"].items()) for (const auto& id : bus.items()) connected.insert(id.str());
+    if (j.has("isolated_pins")) {
+        if (!j["isolated_pins"].isArray()) return fail();
+        for (const auto& id : j["isolated_pins"].items())
+            if (!id.isString() || connected.count(id.str()) || !isolated.insert(id.str()).second) return fail();
+    }
+    for (const auto& pin : part["pins"].items())
+        if (!connected.count(pin["id"].str()) && !isolated.erase(pin["id"].str())) return fail();
+    if (!isolated.empty()) return fail();
     auto& pins = *part.findMember("pins");
     Json anchor;
     for (const auto& pin : pins.items()) if (pin["id"].str() == grid["anchor_pin"].str()) anchor = pin["breadboard"];
@@ -661,9 +675,18 @@ bool normalizeDocumentTemplate(Json& j, pv::ResourceIssues& issues, const std::s
         if (auto* gfx = part.findMember("graphics")) if (auto* arr = gfx->findMember(key)) {
             for (size_t n = 0; n < arr->size(); ++n) {
                 auto& prim = *arr->findItem(n);
-                for (auto f : {"a", "b", "c", "at"}) if (prim.has(f) && !shift(prim.findMember(f))) return fail();
-                if (auto* pts = prim.findMember("pts"))
+                const auto kind = prim["k"].str();
+                if (kind == "line" || kind == "rect") {
+                    if (!shift(prim.findMember("a")) || !shift(prim.findMember("b"))) return fail();
+                } else if (kind == "circle" || kind == "arc") {
+                    if (!shift(prim.findMember("c"))) return fail();
+                } else if (kind == "text") {
+                    if (!shift(prim.findMember("at"))) return fail();
+                } else if (kind == "poly") {
+                    auto* pts = prim.findMember("pts");
+                    if (!pts) return fail();
                     for (size_t m = 0; m < pts->size(); ++m) if (!shift(pts->findItem(m))) return fail();
+                }
             }
         }
     }
@@ -885,8 +908,10 @@ Json Document::encode(bool legacyV3, bool timestamp) const {
     // Snapshots and share payloads are self-contained too.
     {
         std::set<std::string> used;
-        for (auto& a : annos)
-            if (!a.image.empty()) used.insert(a.image);
+        for (const auto& a : annos) if (!a.image.empty()) {
+            if (!image(a.image)) throw std::runtime_error("IMAGE_UNRESOLVED");
+            used.insert(a.image);
+        }
         Json imgs = Json::object();
         for (auto& kv : images) {
             if (!used.count(kv.first)) continue;
@@ -1058,6 +1083,9 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
         PartInst p;
         if (!id(o["id"], AssemblyInstance::Parts, p.id)) return fail("OBJECT_ID_INVALID", path + "/id");
         p.label = o["label"].str();
+        for (auto field : {"label", "code"})
+            if (o.has(field) && !o[field].isString()) return fail("PART_FIELD_TYPE", pv::pointerChild(path, field));
+        if (o.has("locked") && o["locked"].type() != Json::Bool) return fail("PART_FIELD_TYPE", path + "/locked");
         const auto& props = o[native ? "properties" : "props"];
         if (!props.isObject() && (native || !props.isNull())) return fail("PART_PROPERTIES_INVALID", path);
         for (const auto& kv : props.members()) {
@@ -1098,7 +1126,7 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
             const auto where = pv::pointerChild(path + (native ? "/placement" : "/views"), kv.first);
             const auto& rot = kv.second[native ? "rotation" : "rot"];
             if (v < 0 || !kv.second.isObject() || !point(kv.second["at"]) ||
-                (native && !p.inView(v)) || (!rot.isNull() &&
+                (native && !p.inView(v)) || (kv.second.has(native ? "rotation" : "rot") &&
                  (!integer(rot, native ? 0 : -360, native ? 270 : 360) || rot.i() % 90 != 0)))
                 return fail("PLACEMENT_INVALID", where);
             for (auto flag : {"flip", "hidden"})
@@ -1110,6 +1138,15 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
             placed |= 1u << v;
         }
         if (native && placed != p.def->views) return fail("PLACEMENT_VIEW_MISSING", path + "/placement");
+        if (native && p.definition->ref().kind == pv::ResourceKind::Template) {
+            const auto& grid = p.definition->projection()["grid"];
+            const auto& choices = grid["rotations"].items();
+            for (int v = 0; v < NUM_VIEWS; ++v) if (p.inView(v)) {
+                if ((p.place[v].flip && !grid["mirror"].boolean()) ||
+                    std::none_of(choices.begin(), choices.end(), [&](const Json& rot) { return rot.i() == p.place[v].rot * 90; }))
+                    return fail("TEMPLATE_PLACEMENT_UNSUPPORTED", path + "/placement");
+            }
+        }
         p.locked = o["locked"].boolean();
         if (!native && o.has("group") && !integer(o["group"], 0, kMaxObjectId)) return fail("GROUP_ID_INVALID", path);
         p.group = native ? 0 : o["group"].i();
@@ -1216,7 +1253,9 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
         int annoId;
         if (!id(o["id"], AssemblyInstance::Annotations, annoId) || view(o) < 0 || !point(o["a"]) || !point(o["b"]) ||
             (o.has("layer") && !integer(o["layer"], 0, kMaxObjectId)) ||
-            (o.has("widthStep") && !integer(o["widthStep"], 0, 3))) return fail("ANNOTATION_INVALID", path);
+            (o.has("widthStep") && !integer(o["widthStep"], 0, 3)) ||
+            (o.has("textSize") && !real(o["textSize"], 24, 400)) ||
+            (o.has("rotation") && !real(o["rotation"], -coordLimit, coordLimit))) return fail("ANNOTATION_INVALID", path);
         Anno anno;
         if (!annoFromJson(o, &anno)) return fail("ANNOTATION_KIND_UNSUPPORTED", path);
         d.annos.push_back(std::move(anno));
@@ -1357,6 +1396,7 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
             for (int v = 0; v < NUM_VIEWS; ++v) if (old->inView(v)) {
                 const Xform oldPose = p.place[v];
                 p.place[v].pos += p.place[v].dir(anchor);
+                if (!point(vec(p.place[v].pos))) return fail("LEGACY_GEOMETRY_UNREPRESENTABLE", path);
                 for (size_t n = 0; n < old->pins.size(); ++n)
                     if (dist(oldPose.apply(old->pins[n].pos[v]), p.pinPos(int(n), v)) > .01f)
                         return fail("LEGACY_GEOMETRY_UNREPRESENTABLE", path);

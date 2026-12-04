@@ -22,6 +22,10 @@ cd "$scratch/results"
 "$scratch/historical/pv_document_probe" read accepted-v3.dez > historical.txt
 diff -u expected.txt historical.txt
 printf 'PASS semantic reload against exact old reader %s\n' "$old"
+"$scratch/current/pv_document_probe" world-boards boards-v4.dez > native-world.txt
+"$scratch/historical/pv_document_probe" world-boards boards-v3.dez > historical-world.txt
+diff -u historical-world.txt native-world.txt
+printf 'PASS four-board world geometry, stable IDs and buses against exact historical reader\n'
 set +e
 "$scratch/historical/pv_document_probe" read named-v4.dez > old-v4.stdout 2> old-v4.stderr
 status=$?

@@ -12,9 +12,16 @@ struct NetScope {
     bool global() const { return localId.empty(); }
 };
 
-struct DocumentDefinition {
-    ResourceSnapshot descriptor;
-    PartDefPtr part;
+class DocumentDefinition {
+public:
+    const ResourceSnapshot& descriptor() const { return descriptor_; }
+    const PartDefPtr& part() const { return part_; }
+private:
+    DocumentDefinition(ResourceSnapshot descriptor, PartDefPtr part)
+        : descriptor_(std::move(descriptor)), part_(std::move(part)) {}
+    ResourceSnapshot descriptor_;
+    PartDefPtr part_;
+    friend class DocumentResources;
 };
 
 // Exact resolution context for one candidate document. It has no registry lookup,
@@ -24,6 +31,8 @@ public:
     bool load(const Json& rows, ResourceIssues& issues, const ResourceValidationOptions& options) {
         if (!rows.isArray()) { issues.add("CLOSURE_REQUIRED", "/resources"); return false; }
         DocumentResources candidate;
+        auto nativeOptions = options;
+        nativeOptions.allowLegacyComponent = false;
         for (std::size_t i = 0; i < rows.size(); ++i) {
             const auto& row = rows[i];
             const auto ptr = pointerChild("/resources", i);
@@ -36,7 +45,7 @@ public:
                 return false;
             }
             if (candidate.resolve(ref)) { issues.add("DUPLICATE_CLOSURE_REF", ptr); return false; }
-            auto resource = validateResource(row["document"], issues, options, ptr + "/document").root;
+            auto resource = validateResource(row["document"], issues, nativeOptions, ptr + "/document").root;
             if (!resource) return false;
             if (!(resource->ref() == ref)) { issues.add("CLOSURE_IDENTITY_MISMATCH", ptr); return false; }
             if (!candidate.add(resource)) { issues.add("DEFINITION_UNRESOLVED", ptr); return false; }
