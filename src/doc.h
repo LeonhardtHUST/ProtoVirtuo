@@ -225,7 +225,8 @@ public:
     void touch(); // legacy cache invalidation only; not a transaction boundary
     const std::string& epoch() const { return epoch_; }
     pv::Revision liveRevision() const { return liveRevision_; }
-    // Commits validated content under a live stamp. For undo/redo the shared
+    // Commits a candidate staged by copying this document under the live stamp.
+    // For undo/redo the shared
     // owner checks the named receipt at the stack boundary before calling restore.
     bool commitEdit(Document candidate, const std::string& expectedEpoch,
                     pv::Revision expectedRevision, std::string* err);

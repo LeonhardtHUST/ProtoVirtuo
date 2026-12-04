@@ -101,6 +101,7 @@ static void checkDomain(const std::string& example) {
         malformed.set("wires", Json::parse(R"([{"id":4,"view":"schematic","points":[[0,0],[10,0]],"from":null,"to":null,"tidy":"true"}])"));
         rejectWithoutMutation(malformed, "/wires/0/tidy");
     }
+    CHECK(!d.commitEdit(second, d.epoch(), d.liveRevision(), &err) && err == "STALE_DOCUMENT");
     const auto reopened = d.epoch(); d.clear(); CHECK(d.epoch() != reopened && d.uid != uid && d.liveRevision() == 0);
 
     Json project = Json::parse(snapshot);
@@ -221,6 +222,50 @@ static void checkDomain(const std::string& example) {
     invalid.set("part", 1); invalid.set("pin", 0); invalid.set("name", std::string(47, 'x') + "é");
     array.push(invalid); clipped.set("netLabels", array);
     CHECK(!d.fromJson(clipped, &err) && err.find("NET_LABEL_UNREPRESENTABLE") == 0 && d.snapshot() == withScopes);
+
+    auto emptySymbols = legacy();
+    emptySymbols.findMember("parts")->findItem(1)->set("props", Json::parse(R"({"net":""})"));
+    emptySymbols.findMember("parts")->push(Json::parse(R"({"id":3,"type":"ground","props":{"net":""},"views":{"schematic":{"at":[5000,5000]}}})"));
+    CHECK(d.fromJson(emptySymbols, &err));
+    before.build(d, Connectivity::Semantics::Legacy090);
+    CHECK(d.deserialize(d.snapshot(), &err));
+    after.build(d);
+    CHECK(before.samePartition(after) && after.netOf(2, 0) == after.netOf(3, 0));
+    CHECK(after.viewGroup(SCH, 2, 0) == after.viewGroup(SCH, 3, 0));
+
+    // A legacy visual T in the middle of a segment is not an attachment.
+    auto visualT = legacy();
+    visualT.set("wires", Json::parse(R"([
+      {"id":3,"view":"schematic","points":[[7000,7000],[9000,7000]]},
+      {"id":4,"view":"schematic","points":[[8000,7000],[8000,8000]]}])"));
+    CHECK(d.fromJson(visualT, &err));
+    CHECK(d.deserialize(d.snapshot(), &err));
+    after.build(d);
+    CHECK(after.wireNet(3) != after.wireNet(4) && d.junctions.empty());
+    const auto tSnapshot = d.snapshot();
+    visualT.set("wires", Json::parse(R"([
+      {"id":3,"view":"pcb","layer":"top","points":[[7000,7000],[9000,7000]]},
+      {"id":4,"view":"pcb","layer":"bottom","points":[[9001,7000],[8000,8000]]}])"));
+    CHECK(!d.fromJson(visualT, &err) && err.find("LEGACY_CONNECTIVITY_UNREPRESENTABLE") == 0);
+    CHECK(d.snapshot() == tSnapshot);
+
+    Document pictures;
+    ImageBlob img{"image/svg+xml", R"(<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4"/></svg>)", 4, 4, true};
+    Anno anno;
+    anno.id = pictures.newId(); anno.kind = AnnoKind::Image;
+    anno.a = {0.01234f, -0.002f}; anno.b = {1200.004f, 900.006f}; anno.textSize = 108.001f;
+    anno.image = pictures.addImage(img); pictures.annos.push_back(anno);
+    auto pictureSnapshot = pictures.snapshot();
+    Document independent;
+    CHECK(independent.deserialize(pictures.compactJson(), &err));
+    CHECK(independent.image(anno.image) && independent.image(anno.image)->bytes == img.bytes);
+    CHECK(dist(independent.annos[0].a, anno.a) == 0 && dist(independent.annos[0].b, anno.b) == 0);
+    CHECK(independent.annos[0].textSize == anno.textSize);
+    auto removed = pictures;
+    removed.removeAnno(anno.id); removed.pruneImages();
+    CHECK(pictures.commitEdit(removed, pictures.epoch(), 0, &err) && !pictures.image(anno.image));
+    CHECK(pictures.restoreSnapshot(pictureSnapshot, &err) && pictures.image(anno.image));
+    CHECK(pictures.liveRevision() == 2);
 
     std::cout << "PASS closure, membership, undo/redo, v1-v4, gnd partition and v3 refusal gates\n";
 }

@@ -921,7 +921,7 @@ Json Document::encode(bool legacyV3, bool timestamp) const {
         o.set("at", vec(n.pos));
         o.set("size", vec(n.size));
         o.set("text", n.text);
-        if (std::fabs(n.textSize - kNoteTextSize) > 0.01f) o.set("textSize", (double)n.textSize);
+        if (n.textSize != kNoteTextSize) o.set("textSize", n.textSize);
         if (n.hidden) o.set("hidden", true);
         if (n.layer) o.set("layer", n.layer);
         narr.push(o);
@@ -931,7 +931,17 @@ Json Document::encode(bool legacyV3, bool timestamp) const {
     // Annotations are part of the design, so they are written by both the full and the
     // compact form: undo snapshots and share links would otherwise lose the markup.
     Json aarr = Json::array();
-    for (auto& a : annos) aarr.push(annoToJson(a));
+    for (const auto& a : annos) {
+        Json row = annoToJson(a);
+        if (!legacyV3) {
+            // The classic annotation writer rounded placement and omitted small
+            // angular/text-size differences. Keep native snapshots lossless.
+            row.set("a", vec(a.a)); row.set("b", vec(a.b));
+            if (a.textSize != kNoteTextSize) row.set("textSize", a.textSize);
+            if (a.kind == AnnoKind::Image && a.rotation != 0) row.set("rotation", a.rotation);
+        }
+        aarr.push(std::move(row));
+    }
     j.set(legacyV3 ? "annos" : "annotations", aarr);
 
     // Snapshots and share payloads are self-contained too.
@@ -1476,14 +1486,17 @@ bool Document::commitEdit(Document candidate, const std::string& expectedEpoch,
                           pv::Revision expectedRevision, std::string* err) {
     auto fail = [&](const char* code) { if (err) *err = code; return false; };
     if (err) err->clear();
-    if (expectedEpoch != epoch_ || expectedRevision != liveRevision_ || candidate.uid != uid)
+    if (expectedEpoch != epoch_ || expectedRevision != liveRevision_ || candidate.uid != uid ||
+        candidate.epoch_ != epoch_ || candidate.liveRevision_ != liveRevision_)
         return fail("STALE_DOCUMENT");
     try {
+        const auto original = snapshot();
         const auto text = candidate.snapshot();
-        if (text == snapshot()) return true;
-        if (!pv::canAdvanceRevision(liveRevision_)) return fail("REVISION_EXHAUSTED");
+        if (text == original) return true;
         Document checked;
         if (!checked.deserialize(text, err)) return false;
+        if (checked.snapshot() == original) return true;
+        if (!pv::canAdvanceRevision(liveRevision_)) return fail("REVISION_EXHAUSTED");
         checked.epoch_ = epoch_;
         checked.liveRevision_ = liveRevision_ + 1;
         checked.revision = revision;
@@ -1499,6 +1512,10 @@ bool Document::commitEdit(Document candidate, const std::string& expectedEpoch,
 bool Document::restoreSnapshot(const std::string& text, std::string* err) {
     Document candidate;
     if (!candidate.deserialize(text, err)) return false;
+    // The owner has already selected the receipt at the history boundary.
+    // Restoring its content must not publish the decoder's replacement stamp.
+    candidate.epoch_ = epoch_;
+    candidate.liveRevision_ = liveRevision_;
     return commitEdit(std::move(candidate), epoch_, liveRevision_, err);
 }
 
