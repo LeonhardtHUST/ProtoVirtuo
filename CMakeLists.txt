@@ -127,7 +127,7 @@ set(DE_TEMPLATE_DATA
 set(DE_TEMPLATE_BLOB "${CMAKE_CURRENT_BINARY_DIR}/template_blob.c")
 add_custom_command(
   OUTPUT ${DE_TEMPLATE_BLOB}
-  COMMAND ${CMAKE_COMMAND} "-DOUT=${DE_TEMPLATE_BLOB}" "-DIN=${DE_TEMPLATE_DATA}" "-DSYMBOL=de_templates"
+  COMMAND ${CMAKE_COMMAND} "-DOUT=${DE_TEMPLATE_BLOB}" "-DIN=${DE_TEMPLATE_DATA}" "-DSYMBOL=pv_templates"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_parts.cmake
   DEPENDS ${DE_TEMPLATE_DATA} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_parts.cmake
   COMMENT "Embedding builtin board templates"
