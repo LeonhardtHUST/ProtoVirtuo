@@ -31,31 +31,28 @@ public:
     Translation(Point anchor, ResourceIssues& issues) : anchor_(anchor), issues_(issues) {}
 
     bool point(Json* value, const std::string& path, Point* shifted = nullptr) {
-        Point p{};
-        if (!value || !readPoint(*value, p)) {
-            issues_.add("COORDINATE", path);
-            return false;
-        }
-        for (std::size_t axis = 0; axis < 2; ++axis) {
-            p[axis] -= anchor_[axis];
-            if (std::abs(p[axis]) > kCoordinateLimit) {
-                issues_.add("TEMPLATE_TRANSLATED_COORDINATE", pointerChild(path, axis), "Translated coordinate exceeds 10,000,000 mil");
-                return false;
-            }
-            if (p[axis] == 0) p[axis] = 0; // materialize positive zero
-        }
-        if (shifted) *shifted = p;
-        pending_.emplace_back(value, p);
-        return true;
+        Point raw{};
+        return readCoordinate(value, path, raw) && stagePoint(value, path, raw, shifted);
     }
 
     void bounds(Json* value, const std::string& path) {
         if (!value) return;
         if (!value->isObject()) { issues_.add("FIELD_TYPE", path); return; }
+        auto* min = value->findMember("min");
+        auto* max = value->findMember("max");
+        const auto minPath = pointerChild(path, "min");
+        const auto maxPath = pointerChild(path, "max");
         Point lo{}, hi{};
-        const bool loOk = point(value->findMember("min"), pointerChild(path, "min"), &lo);
-        const bool hiOk = point(value->findMember("max"), pointerChild(path, "max"), &hi);
-        if (loOk && hiOk && (lo[0] > hi[0] || lo[1] > hi[1])) issues_.add("TEMPLATE_BOUNDS_ORDER", path);
+        const bool loOk = readCoordinate(min, minPath, lo);
+        const bool hiOk = readCoordinate(max, maxPath, hi);
+        if (!loOk || !hiOk) return;
+        // Subtracting the anchor can round two distinct endpoints to equality.
+        if (lo[0] > hi[0] || lo[1] > hi[1]) {
+            issues_.add("TEMPLATE_BOUNDS_ORDER", path);
+            return;
+        }
+        stagePoint(min, minPath, lo);
+        stagePoint(max, maxPath, hi);
     }
 
     void annotations(Json& root, const std::string& path, const char* key, bool region) {
@@ -99,6 +96,26 @@ public:
         }
     }
 private:
+    bool readCoordinate(const Json* value, const std::string& path, Point& raw) {
+        if (value && readPoint(*value, raw)) return true;
+        issues_.add("COORDINATE", path);
+        return false;
+    }
+
+    bool stagePoint(Json* value, const std::string& path, Point p, Point* shifted = nullptr) {
+        for (std::size_t axis = 0; axis < 2; ++axis) {
+            p[axis] -= anchor_[axis];
+            if (std::abs(p[axis]) > kCoordinateLimit) {
+                issues_.add("TEMPLATE_TRANSLATED_COORDINATE", pointerChild(path, axis), "Translated coordinate exceeds 10,000,000 mil");
+                return false;
+            }
+            if (p[axis] == 0) p[axis] = 0; // materialize positive zero
+        }
+        if (shifted) *shifted = p;
+        pending_.emplace_back(value, p);
+        return true;
+    }
+
     Point anchor_;
     ResourceIssues& issues_;
     std::vector<std::pair<Json*, Point>> pending_;

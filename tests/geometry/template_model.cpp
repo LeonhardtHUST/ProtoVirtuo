@@ -120,6 +120,22 @@ void wholeFrame(Json doc) {
 }
 
 void rawChecks(const Json& source) {
+    // With the T01 anchor [50,-25], binary64 subtraction makes these
+    // distinct x coordinates equal. A raw inverted box is still invalid.
+    const auto inverted = parse(R"({"min":[1.0000000000000002,0],"max":[1,0]})");
+    auto box = source;
+    box.set("bounds", inverted);
+    reject(box, "TEMPLATE_BOUNDS_ORDER", "/bounds");
+    box = source;
+    part(box).set("bounds", inverted);
+    reject(box, "TEMPLATE_BOUNDS_ORDER", "/part/bounds");
+    box = source;
+    box.findMember("regions")->findItem(0)->set("bounds", inverted);
+    reject(box, "TEMPLATE_BOUNDS_ORDER", "/regions/0/bounds");
+    box = source;
+    box.set("bounds", parse(R"({"min":[1,0],"max":[1.0000000000000002,0]})"));
+    CHECK(canonical(validate(box)->projection()["bounds"]) == R"({"max":[-49,25],"min":[-49,25]})");
+
     auto at = source;
     pin(at, 0).set("breadboard", point(0,0));
     pin(at, 1).set("breadboard", point(100.01,-100.01));
