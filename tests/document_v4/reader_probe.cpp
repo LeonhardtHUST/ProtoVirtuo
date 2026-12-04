@@ -306,6 +306,23 @@ static void checkBoards() {
         CHECK(live.commitEdit(edited, stamp, live.liveRevision(), &err));
         CHECK(live.parts.front().prop("size") == "full+" && live.parts.front().def->pins.size() == 834);
     }
+    {
+        // The former delimiter-concatenated cache key aliased the two maps.
+        const std::string sep(1, '\x1f');
+        const Props mini{{"a", "x" + sep + "size=full+" + sep + "z=y"}, {"size", "mini"}};
+        const Props full{{"a", "x"}, {"size", "full+"}, {"z", "y" + sep + "size=mini"}};
+        Document live;
+        std::string err;
+        auto edited = live;
+        auto& unresolved = edited.addPart("breadboard", mini, {0, 0});
+        CHECK(unresolved.def->pins.size() == 170);
+        CHECK(getPartDef("breadboard", full)->pins.size() == 834);
+        unresolved.props = full;
+        CHECK(!live.commitEdit(edited, live.epoch(), 0, &err));
+        CHECK(err.find("CLASSIC_DEFINITION_INPUT_MISMATCH") == 0 && live.parts.empty());
+        unresolved.refresh();
+        CHECK(live.commitEdit(edited, live.epoch(), 0, &err) && live.parts.front().def->pins.size() == 834);
+    }
     int id = 0;
     for (auto size : sizes) {
         Json o = Json::object(), props = Json::object(), views = Json::object(), bb = Json::object(), at = Json::array();
