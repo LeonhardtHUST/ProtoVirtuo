@@ -1607,11 +1607,26 @@ inline OperationKey documentKeyFromLocator(const Json& locator) {
     return key;
 }
 
+// Replays are per exact locator, not per request id: the same id reused on
+// another document/epoch must not return someone else's result.
+inline std::string transactionReplayKey(const char* prefix, const std::string& requestId, const OperationKey& key) {
+    std::string out(prefix);
+    out += requestId;
+    out += '|';
+    if (const auto* identity = std::get_if<DocumentIdentity>(&key.scope)) {
+        out += identity->instanceId; out += '|'; out += identity->uid; out += '|'; out += identity->epoch;
+    } else {
+        out += "library";
+    }
+    out += '|'; out += key.id;
+    return out;
+}
+
 inline ResourceToolResult ResourceTools::undoTransaction(const Json& args, ResourceToolContext& context) {
     const OperationKey key = documentKeyFromLocator(args["locator"]);
     const std::string requestId = args["operation_id"].str();
     if (!requestId.empty()) {
-        const auto replay = transactionReplays_.find("undo:" + requestId);
+        const auto replay = transactionReplays_.find(transactionReplayKey("undo:", requestId, key));
         if (replay != transactionReplays_.end()) {
             Json value = replay->second;
             value.set("replayed", true);
@@ -1658,6 +1673,13 @@ inline ResourceToolResult ResourceTools::undoTransaction(const Json& args, Resou
     } else {
         // A redo moved the applied snapshot: the receipt no longer sits at the
         // stack boundary, so the journal boundary is the one that must match.
+        const DocumentTarget current = context.operations.currentTarget();
+        const auto* identity = std::get_if<DocumentIdentity>(&key.scope);
+        const bool sameTarget = identity && identity->instanceId == current.instanceId &&
+                                identity->uid == current.documentUid && identity->epoch == current.epoch;
+        if (!sameTarget || current.revision != entry->appliedRevision)
+            resourceFail("UNDO_CONFLICT", "/locator",
+                         "the document moved after that transaction; undo would overwrite newer work");
         if (context.hooks.before) context.hooks.before();
         std::string error;
         if (!document_.restoreSnapshot(entry->before, &error))
@@ -1674,7 +1696,7 @@ inline ResourceToolResult ResourceTools::undoTransaction(const Json& args, Resou
     value.set("before_revision", static_cast<double>(before));
     value.set("after_revision", static_cast<double>(document_.liveRevision()));
     if (record) value.set("receipt", receiptJson(*record));
-    if (!requestId.empty()) transactionReplays_["undo:" + requestId] = value;
+    if (!requestId.empty()) transactionReplays_[transactionReplayKey("undo:", requestId, key)] = value;
     while (transactionReplays_.size() > 64) transactionReplays_.erase(transactionReplays_.begin());
     return ResourceToolResult::success(std::move(value));
 }
@@ -1683,7 +1705,7 @@ inline ResourceToolResult ResourceTools::redoTransaction(const Json& args, Resou
     const OperationKey key = documentKeyFromLocator(args["locator"]);
     const std::string requestId = args["operation_id"].str();
     if (!requestId.empty()) {
-        const auto replay = transactionReplays_.find("redo:" + requestId);
+        const auto replay = transactionReplays_.find(transactionReplayKey("redo:", requestId, key));
         if (replay != transactionReplays_.end()) {
             Json value = replay->second;
             value.set("replayed", true);
@@ -1717,7 +1739,7 @@ inline ResourceToolResult ResourceTools::redoTransaction(const Json& args, Resou
     value.set("locator", registry_detail::locatorJson(key));
     value.set("before_revision", static_cast<double>(before));
     value.set("after_revision", static_cast<double>(document_.liveRevision()));
-    if (!requestId.empty()) transactionReplays_["redo:" + requestId] = value;
+    if (!requestId.empty()) transactionReplays_[transactionReplayKey("redo:", requestId, key)] = value;
     while (transactionReplays_.size() > 64) transactionReplays_.erase(transactionReplays_.begin());
     return ResourceToolResult::success(std::move(value));
 }

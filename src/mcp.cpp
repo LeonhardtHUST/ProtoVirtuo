@@ -74,16 +74,21 @@ struct ToolError {
     std::string code = "DOMAIN_REJECTED";
     std::string pointer;
     std::string severity = "error";
+    // Optional structured detail a domain adapter attached to the failure
+    // (for example the retention owners of a protected resource).
+    Json details;
 
     ToolError() = default;
     explicit ToolError(std::string message, std::string errorCode = "DOMAIN_REJECTED", std::string ptr = {},
-                       std::string level = "error")
-        : msg(std::move(message)), code(std::move(errorCode)), pointer(std::move(ptr)), severity(std::move(level)) {}
+                       std::string level = "error", Json extra = Json())
+        : msg(std::move(message)), code(std::move(errorCode)), pointer(std::move(ptr)),
+          severity(std::move(level)), details(std::move(extra)) {}
 };
 [[noreturn]] void fail(const std::string& m) { throw ToolError(m); }
 [[noreturn]] void failIssue(std::string code, std::string pointer, std::string message,
-                            std::string severity = "error") {
-    throw ToolError(std::move(message), std::move(code), std::move(pointer), std::move(severity));
+                            std::string severity = "error", Json details = Json()) {
+    throw ToolError(std::move(message), std::move(code), std::move(pointer), std::move(severity),
+                    std::move(details));
 }
 
 // A JSON-RPC protocol failure: never a tool result.
@@ -539,7 +544,9 @@ Json Server::callImpl(const std::string& name, const Json& a) {
             doc_, commands_, editHooks(), operations_,
             [this]() -> std::optional<pv::DocumentTarget> { return pendingTarget_; }};
         pv::mcp::ResourceToolResult result = resourceTools_.call(name, a, context);
-        if (!result.ok) failIssue(result.failure.code, result.failure.pointer, result.failure.message);
+        if (!result.ok)
+            failIssue(result.failure.code, result.failure.pointer, result.failure.message,
+                      result.failure.severity, result.value.isNull() ? Json() : std::move(result.value));
         return result.value;
     }
     if (name == "list_parts") {
@@ -1409,6 +1416,7 @@ Json Server::handle(const Json& msg, bool& reply) {
                 issue.set("pointer", e.pointer);
                 issue.set("message", e.msg);
                 issue.set("severity", e.severity);
+                if (!e.details.isNull()) issue.set("details", e.details);
                 Json issues = Json::array();
                 issues.push(issue);
                 Json structured = Json::object();

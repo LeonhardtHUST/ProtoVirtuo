@@ -26,6 +26,14 @@ TOOLS = [
     "save_design", "get_design", "add_part", "set_part_properties", "move_part",
     "place_on_breadboard", "remove_part", "connect", "remove_wire", "simulate", "autoroute",
     "run_drc", "export",
+    # T14B appends the resource/bundle/transaction surface after the frozen set.
+    "library_list", "library_get", "library_validate", "library_plan_import",
+    "library_commit_import", "library_export", "library_remove",
+    "get_library_settings", "set_library_settings",
+    "catalog_bundle_build", "catalog_bundle_analyze", "catalog_bundle_install",
+    "catalog_bundle_export", "catalog_bundle_uninstall_plan",
+    "assembly_bundle_capture", "assembly_bundle_insert",
+    "undo_transaction", "redo_transaction", "analyze_placement",
 ]
 
 # Frozen successful text JSON shape: every successful payload may use only these
@@ -61,7 +69,12 @@ SHAPES = {
 }
 
 READ_ONLY = {"list_parts", "get_part_info", "list_part_models", "get_part_model", "get_design",
-             "simulate", "run_drc"}
+             "simulate", "run_drc",
+             # T14B read-only surface: queries, validation/preview/planning and
+             # export; none of these writes the store or the document.
+             "library_list", "library_get", "library_validate", "library_plan_import",
+             "get_library_settings", "catalog_bundle_build", "catalog_bundle_analyze",
+             "catalog_bundle_uninstall_plan", "assembly_bundle_capture", "analyze_placement"}
 
 
 def isolated_env(root, strict):
