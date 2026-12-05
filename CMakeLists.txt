@@ -280,6 +280,10 @@ if(NOT CMAKE_CROSSCOMPILING)
     target_include_directories(pv_contract_types_test PRIVATE src)
     add_test(NAME pv_contract_types COMMAND pv_contract_types_test)
 
+    add_executable(pv_json_roundtrip_test tests/json/roundtrip.cpp src/json.cpp)
+    target_include_directories(pv_json_roundtrip_test PRIVATE src)
+    add_test(NAME pv_json_roundtrip COMMAND pv_json_roundtrip_test)
+
     find_package(Threads REQUIRED)
     add_executable(pv_resource_test tests/resources/resources.cpp src/json.cpp ${DE_PV_RESOURCE_SOURCES})
     target_include_directories(pv_resource_test PRIVATE src)

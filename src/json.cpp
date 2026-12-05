@@ -33,9 +33,12 @@ void Json::write(std::string& out, int indent, int depth) const {
         case Number: {
             if (!std::isfinite(n_)) { out += "0"; break; }
             char buf[40];
-            if (n_ == std::floor(n_) && std::fabs(n_) < 1e15) snprintf(buf, sizeof buf, "%.0f", n_);
-            else snprintf(buf, sizeof buf, "%.6g", n_);
-            out += buf;
+            if (n_ == std::floor(n_) && std::fabs(n_) < 1e15) { snprintf(buf, sizeof buf, "%.0f", n_); out += buf; }
+            else if (!jsonNumberText(out, n_)) {
+                // A finite value always has a shortest form; keep a safe fallback.
+                snprintf(buf, sizeof buf, "%.17g", n_);
+                out += buf;
+            }
             break;
         }
         case String: writeString(out, s_); break;
@@ -380,6 +383,8 @@ bool canonical(const Json& j, std::string& out, unsigned depth) {
     return false;
 }
 } // namespace
+
+bool jsonNumberText(std::string& out, double value) { return jcsNumber(out, value); }
 
 struct StrictJsonParser {
     std::string_view s;

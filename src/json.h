@@ -11,6 +11,10 @@ struct StrictJsonError {
 #include <utility>
 #include <vector>
 
+// Round-trippable JSON number text (shortest form that parses back exactly).
+// Used by Json::dump so a dump/parse cycle cannot lose a descriptor's value.
+bool jsonNumberText(std::string& out, double value);
+
 class Json {
 public:
     enum Type { Null, Bool, Number, String, Array, Object };
