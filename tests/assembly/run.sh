@@ -24,3 +24,5 @@ cmake --build "$scratch/build" --parallel 2 > "$scratch/build.log" 2>&1
 cd "$scratch/results"
 "$scratch/build/pv_assembly_test" "$root" | tee run.log
 grep -q '^PASS pv_assembly_test' run.log
+"$scratch/build/pv_assembly_insert_test" "$root" | tee insert.log
+grep -q '^PASS pv_assembly_insert_test' insert.log
