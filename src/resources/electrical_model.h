@@ -998,6 +998,11 @@ inline bool resolveElectricalModel(const PartDef& def, const Props& instanceProp
             if (p.property) {
                 auto it = effective.find(p.key);
                 if (it != effective.end()) value.text = it->second;
+                // Most controlled models carry their electrical knobs in the
+                // authored simParams string, not as editable properties. Ignoring
+                // them would silently stamp a different value than the document
+                // says; a property wins when both are present.
+                if (value.text.empty() && params.has(p.key)) value.text = params.get(p.key);
                 if (value.text.empty()) value.text = p.fallback;
             } else if (params.has(p.key)) {
                 value.text = params.get(p.key);

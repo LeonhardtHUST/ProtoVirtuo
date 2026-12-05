@@ -376,6 +376,23 @@ void irValidation() {
         CHECK(!pv::validateElectricalDefinition(bad, report, "/part", true));
         CHECK(hasIssue(report, "ELECTRICAL_PARAM_INVALID"));
     }
+    {   // authored simParams reach the IR instead of being shadowed by fallbacks
+        struct Authored { const char* type; const char* key; double value; };
+        const Authored authored[] = {{"tip120", "BETA", 1000}, {"tip120", "VF", 1.3},
+                                     {"irf540n", "VTH", 4}, {"l7805_to92", "DROP", 1.7},
+                                     {"HG5532", "LO", 1.5}};
+        for (const auto& item : authored) {
+            const auto def = getPartDef(item.type, {});
+            if (!def) {
+                std::printf("  note: %s is not installed in this build\n", item.type);
+                continue;
+            }
+            ElectricalModelIR ir;
+            ValidationReport report;
+            CHECK(pv::resolveElectricalModel(*def, {}, ir, report, true));
+            CHECK(std::fabs(ir.value(item.key, -1) - item.value) < 1e-9);
+        }
+    }
     {   // SI text with unit suffix is numeric
         PartDef si = resistor;
         si.defaults["resistance"] = "4.7kΩ";

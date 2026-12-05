@@ -802,7 +802,8 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                     else if (m == "diode") junction(ps.B(0), Nid(p, "anode"), Nid(p, "cathode"), EM.value("vf", 0.7), EM.constant("ron", 0.2));
                     else if (m == "npn" || m == "pnp") {
                         bool npn = m == "npn";
-                        double vf = P.num("VF", 0.65), beta = P.num("BETA", 150), ron = 50;
+                        // One source of truth: the same IR values the stamp uses.
+                        double vf = EM.value("VF", 0.65), beta = EM.value("BETA", 150), ron = EM.constant("ron", 50);
                         int b = Nid(p, "B"), c = Nid(p, "C"), e = Nid(p, "E");
                         junction(ps.B(0), npn ? b : e, npn ? e : b, vf, ron);
                         if (ps.B(0)) {
@@ -873,7 +874,7 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                             if (it.kind == "CMP") setB(ps.B((size_t)k), vd < 0 ? 1 : 0);
                             else {
                                 double ideal = V(g0) + 1e5 * vd;
-                                double hi = V(vcc) - P.num("HI", 1.5), lo = V(g0) + P.num("LO", 0.02);
+                                double hi = V(vcc) - EM.value("HI", 1.5), lo = V(g0) + EM.value("LO", 0.02);
                                 int mode = ps.B((size_t)k), want = mode;
                                 // leave saturation only when the inputs ask to move back into range
                                 if (mode == 0) want = ideal > hi ? 1 : ideal < lo ? 2 : 0;
