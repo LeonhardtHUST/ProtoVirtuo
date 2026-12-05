@@ -1047,9 +1047,8 @@ void imageTests(int& failures) {
     const std::string payload = github::base64Encode(small.bytes);
     check(fullText.find("\"images\"") != std::string::npos && fullText.find(payload) != std::string::npos,
           "the saved file carries the picture bytes", failures);
-    check(snap.find("\"images\"") == std::string::npos && snap.find(payload) == std::string::npos &&
-              snap.size() + small.bytes.size() < fullText.size(),
-          "an undo snapshot keeps the reference, not the bytes", failures);
+    check(snap.find(payload) != std::string::npos && snap.find(pic.image) != std::string::npos,
+          "an undo snapshot carries the referenced picture offline", failures);
 
     Document reloaded;
     std::string e2;
@@ -1072,12 +1071,13 @@ void imageTests(int& failures) {
         lie.set("mime", "image/svg+xml");
         imgs.set(pic.image, lie);
         j.set("images", imgs);
+        std::string hostileText;
+        j.canonicalize(hostileText);
         Document hostile;
         std::string e4;
-        bool okHostile = hostile.deserialize(j.dump(-1), &e4);
-        const ImageBlob* real = okHostile ? hostile.image(pic.image) : nullptr;
-        check(okHostile && !hostile.image("deadbeef") && real && real->mime == "image/png" && !real->vector,
-              "a loaded file keeps only real pictures, typed by their bytes", failures);
+        const bool okHostile = hostile.deserialize(hostileText, &e4);
+        check(!okHostile && e4.find("IMAGE_CONTENT_INVALID") != std::string::npos,
+              "a file with bytes that are not a picture is rejected, never trusted", failures);
     }
 
     Document restored = d;  // the undo path: deserialize a snapshot into a live document
@@ -1301,8 +1301,8 @@ void imageAnnoTests(int& failures) {
         // Undo restores a snapshot (keys only); the store must survive it, so redo shows
         // the picture again.
         const std::string snap = target.snapshot();
-        check(snap.find("\"images\"") == std::string::npos && snap.find(github::base64Encode(blob.bytes)) == std::string::npos,
-              "an undo snapshot carries the reference, not the picture bytes", failures);
+        check(snap.find(github::base64Encode(blob.bytes)) != std::string::npos && snap.find(a1.image) != std::string::npos,
+              "an undo snapshot carries the pasted picture offline", failures);
         Document undone = target;
         undone.deserialize(snap, &err);
         const ImageBlob* afterUndo = undone.image(a1.image);
@@ -2012,9 +2012,11 @@ void annoTests(int& failures) {
         bad.set("kind", "arrow");
         bad.set("view", "breadboard");
         j.findMember("annotations")->push(bad);
+        std::string text;
+        j.canonicalize(text);
         Document native;
         std::string e2;
-        check(!native.deserialize(j.dump(-1), &e2) && e2.find("ANNOTATION") != std::string::npos,
+        check(!native.deserialize(text, &e2) && e2.find("ANNOTATION") != std::string::npos,
               "an unknown native annotation kind is rejected instead of dropped", failures);
     }
     {   // markup is never copper: no nets, no ratsnest, nothing in the exports

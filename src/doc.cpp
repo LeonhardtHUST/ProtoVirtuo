@@ -1038,7 +1038,7 @@ Json Document::encode(bool legacyV3, bool timestamp) const {
             o.set("data", github::base64Encode(kv.second.bytes));
             imgs.set(kv.first, o);
         }
-        j.set("images", imgs);
+        if (imgs.size()) j.set("images", imgs);
     }
 
     if (!legacyV3) {
