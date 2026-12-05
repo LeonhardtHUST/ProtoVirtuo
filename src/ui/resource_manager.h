@@ -34,6 +34,7 @@
 #include <cstdarg>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <future>
 #include <map>
 #include <memory>
@@ -237,6 +238,7 @@ private:
     std::filesystem::path dataRoot_;
     std::vector<pv::ResourceSnapshot> builtins_;
     std::unique_ptr<pv::ResourceService> service_;
+    std::unique_ptr<pv::ResourceService> trustedService_;
     std::unique_ptr<pv::LibraryStore> ownStore_;
     pv::LibraryStore* store_ = nullptr;
     std::optional<pv::LibraryView> view_;
@@ -305,6 +307,16 @@ private:
         pv::ResourceValidationOptions options = pv::classicPartResourceOptions();
         options.normalizeTemplate = pv::normalizeTemplate;
         options.validateDomain = &pv::validateAssemblyBundleDomain;
+        return options;
+    }
+
+    // Bundle closure rows are document projections: a bundle source is validated
+    // with the same resolved-legacy switch trusted storage uses on reopen. Author
+    // components/templates stay on the strict service and can never claim the
+    // reserved legacy namespace.
+    static pv::ResourceValidationOptions trustedValidationOptions() {
+        pv::ResourceValidationOptions options = validationOptions();
+        options.allowResolvedLegacy = true;
         return options;
     }
 
@@ -394,6 +406,7 @@ private:
 
     std::vector<std::filesystem::path> importDirectories(App& app) const;
     void previewFile(App& app, const std::filesystem::path& path, bool resetChoices = true);
+    static bool bundleSource(const std::filesystem::path& path);
     void previewDefaultSelection(App& app);
     bool planReady() const;
     void resolveConflict(const pv::ImportChoice& choice, pv::ImportDecision decision);
@@ -482,6 +495,7 @@ inline void ResourceManager::ensureLibrary(App& app) {
     if (libraryInitialized_) return;
     libraryInitialized_ = true;
     service_ = std::make_unique<pv::ResourceService>(validationOptions());
+    trustedService_ = std::make_unique<pv::ResourceService>(trustedValidationOptions());
 
     pv::ResourceIssues builtinIssues;
     if (auto templates = pv::loadBuiltinTemplates(builtinIssues)) builtins_ = *templates;
@@ -662,6 +676,22 @@ inline bool ResourceManager::planReady() const {
     return true;
 }
 
+// A bundle carries frozen closure rows, so it is validated as trusted storage
+// content rather than as an author-supplied descriptor. Sniff the marker from a
+// bounded prefix; an unreadable file falls back to the strict service.
+inline bool ResourceManager::bundleSource(const std::filesystem::path& path) {
+    std::error_code ec;
+    const auto size = std::filesystem::file_size(path, ec);
+    if (ec || size == 0 || size > pv::kMaxResourceBytes) return false;
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return false;
+    std::string head(4096, '\0');
+    in.read(head.data(), static_cast<std::streamsize>(head.size()));
+    head.resize(static_cast<size_t>(in.gcount()));
+    return head.find("\"catalog_bundle\"") != std::string::npos ||
+           head.find("\"assembly_bundle\"") != std::string::npos;
+}
+
 inline void ResourceManager::previewFile(App& app, const std::filesystem::path& path, bool resetChoices) {
     (void)app;
     if (!service_ || !view_) return;
@@ -671,7 +701,8 @@ inline void ResourceManager::previewFile(App& app, const std::filesystem::path& 
     batch_.reset();
     hasRemoval_ = false;
     importPath_ = path.u8string();
-    plan_ = service_->preview(pv::PathResource{path}, view_->version, view_->registry, choices_);
+    plan_ = (bundleSource(path) ? *trustedService_ : *service_)
+                .preview(pv::PathResource{path}, view_->version, view_->registry, choices_);
     hasPlan_ = true;
     std::size_t conflicts = 0, rejects = 0;
     for (const auto& choice : plan_.choices) {
@@ -716,7 +747,7 @@ inline void ResourceManager::applyPendingResolve() {
 
 inline void ResourceManager::previewDefaultSelection(App& app) {
     auto snapshot = selectedSnapshot();
-    if (!snapshot || !service_ || !view_) return;
+    if (!snapshot || !service_ || !view_ || snapshot->ref().kind != pv::ResourceKind::Template) return;
     pv::RequestedImportChoice request;
     request.decision = pv::ImportDecision::SetActive;
     request.activeBefore = view_->registry.active(pv::logicalResource(snapshot->ref()));
@@ -762,6 +793,37 @@ inline void ResourceManager::startCommit(App& app) {
         logLine("[resource-manager] commit refused code=NO_DURABLE_LIBRARY dirty=%d", persist_.dirty ? 1 : 0);
         return;
     }
+    // Durable replay first: a lost response or a retry after plan expiry must
+    // return the recorded receipt instead of depending on a live pinned plan.
+    // (T05 commitImport repeats this lookup under the store lock.)
+    pv::OperationRequest request;
+    request.key.scope = pv::LibraryIdentity{view_->version.dataRootId};
+    request.key.id = "gui-import-" + plan_.id;
+    request.command = pv::kLibraryCommitImportCommand;
+    request.expectedRevision = plan_.expected.revision;
+    request.planId = plan_.id;
+    request.arguments = Json::object();
+    {
+        pv::ResourceIssues replayIssues;
+        pv::LibraryStoreOptions replayOptions;
+        replayOptions.recoveryValidation = validationOptions();
+        replayOptions.builtins = builtins_;
+        if (auto replayStore = pv::LibraryStore::open(dataRoot_, replayOptions, replayIssues)) {
+            if (auto replay = replayStore->lookup(request.key, replayIssues)) {
+                const auto digest = pv::libraryRequestDigest(request, replayIssues);
+                if (digest && replay->requestDigest && *digest == *replay->requestDigest) {
+                    const std::uint64_t now = SDL_GetTicks();
+                    const pv::Revision current = view_->version.revision;
+                    const bool fresh = replay->after && *replay->after == current;
+                    persist_.begin(request.key.id, view_->version.dataRootId, current, now);
+                    persist_.complete(true, fresh ? "" : "STALE_LIBRARY_STATE", fresh, current, now);
+                    logLine("[resource-manager] commit replay op=%s state=recorded fresh=%d",
+                            request.key.id.c_str(), fresh ? 1 : 0);
+                    return;
+                }
+            }
+        }
+    }
     pv::ResourceIssues pinIssues;
     batch_ = service_->pin(plan_.id, pinIssues);
     if (!batch_) {
@@ -772,14 +834,6 @@ inline void ResourceManager::startCommit(App& app) {
         logLine("[resource-manager] commit pin failed code=%s dirty=1", code.c_str());
         return;
     }
-
-    pv::OperationRequest request;
-    request.key.scope = pv::LibraryIdentity{view_->version.dataRootId};
-    request.key.id = "gui-import-" + plan_.id;
-    request.command = pv::kLibraryCommitImportCommand;
-    request.expectedRevision = plan_.expected.revision;
-    request.planId = plan_.id;
-    request.arguments = Json::object();
 
     const std::uint64_t now = SDL_GetTicks();
     persist_.begin(request.key.id, view_->version.dataRootId, view_->version.revision, now);
@@ -925,6 +979,9 @@ inline void ResourceManager::pumpCommit(App& app) {
             rootMatches ? "matched" : "changed", code.c_str());
 
     if (accepted) {
+        // The commit consumed the pinned batch; release the plan so repeated
+        // imports cannot exhaust the service's plan cache.
+        if (service_) service_->forget(plan_.id);
         setStatus(Severity::Ok,
                   trf(key(K::PersistSucceeded), {std::to_string(static_cast<unsigned long long>(revision))}));
         // The imported resource is now in the registry: select its resulting
@@ -1500,8 +1557,11 @@ inline void ResourceManager::drawPreview(App& app, Rect area) {
         }
         y += 6 * s;
         const float bw = (area.w - 2 * 6 * s) / 3;
+        // Only a template kind has a "default" meaning; catalog/assembly kinds
+        // have no palette selection to promote.
+        const bool canDefault = snapshot->ref().kind == pv::ResourceKind::Template;
         if (ui.button("rm-default", Rect(area.x, y, bw, 32 * s), tr(key(K::SetDefault)), BTN_NORMAL,
-                      false, libraryReady_))
+                      false, libraryReady_ && canDefault))
             previewDefaultSelection(app);
         if (ui.button("rm-export", Rect(area.x + bw + 6 * s, y, bw, 32 * s), tr(key(K::Export)), BTN_NORMAL))
             exportSelection(app);
