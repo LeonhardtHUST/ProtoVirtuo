@@ -24,6 +24,7 @@
 #include <limits>
 #include <map>
 #include <string>
+#include <cstdlib>
 
 #include "app.h"
 #include "colorcode.h"

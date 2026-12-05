@@ -13,6 +13,7 @@
 
 #include <string>
 #include <vector>
+#include <cstdlib>
 
 #include "i18n.h"
 
