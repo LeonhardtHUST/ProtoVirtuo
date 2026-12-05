@@ -606,10 +606,13 @@ void runNetTests(const TestFn& check) {
     check(round.deserialize(d.serialize(true), &err) && round.netLabel(r1, 0) == "VBUS",
           "net labels survive a save and load");
     Json j = Json::parse(d.serialize(true));
-    check(j["version"].i() == 4, "a design with net labels writes file version 4");
+    check(j["format"].str() == "ProtoVirtuo" && j["version"].i() == 4,
+          "the default save writes the native ProtoVirtuo v4 format");
     Document plain;
     plain.addPart("resistor", {}, {0, 0});
-    check(Json::parse(plain.serialize(true))["version"].i() == 3, "a design without labels still writes version 3");
+    Json plainJson = Json::parse(plain.serialize(true));
+    check(plainJson["format"].str() == "ProtoVirtuo" && plainJson["version"].i() == 4,
+          "a design without labels also writes native v4, not the legacy marker");
     Document hand;
     hand.deserialize(R"({"format":"designElectronics","version":4,"parts":[],"netLabels":[{"part":99,"pin":0,"name":"X"}]})", nullptr);
     check(hand.netLabels.empty(), "labels of unknown parts or pins are dropped");
@@ -636,7 +639,9 @@ void runNetTests(const TestFn& check) {
     keep.setNetLabel(keep.parts[0].id, 0, "STALE");
     keep.clear();
     check(keep.netLabels.empty(), "clear() drops the previous design's net names");
-    check(Json::parse(keep.serialize(true))["version"].i() == 3, "a cleared design writes version 3 again");
+    Json cleared = Json::parse(keep.serialize(true));
+    check(cleared["format"].str() == "ProtoVirtuo" && cleared["version"].i() == 4 && cleared["netLabels"].size() == 0,
+          "a cleared design still writes native v4 with no saved labels");
 
     // Selection modifiers follow the setting, and pin-mode actions work on the selection.
     {

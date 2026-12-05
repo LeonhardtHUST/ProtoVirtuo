@@ -1979,35 +1979,43 @@ void annoTests(int& failures) {
               t2 && t2->hidden && t2->text == "hello\nworld" && t2->b.y > 0 && t2->font == FONT_MONO && r2->font == FONT_UI,
           "each kind keeps its geometry, view, style, text and font", failures);
 
-    {   // an annotation kind from a newer build is skipped, the rest still load
+    {   // a legacy annotation kind from a newer build is skipped, the rest still load
+        const char* legacy = R"({"format":"designElectronics","version":3,"parts":[],"wires":[],
+          "annos":[
+            {"id":1,"kind":"rect","view":"breadboard","a":[100,200],"b":[1600,900]},
+            {"id":2,"kind":"line","view":"schematic","a":[0,0],"b":[800,600]},
+            {"id":3,"kind":"circle","view":"pcb","a":[2000,1500],"b":[2600,1500]},
+            {"id":4,"kind":"text","view":"schematic","a":[100,100],"text":"hello"},
+            {"id":9999,"kind":"arrow","view":"breadboard"}
+          ]})";
+        Document mixed;
+        std::string e2;
+        bool ok = mixed.deserialize(legacy, &e2);
+        check(ok && mixed.annos.size() == 4, "an unknown legacy annotation kind is skipped, the rest load", failures);
+    }
+    {   // a version 1 file has no "annos" at all: it must open, with no markup
+        const char* legacy = R"({"format":"designElectronics","version":1,"parts":[
+            {"id":1,"type":"resistor","props":{"resistance":"1k"},"views":{"schematic":{"at":[0,0]}}},
+            {"id":2,"type":"led","views":{"schematic":{"at":[800,0]}}}],
+          "wires":[{"id":3,"view":"schematic","points":[[0,0],[800,0]]}]})";
+        Document old;
+        std::string e2;
+        bool ok = old.deserialize(legacy, &e2);
+        printf("  version 1 file: %s (%zu parts, %zu annotations)\n", ok ? "opens" : e2.c_str(), old.parts.size(), old.annos.size());
+        check(ok && old.annos.empty() && old.parts.size() == 2 && old.wires.size() == 1,
+              "a version 1 file opens with no annotations", failures);
+    }
+    {   // native files stay strict: an unknown annotation kind is rejected whole
         Json j = Json::parse(full);
-        Json arr = j["annos"];
         Json bad = Json::object();
         bad.set("id", 9999);
         bad.set("kind", "arrow");
         bad.set("view", "breadboard");
-        arr.push(bad);
-        j.set("annos", arr);
-        Document mixed;
+        j.findMember("annotations")->push(bad);
+        Document native;
         std::string e2;
-        bool ok = mixed.deserialize(j.dump(-1), &e2);
-        check(ok && mixed.annos.size() == 4, "an unknown annotation kind is skipped, the rest load", failures);
-    }
-    {   // a version 1 file has no "annos" at all: it must open, with no markup
-        Document plain;
-        examples()[0].build(plain);
-        plain.syncWireEnds();
-        Json j = Json::parse(plain.serialize(true));
-        j.set("version", 1);
-        std::string v1 = j.dump(-1);
-        size_t at = v1.find("\"annos\":[");
-        if (at != std::string::npos) v1.erase(at, v1.find(']', at) + 2 - at);
-        Document old;
-        std::string e2;
-        bool ok = old.deserialize(v1, &e2);
-        printf("  version 1 file: %s (%zu parts, %zu annotations)\n", ok ? "opens" : e2.c_str(), old.parts.size(), old.annos.size());
-        check(ok && old.annos.empty() && old.parts.size() == plain.parts.size(),
-              "a version 1 file opens with no annotations", failures);
+        check(!native.deserialize(j.dump(-1), &e2) && e2.find("ANNOTATION") != std::string::npos,
+              "an unknown native annotation kind is rejected instead of dropped", failures);
     }
     {   // markup is never copper: no nets, no ratsnest, nothing in the exports
         Connectivity c;
@@ -3204,12 +3212,19 @@ void shapeToolTests(int& failures) {
     {   // a drawing tool draws over a picture: only shape strokes are grabbed, not image bodies
         App app;
         setup(app);
+        const unsigned char pixel[4] = {20, 60, 200, 255};
+        std::string png;
+        ImageBlob blob;
+        std::string perr;
+        imageEncodePng(pixel, 1, 1, 4, &png);
+        check(imageImport(png, "pixel.png", &blob, &perr, nullptr), "the picture test fixture is a 1x1 PNG", failures);
         Anno pic;
         pic.id = app.doc.newId();
         pic.view = SCH;
         pic.kind = AnnoKind::Image;
         pic.a = {100, 100};
         pic.b = {500, 400};
+        pic.image = app.doc.addImage(blob);
         app.doc.annos.push_back(pic);
         app.setTool(TOOL_RECT);
         Vec2 p0 = app.toScreen(Vec2(200, 200)), p1 = app.toScreen(Vec2(400, 350));
