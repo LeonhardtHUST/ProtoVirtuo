@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstdio>
 #include <unordered_map>
+#include <cstdlib>
 
 #include "tools.h"
 #include "arduino.h"

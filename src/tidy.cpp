@@ -5,6 +5,7 @@
 #include <cmath>
 #include <queue>
 #include <unordered_map>
+#include <cstdlib>
 
 #include "tools.h"
 

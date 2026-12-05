@@ -1,6 +1,7 @@
 // Panels: top bar + menus, parts bin, inspector, bottom toolbar, canvas overlays.
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 
 #include "app.h"
 #include "colorcode.h"

@@ -11,6 +11,7 @@
 #include <queue>
 #include <set>
 #include <vector>
+#include <cstdlib>
 
 #include "i18n.h"
 #include "tools.h"

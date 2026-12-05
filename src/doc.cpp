@@ -11,6 +11,7 @@
 #include <limits>
 #include <stdexcept>
 #include <random>
+#include <cstdlib>
 
 #include "partmodels.h"
 
