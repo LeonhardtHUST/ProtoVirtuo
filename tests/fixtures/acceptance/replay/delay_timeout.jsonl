@@ -1,0 +1,2 @@
+{"type": "config", "request_timeout": 0.4, "max_seconds": 15.0, "faults": [{"match": {"ordinal": 2}, "mode": "delay_response", "delay_ms": 1500}]}
+{"type": "request", "method": "tools/list", "expect": "TIMEOUT"}

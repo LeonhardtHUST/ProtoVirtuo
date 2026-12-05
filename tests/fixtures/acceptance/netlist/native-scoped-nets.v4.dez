@@ -1,0 +1,315 @@
+{
+ "format": "ProtoVirtuo",
+ "version": 4,
+ "uid": "oracle-oracle-scoped-nets",
+ "title": "Oracle scoped nets",
+ "app": "ProtoVirtuo 0.9.0",
+ "rules": {
+  "traceWidth": 24,
+  "clearance": 12,
+  "viaPad": 40,
+  "viaDrill": 20
+ },
+ "nextId": 100,
+ "resources": [
+  {
+   "kind": "component",
+   "id": "oracle-load-sch",
+   "variant": "default",
+   "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "document": {
+    "format": "ProtoVirtuo-part",
+    "version": 3,
+    "meta": {
+     "id": "oracle-load-sch",
+     "name": "oracle-load-sch"
+    },
+    "variant": {
+     "id": "default"
+    },
+    "part": {
+     "type": "oracle-load-sch",
+     "title": "oracle-load-sch",
+     "category": "Oracle",
+     "labelPrefix": "X",
+     "views": [
+      "schematic"
+     ],
+     "properties": {},
+     "propertyDefs": [],
+     "pins": [
+      {
+       "id": "p1",
+       "name": "p1",
+       "breadboard": [
+        0,
+        0
+       ],
+       "schematic": [
+        0,
+        0
+       ],
+       "pcb": [
+        0,
+        0
+       ],
+       "pad": 70,
+       "drill": 38
+      },
+      {
+       "id": "p2",
+       "name": "p2",
+       "breadboard": [
+        100,
+        0
+       ],
+       "schematic": [
+        100,
+        0
+       ],
+       "pcb": [
+        100,
+        0
+       ],
+       "pad": 70,
+       "drill": 38
+      }
+     ],
+     "buses": [],
+     "holes": [],
+     "graphics": {}
+    }
+   }
+  },
+  {
+   "kind": "component",
+   "id": "oracle-ground-sch",
+   "variant": "default",
+   "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "document": {
+    "format": "ProtoVirtuo-part",
+    "version": 3,
+    "meta": {
+     "id": "oracle-ground-sch",
+     "name": "oracle-ground-sch"
+    },
+    "variant": {
+     "id": "default"
+    },
+    "part": {
+     "type": "oracle-ground-sch",
+     "title": "oracle-ground-sch",
+     "category": "Oracle",
+     "labelPrefix": "X",
+     "views": [
+      "schematic"
+     ],
+     "properties": {
+      "ground": "GND"
+     },
+     "propertyDefs": [],
+     "pins": [
+      {
+       "id": "g1",
+       "name": "g1",
+       "breadboard": [
+        0,
+        0
+       ],
+       "schematic": [
+        0,
+        0
+       ],
+       "pcb": [
+        0,
+        0
+       ],
+       "pad": 70,
+       "drill": 38
+      }
+     ],
+     "buses": [],
+     "holes": [],
+     "graphics": {},
+     "netProp": "ground"
+    }
+   }
+  }
+ ],
+ "parts": [
+  {
+   "id": 1,
+   "label": "A1",
+   "definition": {
+    "kind": "component",
+    "id": "oracle-load-sch",
+    "variant": "default",
+    "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "placement": {
+    "schematic": {
+     "at": [
+      0,
+      0
+     ]
+    }
+   }
+  },
+  {
+   "id": 2,
+   "label": "B1",
+   "definition": {
+    "kind": "component",
+    "id": "oracle-load-sch",
+    "variant": "default",
+    "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "placement": {
+    "schematic": {
+     "at": [
+      300,
+      0
+     ]
+    }
+   }
+  },
+  {
+   "id": 3,
+   "label": "C1",
+   "definition": {
+    "kind": "component",
+    "id": "oracle-load-sch",
+    "variant": "default",
+    "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "placement": {
+    "schematic": {
+     "at": [
+      600,
+      0
+     ]
+    }
+   }
+  },
+  {
+   "id": 4,
+   "label": "D1",
+   "definition": {
+    "kind": "component",
+    "id": "oracle-load-sch",
+    "variant": "default",
+    "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "placement": {
+    "schematic": {
+     "at": [
+      900,
+      0
+     ]
+    }
+   }
+  },
+  {
+   "id": 5,
+   "label": "E1",
+   "definition": {
+    "kind": "component",
+    "id": "oracle-load-sch",
+    "variant": "default",
+    "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "placement": {
+    "schematic": {
+     "at": [
+      1200,
+      0
+     ]
+    }
+   }
+  },
+  {
+   "id": 6,
+   "label": "F1",
+   "definition": {
+    "kind": "component",
+    "id": "oracle-ground-sch",
+    "variant": "default",
+    "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "placement": {
+    "schematic": {
+     "at": [
+      1500,
+      0
+     ]
+    }
+   },
+   "properties": {
+    "ground": "GND"
+   },
+   "net_scope": {
+    "kind": "global"
+   }
+  }
+ ],
+ "wires": [],
+ "junctions": [],
+ "named_nets": [
+  {
+   "part": 1,
+   "pin": "p1",
+   "net_scope": {
+    "kind": "local",
+    "id": "alpha"
+   },
+   "name": "CLK"
+  },
+  {
+   "part": 2,
+   "pin": "p1",
+   "net_scope": {
+    "kind": "local",
+    "id": "beta"
+   },
+   "name": "clk"
+  },
+  {
+   "part": 3,
+   "pin": "p1",
+   "net_scope": {
+    "kind": "local",
+    "id": "alpha"
+   },
+   "name": "CLK"
+  },
+  {
+   "part": 4,
+   "pin": "p1",
+   "net_scope": {
+    "kind": "global"
+   },
+   "name": "CLK"
+  },
+  {
+   "part": 5,
+   "pin": "p1",
+   "net_scope": {
+    "kind": "global"
+   },
+   "name": "clk"
+  },
+  {
+   "part": 1,
+   "pin": "p2",
+   "net_scope": {
+    "kind": "global"
+   },
+   "name": "gnd"
+  }
+ ],
+ "ports": [],
+ "assembly_instances": [],
+ "notes": [],
+ "annotations": [],
+ "groups": []
+}

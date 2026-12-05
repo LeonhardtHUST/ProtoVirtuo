@@ -1,0 +1,5 @@
+{"type": "config", "request_timeout": 5.0, "max_seconds": 30.0}
+{"type": "tools_call", "name": "echo", "arguments": {"n": 1}, "expect": "ok"}
+{"type": "request", "method": "tools/list", "expect": "ok"}
+{"type": "notify", "method": "notifications/initialized"}
+{"type": "tools_call", "name": "echo", "arguments": {"n": 2}, "expect": "ok"}

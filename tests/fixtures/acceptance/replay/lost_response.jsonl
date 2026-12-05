@@ -1,0 +1,2 @@
+{"type": "config", "request_timeout": 0.4, "max_seconds": 15.0, "faults": [{"match": {"ordinal": 2}, "mode": "drop_response"}]}
+{"type": "tools_call", "name": "echo", "arguments": {"n": 1}, "expect": "TIMEOUT"}
