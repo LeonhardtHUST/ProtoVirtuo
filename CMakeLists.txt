@@ -344,6 +344,14 @@ if(NOT CMAKE_CROSSCOMPILING)
         COMMAND "${Python3_EXECUTABLE}" -B
           "${CMAKE_CURRENT_SOURCE_DIR}/tests/mcp_contract/contract.py" "$<TARGET_FILE:${DE_TARGET}>")
       set_tests_properties(pv_mcp_contract PROPERTIES TIMEOUT 180)
+      # T09 standalone electrical regression; it needs an SDL prefix to build the
+      # isolated probe, so register it only for a configured prefix build.
+      if(CMAKE_PREFIX_PATH)
+        add_test(NAME pv_electrical
+          COMMAND "${CMAKE_COMMAND}" -E env "PV_TEST_SDL_PREFIX=${CMAKE_PREFIX_PATH}"
+            bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/electrical/run.sh")
+        set_tests_properties(pv_electrical PROPERTIES TIMEOUT 420)
+      endif()
     endif()
   endif()
 endif()
