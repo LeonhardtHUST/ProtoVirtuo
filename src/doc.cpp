@@ -903,7 +903,10 @@ Json Document::encode(bool legacyV3, bool timestamp) const {
         for (int v = 0; v < NUM_VIEWS; v++) {
             if (!p.inView(v)) continue;
             Json pv = Json::object();
-            pv.set("at", vec(p.place[v].pos + p.place[v].dir(anchor)));
+            // Native placement is the world position: template pins are anchor-relative
+            // and a legacy load has already added the original anchor. Only a v3 reader
+            // expects the old anchor-relative position.
+            pv.set("at", vec(legacyV3 ? p.place[v].pos + p.place[v].dir(anchor) : p.place[v].pos));
             if (p.place[v].rot) pv.set(legacyV3 ? "rot" : "rotation", ((p.place[v].rot % 4 + 4) % 4) * 90);
             if (p.place[v].flip) pv.set("flip", true);
             if (p.hiddenIn(v)) pv.set("hidden", true);
@@ -1415,7 +1418,11 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
         if (native) for (auto field : {"stroke", "fill"})
             if (o.has(field) && !colorHex(o[field])) return fail("INVALID_COLOR", pv::pointerChild(path, field));
         Anno anno;
-        if (!annoFromJson(o, &anno)) return fail("ANNOTATION_KIND_UNSUPPORTED", path);
+        // The historical readers skip a kind they do not know. Native files are strict.
+        if (!annoFromJson(o, &anno)) {
+            if (!native) continue;
+            return fail("ANNOTATION_KIND_UNSUPPORTED", path);
+        }
         if (anno.kind == AnnoKind::Image && anno.image.empty()) return fail("IMAGE_UNRESOLVED", path + "/image");
         d.annos.push_back(std::move(anno));
     }
