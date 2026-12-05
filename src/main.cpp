@@ -1985,7 +1985,7 @@ void annoTests(int& failures) {
             {"id":1,"kind":"rect","view":"breadboard","a":[100,200],"b":[1600,900]},
             {"id":2,"kind":"line","view":"schematic","a":[0,0],"b":[800,600]},
             {"id":3,"kind":"circle","view":"pcb","a":[2000,1500],"b":[2600,1500]},
-            {"id":4,"kind":"text","view":"schematic","a":[100,100],"text":"hello"},
+            {"id":4,"kind":"text","view":"schematic","a":[100,100],"b":[1300,260],"text":"hello"},
             {"id":9999,"kind":"arrow","view":"breadboard"}
           ]})";
         Document mixed;
