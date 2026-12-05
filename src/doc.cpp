@@ -1405,6 +1405,10 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
     for (size_t i = 0; i < j[annoKey].size(); ++i) {
         const auto& o = j[annoKey][i];
         const auto path = pv::pointerChild(pv::pointerChild("", annoKey), i);
+        // The historical readers skip a kind they do not know before checking its
+        // geometry. Native files stay strict.
+        AnnoKind legacyKind;
+        if (!native && !annoKindFromKey(o["kind"].str("rect"), &legacyKind)) continue;
         int annoId;
         if (!id(o["id"], AssemblyInstance::Annotations, annoId) || view(o) < 0 || !point(o["a"]) || !point(o["b"]) ||
             (o.has("layer") && !integer(o["layer"], 0, kMaxObjectId)) ||
@@ -1418,11 +1422,7 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
         if (native) for (auto field : {"stroke", "fill"})
             if (o.has(field) && !colorHex(o[field])) return fail("INVALID_COLOR", pv::pointerChild(path, field));
         Anno anno;
-        // The historical readers skip a kind they do not know. Native files are strict.
-        if (!annoFromJson(o, &anno)) {
-            if (!native) continue;
-            return fail("ANNOTATION_KIND_UNSUPPORTED", path);
-        }
+        if (!annoFromJson(o, &anno)) return fail("ANNOTATION_KIND_UNSUPPORTED", path);
         if (anno.kind == AnnoKind::Image && anno.image.empty()) return fail("IMAGE_UNRESOLVED", path + "/image");
         d.annos.push_back(std::move(anno));
     }
