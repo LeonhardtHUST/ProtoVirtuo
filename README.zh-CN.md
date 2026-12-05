@@ -1,6 +1,8 @@
-# designElectronics 中文入口
+# ProtoVirtuo 中文入口
 
 本文件保留为中文兼容入口；中文主说明请参阅 [`README.md`](README.md)。
+
+> 本地产品显示名已改为 **ProtoVirtuo**；仓库、Releases 与 Pages 地址在远端改名获得授权前保持不变，见 [docs/BRAND_RENAME.md](docs/BRAND_RENAME.md)。
 
 - [浏览器试用（Pages 首次成功部署后可用）](https://LeonhardtHUST.github.io/designElectronics/app/)
 - [项目文档与截图](https://LeonhardtHUST.github.io/designElectronics/)

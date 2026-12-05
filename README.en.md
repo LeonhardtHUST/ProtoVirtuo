@@ -1,10 +1,12 @@
-<p align="center"><img src="docs/assets/video/555-blinker.gif" width="720" alt="A 555 timer blinking an LED on a virtual breadboard in the designElectronics simulator"></p>
+<p align="center"><img src="docs/assets/video/555-blinker.gif" width="720" alt="A 555 timer blinking an LED on a virtual breadboard in the ProtoVirtuo simulator"></p>
 
-# designElectronics
+# ProtoVirtuo
 
 **A free breadboard, schematic and PCB designer that runs on your phone.** It also runs in any browser and on your laptop.
 
 > This repository is the [LeonhardtHUST/designElectronics](https://github.com/LeonhardtHUST/designElectronics) fork of the [upstream/original project](https://github.com/rORrEtboLt/designElectronics). The original author is Nesara Hippla; see [CREDITS.md](CREDITS.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution and third-party notices.
+
+> The local product display name is now **ProtoVirtuo**. The repository, release assets and GitHub Pages URLs stay on `designElectronics` until the remote rename is separately authorized; see [docs/BRAND_RENAME.md](docs/BRAND_RENAME.md) for the compatibility boundary and migration steps.
 
 - **Breadboard → schematic → PCB.** All three views stay linked, and you can export Gerber files ready for any PCB fab.
 - **Live simulation.** 555s blink, LEDs glow and meters read volts. Arduino and ESP32 sketches run line by line.
@@ -82,7 +84,7 @@ autorouting, DRC and every exporter.
 3. **PCB view** — size the board in the Inspector, arrange the footprints,
    press **Autoroute**, then **DRC**. Export Gerbers from **Export ▸ Gerber**.
 4. **Share** — **Save / Share** writes a `.dez` file. Anyone with
-   designElectronics can open it on any platform.
+   ProtoVirtuo can open it on any platform.
 
 Keyboard shortcuts are listed under **Help ▸ Keyboard & Touch Shortcuts**. Every one of them,
 and what each mouse button does, can be changed in **View ▸ Settings** — the choice is stored in
@@ -114,7 +116,7 @@ the schematic, lay out a PCB and export fab-ready Gerber files — on your lapto
 or your phone.
 
 Projects are single **`.dez` files** (plain JSON) that embed every part they
-use, so they open in any copy of designElectronics, **offline, with no server,
+use, so they open in any copy of ProtoVirtuo, **offline, with no server,
 account or extra download**. Share them by email, chat, AirDrop or USB stick.
 
 Built in C++17 with **SDL3** and SDL3_ttf. No other dependencies.
@@ -137,7 +139,7 @@ Built in C++17 with **SDL3** and SDL3_ttf. No other dependencies.
 | **Program boards** | Each microcontroller board can hold an **Arduino sketch** that runs in the simulator (built-in interpreter: pins, `analogRead`, `delay`/`millis`, `Serial`, `shiftOut`, ESP32 `ledc`…) with the executing line highlighted and a Serial Monitor, and uploads to the real board via arduino-cli / Arduino IDE 2. |
 | **Videos & GIFs** | **File ▸ Export ▸ Video or GIF** records the running circuit for Instagram Reels / YouTube Shorts / TikTok (9:16), Instagram posts (4:5), square (1:1) and YouTube (16:9): MP4 (H.264, bundled public-domain encoder) or animated GIF, optionally touring breadboard → schematic → PCB. |
 | **Embed & web** | **File ▸ Embed in a Website** gives you an `<iframe>` for blogs: readers switch views, pan, zoom and run the simulation. The design is packed into the link, so nothing is uploaded. The same app runs in the browser at [LeonhardtHUST.github.io/designElectronics/app](https://LeonhardtHUST.github.io/designElectronics/app/) (WebAssembly). |
-| **AI tab** | Describe a circuit in plain language and the AI tool you already have — **Claude Code** (or Codex / Gemini CLI, or any custom command) — builds it live in the open design: parts, breadboard placement, wiring, sketches and a simulation check. Every change is undoable; the agent may only use designElectronics' tools and connects over 127.0.0.1 with a one-time token. |
+| **AI tab** | Describe a circuit in plain language and the AI tool you already have — **Claude Code** (or Codex / Gemini CLI, or any custom command) — builds it live in the open design: parts, breadboard placement, wiring, sketches and a simulation check. Every change is undoable; the agent may only use ProtoVirtuo's tools and connects over 127.0.0.1 with a one-time token. |
 | **AI assistants (MCP)** | Run `designElectronics --mcp` and Claude, Cursor or any MCP client can design for you: search parts, add and wire them, plug them into breadboards, simulate, autoroute, run DRC and export Gerbers. It attaches to the window you have open, so the work lands in the design on your screen. Works offline over stdio. See [docs/MCP.md](docs/MCP.md). |
 | **Desktop niceties** | Menus, shortcuts, tooltips, trackpad pinch/scroll, drag-and-drop of `.dez` files onto the window, file associations (macOS, Linux). |
 
@@ -185,6 +187,12 @@ Parts are the easiest way to contribute: add a generator in `src/partlib.cpp`
 `generators()` and `partLibrary()`. Run `--selftest` before sending a PR.
 See [CONTRIBUTING.md](CONTRIBUTING.md); contributors sign a short
 [CLA](CLA.md) on their first pull request.
+
+## Brand and compatibility status
+
+- User-visible name: **ProtoVirtuo** (app UI, platform launchers and documentation in this slice).
+- Unchanged on purpose: `.dez` / `.dezpart` extensions, reading legacy `format: designElectronics` projects, MCP tool names, `DE_*` / `PV_*` environment variables, the user data directory and bridge protocol fields.
+- Waiting on a separately authorized migration: the GitHub repository name, Pages/share URLs and release asset filenames. See [docs/BRAND_RENAME.md](docs/BRAND_RENAME.md).
 
 ## License
 

@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=designElectronics
+Name=ProtoVirtuo
 GenericName=Electronics Design
-Comment=Design breadboard circuits, schematics and PCBs
+Comment=Design breadboard circuits, schematics and PCBs with ProtoVirtuo
 Exec=designElectronics %f
 Terminal=false
 Categories=Electronics;Engineering;Education;
