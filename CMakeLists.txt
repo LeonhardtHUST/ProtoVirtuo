@@ -32,11 +32,15 @@ set(DE_PV_GEOMETRY_SOURCES
 # Store-facing T11 catalog layer; its storage APIs compile out unless the native
 # backend is built, so the Web/Android targets keep linking unchanged.
 set(DE_PV_CATALOG_SOURCES src/resources/catalog_bundle.cpp)
+set(DE_PV_ASSEMBLY_SOURCES
+  src/resources/assembly_bundle.cpp
+  src/commands/assembly_commands.cpp)
 
 set(DE_SOURCES
   ${DE_PV_RESOURCE_SOURCES}
   ${DE_PV_GEOMETRY_SOURCES}
   ${DE_PV_CATALOG_SOURCES}
+  ${DE_PV_ASSEMBLY_SOURCES}
   src/resources/builtin_templates.cpp
   src/main.cpp
   src/app.cpp
@@ -351,6 +355,10 @@ if(NOT CMAKE_CROSSCOMPILING)
       set_tests_properties(pv_mcp_contract PROPERTIES TIMEOUT 180)
       # T09 standalone electrical regression; it needs an SDL prefix to build the
       # isolated probe, so register it only for a configured prefix build.
+      add_test(NAME pv_assembly
+        COMMAND "${CMAKE_COMMAND}" -E env "PV_TEST_SDL_PREFIX=${CMAKE_PREFIX_PATH}"
+          bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/assembly/run.sh")
+      set_tests_properties(pv_assembly PROPERTIES TIMEOUT 420)
       if(TARGET pv_native_storage)
         add_test(NAME pv_catalog_bundle
           COMMAND "${CMAKE_COMMAND}" -E env "PV_TEST_SDL_PREFIX=${CMAKE_PREFIX_PATH}"
