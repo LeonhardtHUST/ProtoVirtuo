@@ -666,6 +666,13 @@ ValidatedInput validateResource(const Json& document, ResourceIssues& issues, co
     return ResourceValidator(issues,options).run(document,pointer);
 }
 
+bool isBundleDocument(const Json& document) {
+    if (!document.isObject() || document["format"].str() != kBundleFormat) return false;
+    if (!document["version"].exactSafeInteger() || document["version"].num() != kBundleVersion) return false;
+    const std::string kind = document["kind"].str();
+    return kind == "catalog" || kind == "assembly";
+}
+
 } // namespace pv
 
 namespace pv {

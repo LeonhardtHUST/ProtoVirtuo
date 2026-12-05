@@ -677,19 +677,20 @@ inline bool ResourceManager::planReady() const {
 }
 
 // A bundle carries frozen closure rows, so it is validated as trusted storage
-// content rather than as an author-supplied descriptor. Sniff the marker from a
-// bounded prefix; an unreadable file falls back to the strict service.
+// content rather than as an author-supplied descriptor. Classify it by the
+// parsed format/version/kind (a bundle descriptor uses `"kind":"catalog"` or
+// `"kind":"assembly"`), never by a guessed marker substring.
 inline bool ResourceManager::bundleSource(const std::filesystem::path& path) {
     std::error_code ec;
     const auto size = std::filesystem::file_size(path, ec);
     if (ec || size == 0 || size > pv::kMaxResourceBytes) return false;
     std::ifstream in(path, std::ios::binary);
     if (!in) return false;
-    std::string head(4096, '\0');
-    in.read(head.data(), static_cast<std::streamsize>(head.size()));
-    head.resize(static_cast<size_t>(in.gcount()));
-    return head.find("\"catalog_bundle\"") != std::string::npos ||
-           head.find("\"assembly_bundle\"") != std::string::npos;
+    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    Json document;
+    StrictJsonError error;
+    if (!Json::parseStrict(text, document, error, pv::kMaxResourceBytes)) return false;
+    return pv::isBundleDocument(document);
 }
 
 inline void ResourceManager::previewFile(App& app, const std::filesystem::path& path, bool resetChoices) {
@@ -817,6 +818,16 @@ inline void ResourceManager::startCommit(App& app) {
                     const bool fresh = replay->after && *replay->after == current;
                     persist_.begin(request.key.id, view_->version.dataRootId, current, now);
                     persist_.complete(true, fresh ? "" : "STALE_LIBRARY_STATE", fresh, current, now);
+                    if (fresh) {
+                        if (service_) service_->forget(plan_.id);
+                        hasPlan_ = false;
+                        batch_.reset();
+                        choices_.clear();
+                        setStatus(Severity::Ok, trf(key(K::PersistSucceeded),
+                                                    {std::to_string(static_cast<unsigned long long>(current))}));
+                    } else {
+                        setStatus(Severity::Warning, trf(key(K::PersistStale), {"STALE_LIBRARY_STATE"}));
+                    }
                     logLine("[resource-manager] commit replay op=%s state=recorded fresh=%d",
                             request.key.id.c_str(), fresh ? 1 : 0);
                     return;
@@ -1029,7 +1040,10 @@ inline void ResourceManager::exportSelection(App& app) {
             return;
         }
         pv::ResourceIssues issues;
-        auto out = pv::exportCatalog(*view_, ref, issues, validationOptions());
+        // A catalog's closure rows are frozen document projections: export
+        // revalidates them with the same trusted switch the importer and store
+        // recovery use, matching the MCP catalog export.
+        auto out = pv::exportCatalog(*view_, ref, issues, trustedValidationOptions());
         if (!out.ok()) {
             const std::string code = detail::firstCode(out.validation, "CATALOG_EXPORT_REJECTED");
             setStatus(Severity::Error, trf(key(K::ExportFailed), {code}));
