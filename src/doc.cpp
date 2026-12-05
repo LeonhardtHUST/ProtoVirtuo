@@ -15,6 +15,7 @@
 #include "partmodels.h"
 
 #include "history.h"  // base64 for the picture store
+#include "connectivity_graph.h"
 
 // ---------------------------------------------------------------------------
 // File helpers (SDL IO works with Android assets / content URIs too)
@@ -449,11 +450,7 @@ void Document::removePart(int id) {
 // Named nets: a name on a pin, shared by every pin that carries it.
 // ---------------------------------------------------------------------------
 
-static std::string lowerNetName(const std::string& s) {
-    std::string o = s;
-    for (char& c : o) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
-    return o;
-}
+static std::string lowerNetName(const std::string& s) { return pv::foldNetName(s); }
 
 static std::string cleanNetName(const std::string& raw) {
     std::string s;
@@ -1679,35 +1676,6 @@ bool Document::exportLegacyV3(std::string& out, std::string* err) const {
 // Connectivity
 // ---------------------------------------------------------------------------
 
-namespace {
-struct UF {
-    std::vector<int> p;
-    explicit UF(int n) : p((size_t)n) { for (int i = 0; i < n; i++) p[(size_t)i] = i; }
-    int find(int x) { while (p[(size_t)x] != x) { p[(size_t)x] = p[(size_t)p[(size_t)x]]; x = p[(size_t)x]; } return x; }
-    void unite(int a, int b) { a = find(a); b = find(b); if (a != b) p[(size_t)std::max(a, b)] = std::min(a, b); }
-};
-
-struct SpatialHash {
-    float cell;
-    std::unordered_map<uint64_t, std::vector<std::pair<Vec2, int>>> m;
-    explicit SpatialHash(float c) : cell(c) {}
-    static uint64_t key(int x, int y) { return (uint64_t(uint32_t(x)) << 32) | uint32_t(y); }
-    void add(Vec2 p, int id) { m[key((int)std::floor(p.x / cell), (int)std::floor(p.y / cell))].push_back({p, id}); }
-    template <class F> void query(Vec2 p, float r, F f) const {
-        int x0 = (int)std::floor((p.x - r) / cell), x1 = (int)std::floor((p.x + r) / cell);
-        int y0 = (int)std::floor((p.y - r) / cell), y1 = (int)std::floor((p.y + r) / cell);
-        for (int x = x0; x <= x1; x++)
-            for (int y = y0; y <= y1; y++) {
-                auto it = m.find(key(x, y));
-                if (it == m.end()) continue;
-                for (auto& e : it->second) if (dist(e.first, p) <= r) f(e.second);
-            }
-    }
-};
-
-constexpr float kPinSnap = 15;   // pins within this distance (mils) touch
-}  // namespace
-
 int Connectivity::node(int partId, int pin) const {
     const auto it = partNodes_.find(partId);
     if (it == partNodes_.end() || pin < 0 || pin >= it->second.second) return -1;
@@ -1717,137 +1685,36 @@ int Connectivity::node(int partId, int pin) const {
 void Connectivity::build(const Document& doc, Semantics semantics) {
     const bool native = semantics == Semantics::Native;
     const bool old = semantics == Semantics::Legacy087;
-    auto namedKey = [&](const pv::NetScope& scope, const std::string& name) {
-        return std::make_pair(native ? scope.localId : std::string(), old ? name : lowerNetName(name));
-    };
+    // One extraction, one source of truth. The shared graph owns the historical node
+    // numbering, the spatial contact/proximity rules, the per-view and global
+    // union-find and the local named-net keys; Connectivity only turns components
+    // into net ids and names. Never run a second contact or proximity
+    // implementation here: a rule change must land in src/connectivity_graph.h so
+    // export, assembly boundary analysis and diagnostics see the same physics.
+    const pv::GraphSemantics graphSemantics = native ? pv::GraphSemantics::Native
+                                                    : semantics == Semantics::Legacy090
+                                                          ? pv::GraphSemantics::Legacy090
+                                                          : pv::GraphSemantics::Legacy087;
+    pv::ConductiveGraphRules graphRules;
+    // The production partition does not need the locatable T/junction findings, and
+    // skipping them keeps every connectivity rebuild cheap. Export, assembly boundary
+    // analysis and tests request them explicitly through the extractor.
+    graphRules.diagnostics = false;
+    const pv::ConductiveGraph graph = pv::extractConductiveGraph(doc, graphSemantics, graphRules);
+
     partNodes_.clear();
     wireNode_.clear();
-    int n = 0;
-    for (auto& p : doc.parts) {
-        const int count = p.def ? int(p.def->pins.size()) : 0;
-        partNodes_.emplace(p.id, std::make_pair(n, count));
-        n += count;
-    }
-    for (auto& w : doc.wires) wireNode_[w.id] = n++;
+    for (auto& p : doc.parts)
+        partNodes_.emplace(p.id, std::make_pair(graph.pinBase(p.id), graph.pinCount(p.id)));
+    for (auto& w : doc.wires) wireNode_[w.id] = graph.wireNode(w.id);
+    const int n = graph.nodeCount();
 
-    std::vector<unsigned> pinLayers(n, 3);
-    if (native) for (const auto& p : doc.parts) {
-        if (!p.inView(PCB)) continue;
-        const int base = partNodes_.at(p.id).first;
-        for (size_t i = 0; i < p.def->pins.size(); ++i)
-            if (p.def->pins[i].smd()) pinLayers[base + i] = p.place[PCB].flip ? 2 : 1;
-    }
-    const auto haveCommonLayer = [&](int view, int a, unsigned mask) {
-        return !native || view != PCB || (pinLayers[a] & mask) != 0;
-    };
-    UF global(n);
+    globalRoot_ = graph.globalRoots();
     for (int v = 0; v < NUM_VIEWS; v++) {
-        UF uf(n);
-        touched_[v].assign((size_t)n, 0);
-        auto both = [&](int a, int b) { uf.unite(a, b); global.unite(a, b); };
-        SpatialHash pins(100);
-        for (auto& p : doc.parts) {
-            if (!p.inView(v)) continue;
-            int base = partNodes_.at(p.id).first;
-            for (auto& bus : p.def->buses)
-                for (size_t i = 1; i < bus.size(); i++) both(base + bus[0], base + bus[i]);
-            for (size_t i = 0; i < p.def->pins.size(); i++) pins.add(p.pinPos((int)i, v), base + (int)i);
-        }
-        // pins touching pins of other parts (parts plugged into breadboards/headers)
-        for (auto& p : doc.parts) {
-            if (!p.inView(v)) continue;
-            int base = partNodes_.at(p.id).first;
-            int cnt = (int)p.def->pins.size();
-            for (int i = 0; i < cnt; i++) {
-                int me = base + i;
-                pins.query(p.pinPos(i, v), kPinSnap, [&](int other) {
-                    if ((other >= base && other < base + cnt) || !haveCommonLayer(v, other, pinLayers[me])) return;
-                    both(me, other);
-                    touched_[v][(size_t)me] = touched_[v][(size_t)other] = 1;
-                });
-            }
-        }
-        // named nets (ground / power symbols) and user net labels are connected
-        // within the view too: same name = same net, no wire needed.
-        // Net names are case-insensitive: "gnd" and "GND" are the same net, so a user
-        // label spelled casually still joins the ground symbol.
-        std::map<std::pair<std::string, std::string>, int> namedInView;
-        for (auto& p : doc.parts) {
-            if (!p.inView(v) || p.def->netProp.empty() || p.def->pins.empty()) continue;
-            auto name = namedKey(p.netScope, p.prop(p.def->netProp));
-            int nd = partNodes_.at(p.id).first;
-            auto it = namedInView.find(name);
-            if (it == namedInView.end()) namedInView[name] = nd;
-            else both(it->second, nd);
-        }
-        if (!old) for (auto& l : doc.netLabels) {
-            const PartInst* p = doc.part(l.part);
-            if (!p || !p->def || !p->inView(v) || l.pin < 0 || l.pin >= (int)p->def->pins.size() || l.name.empty()) continue;
-            int nd = partNodes_.at(l.part).first + l.pin;
-            auto key = namedKey(l.scope, l.name);
-            auto it = namedInView.find(key);
-            if (it == namedInView.end()) namedInView[key] = nd;
-            else both(it->second, nd);
-        }
-        // wires
-        SpatialHash ends[2] = {SpatialHash(100), SpatialHash(100)};
-        std::map<int, int> junctionWire;
-        for (auto& w : doc.wires) {
-            if (w.view != v || w.pts.size() < 2) continue;
-            const int wn = wireNode_[w.id];
-            const int layer = native && v == PCB && w.layer == BOTTOM ? 1 : 0;
-            for (int e = 0; e < 2; ++e) {
-                const auto& end = w.ends[e];
-                Vec2 pt = e == 0 ? w.pts.front() : w.pts.back();
-                if (!native || end.free()) ends[layer].add(pt, wn);
-                if (native && end.junction) {
-                    const auto joined = junctionWire.emplace(end.junction, wn);
-                    if (!joined.second) both(wn, joined.first->second);
-                } else if (end.attached()) {
-                    int pn = node(end.part, end.pin);
-                    if (pn >= 0 && haveCommonLayer(v, pn, 1u << layer)) { both(wn, pn); touched_[v][size_t(pn)] = 1; }
-                } else {
-                    pins.query(pt, kPinSnap, [&](int pn) {
-                        if (haveCommonLayer(v, pn, 1u << layer)) { both(wn, pn); touched_[v][size_t(pn)] = 1; }
-                    });
-                }
-            }
-        }
-        for (auto& w : doc.wires) {
-            if (w.view != v || w.pts.size() < 2) continue;
-            const int wn = wireNode_[w.id];
-            const int layer = native && v == PCB && w.layer == BOTTOM ? 1 : 0;
-            for (int e = 0; e < 2; ++e) if (!native || w.ends[e].free())
-                ends[layer].query(e == 0 ? w.pts.front() : w.pts.back(), 3, [&](int other) { both(wn, other); });
-        }
-        viewRoot_[v].resize((size_t)n);
-        for (int i = 0; i < n; i++) viewRoot_[v][(size_t)i] = uf.find(i);
-    }
-    // Named nets (ground symbols, power labels, net labels). The key is case-folded,
-    // so "gnd" and "GND" are one net; the display spelling is chosen separately below.
-    std::map<std::pair<std::string, std::string>, int> named;
-    for (auto& p : doc.parts) {
-        if (!p.def || p.def->netProp.empty() || p.def->pins.empty()) continue;
-        auto key = namedKey(p.netScope, p.prop(p.def->netProp));
-        int nd = partNodes_.at(p.id).first;
-        auto it = named.find(key);
-        if (it == named.end()) named[key] = nd;
-        else global.unite(it->second, nd);
-    }
-    // User labels join the same name map, so a pin labelled GND really is the ground
-    // net of the GND symbols, and a label shared by two views is one net everywhere.
-    if (!old) for (auto& l : doc.netLabels) {
-        const PartInst* p = doc.part(l.part);
-        if (!p || !p->def || l.pin < 0 || l.pin >= (int)p->def->pins.size() || l.name.empty()) continue;
-        int nd = partNodes_.at(l.part).first + l.pin;
-        auto key = namedKey(l.scope, l.name);
-        auto it = named.find(key);
-        if (it == named.end()) named[key] = nd;
-        else global.unite(it->second, nd);
+        viewRoot_[v] = graph.viewRoots(v);
+        touched_[v] = graph.touchedMarks(v);
     }
 
-    globalRoot_.resize(size_t(n));
-    for (int i = 0; i < n; ++i) globalRoot_[size_t(i)] = global.find(i);
     // compact net ids
     std::unordered_map<int, int> rootToNet;
     globalNet_.assign((size_t)n, -1);
@@ -1856,7 +1723,7 @@ void Connectivity::build(const Document& doc, Semantics semantics) {
         if (!p.def) continue;
         int base = partNodes_.at(p.id).first;
         for (size_t i = 0; i < p.def->pins.size(); i++) {
-            int r = global.find(base + (int)i);
+            int r = globalRoot_[(size_t)(base + (int)i)];
             auto it = rootToNet.find(r);
             int net;
             if (it == rootToNet.end()) { net = (int)netPins_.size(); rootToNet[r] = net; netPins_.emplace_back(); }
@@ -1867,10 +1734,11 @@ void Connectivity::build(const Document& doc, Semantics semantics) {
     }
     for (auto& w : doc.wires) {
         int wn = wireNode_[w.id];
-        auto it = rootToNet.find(global.find(wn));
+        const int root = globalRoot_[(size_t)wn];
+        auto it = rootToNet.find(root);
         if (native && it == rootToNet.end()) {
             const int net = int(netPins_.size());
-            rootToNet.emplace(global.find(wn), net);
+            rootToNet.emplace(root, net);
             netPins_.emplace_back();
             globalNet_[size_t(wn)] = net;
         } else globalNet_[size_t(wn)] = it == rootToNet.end() ? -1 : it->second;
