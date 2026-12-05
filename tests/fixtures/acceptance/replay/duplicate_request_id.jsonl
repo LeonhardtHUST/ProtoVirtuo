@@ -1,0 +1,4 @@
+{"type": "config", "request_timeout": 5.0, "max_seconds": 20.0}
+{"type": "request", "method": "tools/list", "request_id": 7, "expect": "ok"}
+{"type": "request", "method": "tools/list", "request_id": 7, "expect": "DUPLICATED_REQUEST_ID"}
+{"type": "request", "method": "ping", "expect": "ok"}

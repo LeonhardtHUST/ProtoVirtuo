@@ -1,0 +1,384 @@
+{
+ "format": "ProtoVirtuo",
+ "version": 4,
+ "uid": "oracle-oracle-pcb-layers",
+ "title": "Oracle pcb layers",
+ "app": "ProtoVirtuo 0.9.0",
+ "rules": {
+  "traceWidth": 24,
+  "clearance": 12,
+  "viaPad": 40,
+  "viaDrill": 20
+ },
+ "nextId": 100,
+ "resources": [
+  {
+   "kind": "component",
+   "id": "oracle-smd",
+   "variant": "default",
+   "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "document": {
+    "format": "ProtoVirtuo-part",
+    "version": 3,
+    "meta": {
+     "id": "oracle-smd",
+     "name": "oracle-smd"
+    },
+    "variant": {
+     "id": "default"
+    },
+    "part": {
+     "type": "oracle-smd",
+     "title": "oracle-smd",
+     "category": "Oracle",
+     "labelPrefix": "X",
+     "views": [
+      "pcb"
+     ],
+     "properties": {},
+     "propertyDefs": [],
+     "pins": [
+      {
+       "id": "s1",
+       "name": "s1",
+       "breadboard": [
+        0,
+        0
+       ],
+       "schematic": [
+        0,
+        0
+       ],
+       "pcb": [
+        0,
+        0
+       ],
+       "pad": 70,
+       "drill": 0
+      },
+      {
+       "id": "s2",
+       "name": "s2",
+       "breadboard": [
+        100,
+        0
+       ],
+       "schematic": [
+        100,
+        0
+       ],
+       "pcb": [
+        100,
+        0
+       ],
+       "pad": 70,
+       "drill": 0
+      }
+     ],
+     "buses": [],
+     "holes": [],
+     "graphics": {}
+    }
+   }
+  },
+  {
+   "kind": "component",
+   "id": "oracle-tht",
+   "variant": "default",
+   "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "document": {
+    "format": "ProtoVirtuo-part",
+    "version": 3,
+    "meta": {
+     "id": "oracle-tht",
+     "name": "oracle-tht"
+    },
+    "variant": {
+     "id": "default"
+    },
+    "part": {
+     "type": "oracle-tht",
+     "title": "oracle-tht",
+     "category": "Oracle",
+     "labelPrefix": "X",
+     "views": [
+      "pcb"
+     ],
+     "properties": {},
+     "propertyDefs": [],
+     "pins": [
+      {
+       "id": "t1",
+       "name": "t1",
+       "breadboard": [
+        0,
+        0
+       ],
+       "schematic": [
+        0,
+        0
+       ],
+       "pcb": [
+        0,
+        0
+       ],
+       "pad": 70,
+       "drill": 38
+      }
+     ],
+     "buses": [],
+     "holes": [],
+     "graphics": {}
+    }
+   }
+  }
+ ],
+ "parts": [
+  {
+   "id": 1,
+   "label": "T1",
+   "definition": {
+    "kind": "component",
+    "id": "oracle-smd",
+    "variant": "default",
+    "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "placement": {
+    "pcb": {
+     "at": [
+      0,
+      0
+     ]
+    }
+   }
+  },
+  {
+   "id": 2,
+   "label": "B1",
+   "definition": {
+    "kind": "component",
+    "id": "oracle-smd",
+    "variant": "default",
+    "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "placement": {
+    "pcb": {
+     "at": [
+      0,
+      0
+     ],
+     "flip": true
+    }
+   }
+  },
+  {
+   "id": 3,
+   "label": "H1",
+   "definition": {
+    "kind": "component",
+    "id": "oracle-tht",
+    "variant": "default",
+    "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "placement": {
+    "pcb": {
+     "at": [
+      600,
+      0
+     ]
+    }
+   }
+  }
+ ],
+ "wires": [
+  {
+   "id": 20,
+   "view": "pcb",
+   "layer": "top",
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     100
+    ]
+   ],
+   "from": {
+    "kind": "pin",
+    "part": 1,
+    "pin": "s1"
+   }
+  },
+  {
+   "id": 21,
+   "view": "pcb",
+   "layer": "top",
+   "points": [
+    [
+     0,
+     100
+    ],
+    [
+     100,
+     100
+    ]
+   ]
+  },
+  {
+   "id": 22,
+   "view": "pcb",
+   "layer": "bottom",
+   "points": [
+    [
+     0,
+     100
+    ],
+    [
+     100,
+     100
+    ]
+   ]
+  },
+  {
+   "id": 23,
+   "view": "pcb",
+   "layer": "top",
+   "points": [
+    [
+     100,
+     0
+    ],
+    [
+     200,
+     0
+    ]
+   ],
+   "from": {
+    "kind": "pin",
+    "part": 1,
+    "pin": "s2"
+   }
+  },
+  {
+   "id": 24,
+   "view": "pcb",
+   "layer": "bottom",
+   "points": [
+    [
+     200,
+     0
+    ],
+    [
+     300,
+     0
+    ]
+   ]
+  },
+  {
+   "id": 25,
+   "view": "pcb",
+   "layer": "top",
+   "points": [
+    [
+     500,
+     0
+    ],
+    [
+     600,
+     0
+    ]
+   ],
+   "from": {
+    "kind": "junction",
+    "junction": 1
+   },
+   "to": {
+    "kind": "pin",
+    "part": 3,
+    "pin": "t1"
+   }
+  },
+  {
+   "id": 26,
+   "view": "pcb",
+   "layer": "bottom",
+   "points": [
+    [
+     400,
+     0
+    ],
+    [
+     500,
+     0
+    ]
+   ],
+   "to": {
+    "kind": "junction",
+    "junction": 1
+   }
+  },
+  {
+   "id": 27,
+   "view": "pcb",
+   "layer": "top",
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     -100
+    ]
+   ],
+   "from": {
+    "kind": "pin",
+    "part": 2,
+    "pin": "s1"
+   }
+  },
+  {
+   "id": 28,
+   "view": "pcb",
+   "layer": "bottom",
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     -200
+    ]
+   ],
+   "from": {
+    "kind": "pin",
+    "part": 2,
+    "pin": "s1"
+   }
+  }
+ ],
+ "junctions": [
+  {
+   "id": 1,
+   "view": "pcb",
+   "at": [
+    500,
+    0
+   ],
+   "layers": [
+    "top",
+    "bottom"
+   ],
+   "via": true
+  }
+ ],
+ "named_nets": [],
+ "ports": [],
+ "assembly_instances": [],
+ "notes": [],
+ "annotations": [],
+ "groups": []
+}

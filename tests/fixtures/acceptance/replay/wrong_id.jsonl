@@ -1,0 +1,2 @@
+{"type": "config", "request_timeout": 1.0, "max_seconds": 15.0, "faults": [{"match": {"ordinal": 2}, "mode": "wrong_id_response"}]}
+{"type": "request", "method": "tools/list", "expect": "UNEXPECTED_ID"}

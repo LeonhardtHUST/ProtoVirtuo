@@ -1,0 +1,525 @@
+{
+ "format": "ProtoVirtuo",
+ "version": 4,
+ "uid": "oracle-oracle-bus-contact",
+ "title": "Oracle bus contact",
+ "app": "ProtoVirtuo 0.9.0",
+ "rules": {
+  "traceWidth": 24,
+  "clearance": 12,
+  "viaPad": 40,
+  "viaDrill": 20
+ },
+ "nextId": 100,
+ "resources": [
+  {
+   "kind": "template",
+   "id": "oracle-board",
+   "variant": "default",
+   "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "document": {
+    "format": "ProtoVirtuo-template",
+    "version": 1,
+    "meta": {
+     "id": "oracle-board",
+     "name": "oracle-board"
+    },
+    "grid": {
+     "anchor_pin": "h1",
+     "unit": "mil",
+     "pitch_mil": 100,
+     "rotations": [
+      0,
+      90,
+      180,
+      270
+     ],
+     "mirror": true
+    },
+    "variant": {
+     "id": "default"
+    },
+    "part": {
+     "type": "oracle-board",
+     "title": "oracle-board",
+     "category": "Breadboard",
+     "labelPrefix": "BB",
+     "views": [
+      "breadboard"
+     ],
+     "isBreadboard": true,
+     "properties": {},
+     "propertyDefs": [],
+     "pins": [
+      {
+       "id": "h1",
+       "name": "h1",
+       "breadboard": [
+        0,
+        0
+       ],
+       "schematic": [
+        0,
+        0
+       ],
+       "pcb": [
+        0,
+        0
+       ],
+       "pad": 70,
+       "drill": 38
+      },
+      {
+       "id": "h2",
+       "name": "h2",
+       "breadboard": [
+        100,
+        0
+       ],
+       "schematic": [
+        100,
+        0
+       ],
+       "pcb": [
+        100,
+        0
+       ],
+       "pad": 70,
+       "drill": 38
+      },
+      {
+       "id": "h3",
+       "name": "h3",
+       "breadboard": [
+        0,
+        100
+       ],
+       "schematic": [
+        0,
+        100
+       ],
+       "pcb": [
+        0,
+        100
+       ],
+       "pad": 70,
+       "drill": 38
+      },
+      {
+       "id": "h4",
+       "name": "h4",
+       "breadboard": [
+        100,
+        100
+       ],
+       "schematic": [
+        100,
+        100
+       ],
+       "pcb": [
+        100,
+        100
+       ],
+       "pad": 70,
+       "drill": 38
+      }
+     ],
+     "buses": [
+      [
+       "h1",
+       "h2"
+      ],
+      [
+       "h3",
+       "h4"
+      ]
+     ],
+     "holes": [],
+     "graphics": {}
+    }
+   }
+  },
+  {
+   "kind": "component",
+   "id": "oracle-load",
+   "variant": "default",
+   "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "document": {
+    "format": "ProtoVirtuo-part",
+    "version": 3,
+    "meta": {
+     "id": "oracle-load",
+     "name": "oracle-load"
+    },
+    "variant": {
+     "id": "default"
+    },
+    "part": {
+     "type": "oracle-load",
+     "title": "oracle-load",
+     "category": "Oracle",
+     "labelPrefix": "X",
+     "views": [
+      "breadboard",
+      "schematic",
+      "pcb"
+     ],
+     "properties": {},
+     "propertyDefs": [],
+     "pins": [
+      {
+       "id": "p1",
+       "name": "p1",
+       "breadboard": [
+        0,
+        0
+       ],
+       "schematic": [
+        0,
+        0
+       ],
+       "pcb": [
+        0,
+        0
+       ],
+       "pad": 70,
+       "drill": 38
+      },
+      {
+       "id": "p2",
+       "name": "p2",
+       "breadboard": [
+        100,
+        0
+       ],
+       "schematic": [
+        100,
+        0
+       ],
+       "pcb": [
+        100,
+        0
+       ],
+       "pad": 70,
+       "drill": 38
+      }
+     ],
+     "buses": [],
+     "holes": [],
+     "graphics": {}
+    }
+   }
+  },
+  {
+   "kind": "component",
+   "id": "oracle-ground",
+   "variant": "default",
+   "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "document": {
+    "format": "ProtoVirtuo-part",
+    "version": 3,
+    "meta": {
+     "id": "oracle-ground",
+     "name": "oracle-ground"
+    },
+    "variant": {
+     "id": "default"
+    },
+    "part": {
+     "type": "oracle-ground",
+     "title": "oracle-ground",
+     "category": "Oracle",
+     "labelPrefix": "X",
+     "views": [
+      "breadboard",
+      "schematic"
+     ],
+     "properties": {
+      "ground": "GND"
+     },
+     "propertyDefs": [],
+     "pins": [
+      {
+       "id": "g1",
+       "name": "g1",
+       "breadboard": [
+        0,
+        0
+       ],
+       "schematic": [
+        0,
+        0
+       ],
+       "pcb": [
+        0,
+        0
+       ],
+       "pad": 70,
+       "drill": 38
+      }
+     ],
+     "buses": [],
+     "holes": [],
+     "graphics": {},
+     "netProp": "ground"
+    }
+   }
+  }
+ ],
+ "parts": [
+  {
+   "id": 1,
+   "label": "BB1",
+   "definition": {
+    "kind": "template",
+    "id": "oracle-board",
+    "variant": "default",
+    "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "placement": {
+    "breadboard": {
+     "at": [
+      0,
+      0
+     ]
+    }
+   }
+  },
+  {
+   "id": 2,
+   "label": "L1",
+   "definition": {
+    "kind": "component",
+    "id": "oracle-load",
+    "variant": "default",
+    "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "placement": {
+    "breadboard": {
+     "at": [
+      0,
+      0
+     ]
+    },
+    "schematic": {
+     "at": [
+      0,
+      0
+     ]
+    },
+    "pcb": {
+     "at": [
+      0,
+      0
+     ]
+    }
+   }
+  },
+  {
+   "id": 3,
+   "label": "L2",
+   "definition": {
+    "kind": "component",
+    "id": "oracle-load",
+    "variant": "default",
+    "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "placement": {
+    "breadboard": {
+     "at": [
+      0,
+      100
+     ]
+    },
+    "schematic": {
+     "at": [
+      500,
+      0
+     ]
+    },
+    "pcb": {
+     "at": [
+      1000,
+      0
+     ]
+    }
+   }
+  },
+  {
+   "id": 4,
+   "label": "G1",
+   "definition": {
+    "kind": "component",
+    "id": "oracle-ground",
+    "variant": "default",
+    "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "placement": {
+    "breadboard": {
+     "at": [
+      0,
+      300
+     ]
+    },
+    "schematic": {
+     "at": [
+      400,
+      0
+     ]
+    }
+   },
+   "properties": {
+    "ground": "GND"
+   },
+   "net_scope": {
+    "kind": "global"
+   }
+  }
+ ],
+ "wires": [
+  {
+   "id": 10,
+   "view": "schematic",
+   "points": [
+    [
+     100,
+     0
+    ],
+    [
+     300,
+     0
+    ]
+   ],
+   "from": {
+    "kind": "pin",
+    "part": 2,
+    "pin": "p2"
+   },
+   "to": {
+    "kind": "junction",
+    "junction": 1
+   }
+  },
+  {
+   "id": 11,
+   "view": "schematic",
+   "points": [
+    [
+     300,
+     0
+    ],
+    [
+     500,
+     0
+    ]
+   ],
+   "from": {
+    "kind": "junction",
+    "junction": 1
+   },
+   "to": {
+    "kind": "pin",
+    "part": 3,
+    "pin": "p1"
+   }
+  },
+  {
+   "id": 12,
+   "view": "schematic",
+   "points": [
+    [
+     300,
+     0
+    ],
+    [
+     400,
+     0
+    ]
+   ],
+   "from": {
+    "kind": "junction",
+    "junction": 1
+   },
+   "to": {
+    "kind": "pin",
+    "part": 4,
+    "pin": "g1"
+   }
+  },
+  {
+   "id": 13,
+   "view": "breadboard",
+   "points": [
+    [
+     1000,
+     0
+    ],
+    [
+     1200,
+     0
+    ]
+   ]
+  },
+  {
+   "id": 14,
+   "view": "breadboard",
+   "points": [
+    [
+     1201.5,
+     0
+    ],
+    [
+     1400,
+     0
+    ]
+   ]
+  },
+  {
+   "id": 15,
+   "view": "breadboard",
+   "points": [
+    [
+     1205,
+     0
+    ],
+    [
+     1600,
+     0
+    ]
+   ]
+  }
+ ],
+ "junctions": [
+  {
+   "id": 1,
+   "view": "schematic",
+   "at": [
+    300,
+    0
+   ]
+  }
+ ],
+ "named_nets": [
+  {
+   "part": 2,
+   "pin": "p1",
+   "net_scope": {
+    "kind": "global"
+   },
+   "name": "SIG"
+  },
+  {
+   "part": 3,
+   "pin": "p2",
+   "net_scope": {
+    "kind": "global"
+   },
+   "name": "sig"
+  }
+ ],
+ "ports": [],
+ "assembly_instances": [],
+ "notes": [],
+ "annotations": [],
+ "groups": []
+}
