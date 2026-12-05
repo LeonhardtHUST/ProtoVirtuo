@@ -1,0 +1,179 @@
+{
+  "format": "protovirtuo-electrical-migration",
+  "version": 1,
+  "note": "Every legacy `sim` model used by parts/*.txt and by the built-in part generators has a controlled model in resources/electrical/models.v1.json. A legacy definition whose description cannot be represented (unknown model, unresolvable pin role, out-of-range value, changed pin mapping) is refused with LEGACY_BEHAVIOR_UNREPRESENTABLE instead of being silently degraded; see src/resources/electrical_model.h.",
+  "generated_by": "tests/electrical (--write-manifest regenerates the model table; this file is reviewed by hand)",
+  "migrated": [
+    {
+      "sim": "resistor",
+      "model": "resistor",
+      "note": "Two-terminal linear resistor; resistance is clamped once in the model IR."
+    },
+    {
+      "sim": "potentiometer",
+      "model": "potentiometer",
+      "note": "Three-terminal tapped resistor; wiper splits the resistance."
+    },
+    {
+      "sim": "photocell",
+      "model": "photocell",
+      "note": "Light-dependent resistor, 1 MOhm dark to 1 kOhm full light."
+    },
+    {
+      "sim": "capacitor",
+      "model": "capacitor",
+      "note": "Linear capacitor, backward-Euler companion model."
+    },
+    {
+      "sim": "inductor",
+      "model": "inductor",
+      "note": "Approximated by its series resistance in the real-time engine, exported as L."
+    },
+    {
+      "sim": "battery",
+      "model": "battery",
+      "note": "Ideal source behind a style-dependent internal resistance."
+    },
+    {
+      "sim": "switch",
+      "model": "switch",
+      "note": "SPDT switch; only the closed contact conducts."
+    },
+    {
+      "sim": "pushbutton",
+      "model": "pushbutton",
+      "note": "Momentary contact, pressed from the GUI or the pressed property."
+    },
+    {
+      "sim": "motor",
+      "model": "motor",
+      "note": "DC motor as a 10 Ohm load."
+    },
+    {
+      "sim": "buzzer",
+      "model": "buzzer",
+      "note": "Piezo buzzer as a 170 Ohm load."
+    },
+    {
+      "sim": "multimeter",
+      "model": "multimeter",
+      "note": "Two-terminal meter loading the circuit with its input impedance."
+    },
+    {
+      "sim": "led",
+      "model": "led",
+      "note": "Fixed forward drop per colour plus 15 Ohm on-resistance, shared with SPICE."
+    },
+    {
+      "sim": "diode",
+      "model": "diode",
+      "note": "Signal diode, 0.7 V drop and 0.2 Ohm on-resistance."
+    },
+    {
+      "sim": "npn",
+      "model": "npn",
+      "note": "Bipolar transistor switch with a saturation state."
+    },
+    {
+      "sim": "pnp",
+      "model": "pnp",
+      "note": "Complementary bipolar transistor switch."
+    },
+    {
+      "sim": "nmos",
+      "model": "nmos",
+      "note": "N-channel MOSFET as a threshold switch."
+    },
+    {
+      "sim": "board",
+      "model": "board",
+      "note": "MCU board: pin outputs and compiled sketches, no SPICE model."
+    },
+    {
+      "sim": "mcu",
+      "model": "mcu",
+      "note": "Bare MCU footprint driven by a compiled sketch."
+    },
+    {
+      "sim": "reg",
+      "model": "reg",
+      "note": "Three-terminal regulator with dropout."
+    },
+    {
+      "sim": "555",
+      "model": "555",
+      "note": "555 timer as a digital one-shot/oscillator in the real-time engine."
+    },
+    {
+      "sim": "opamp",
+      "model": "opamp",
+      "note": "Ideal op-amp with rail saturation."
+    },
+    {
+      "sim": "comparator",
+      "model": "comparator",
+      "note": "Comparator with digital output."
+    },
+    {
+      "sim": "amp386",
+      "model": "amp386",
+      "note": "Audio power amplifier."
+    },
+    {
+      "sim": "tl431",
+      "model": "tl431",
+      "note": "Shunt regulator as an approximation."
+    },
+    {
+      "sim": "opto",
+      "model": "opto",
+      "note": "Optocoupler as a digital transfer."
+    },
+    {
+      "sim": "uln",
+      "model": "uln",
+      "note": "Darlington driver array."
+    },
+    {
+      "sim": "l293",
+      "model": "l293",
+      "note": "H-bridge motor driver."
+    },
+    {
+      "sim": "relay",
+      "model": "relay",
+      "note": "Coil-driven change-over contact."
+    },
+    {
+      "sim": "seg7",
+      "model": "seg7",
+      "note": "Seven-segment display as LED segments."
+    },
+    {
+      "sim": "rgbled",
+      "model": "rgbled",
+      "note": "RGB LED as three colour channels."
+    },
+    {
+      "sim": "leds",
+      "model": "leds",
+      "note": "LED bar as individual segments."
+    },
+    {
+      "sim": "sensor",
+      "model": "sensor",
+      "note": "Generic analog sensor pin (wireable, exported as an approximation)."
+    },
+    {
+      "sim": "logic",
+      "model": "logic",
+      "note": "74xx/40xx logic gate or flip-flop driven by simParams items."
+    },
+    {
+      "sim": "meter",
+      "model": "meter",
+      "note": "Analog panel meter as a two-terminal load."
+    }
+  ],
+  "refused": []
+}

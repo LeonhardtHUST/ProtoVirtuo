@@ -18,6 +18,11 @@
 #include "arduino.h"
 #include "i18n.h"
 
+// T09: controlled electrical model table, validated model IR and the shared
+// conductive graph (T10) island plan. Header-only; see resources/electrical_model.h.
+#define PV_ELECTRICAL_GRAPH 1
+#include "resources/electrical_model.h"
+
 namespace {
 
 // ---------------------------------------------------------------------------
@@ -109,17 +114,12 @@ struct Stamp {
 
 // ---------------------------------------------------------------------------
 // simParams parsing:  "KEY=val;KEY2=a,b;ITEM args;ITEM args"
+//
+// The grammar and the model table live in resources/electrical_model.h so the
+// simulator, the exporter and the validator parse exactly the same description.
 // ---------------------------------------------------------------------------
-struct Item {
-    std::string kind, args;
-};
-struct Params {
-    std::map<std::string, std::string> kv;
-    std::vector<Item> items;
-    std::set<std::string> flags;
-    std::string get(const char* k, const char* def = "") const { auto it = kv.find(k); return it == kv.end() ? def : it->second; }
-    double num(const char* k, double def) const { auto it = kv.find(k); return it == kv.end() ? def : std::atof(it->second.c_str()); }
-};
+using Item = pv::ElectricalItem;
+using Params = pv::ElectricalParams;
 
 std::string trim(std::string s) {
     while (!s.empty() && s.front() == ' ') s.erase(s.begin());
@@ -138,18 +138,7 @@ std::vector<std::string> split(const std::string& s, char sep) {
     return out;
 }
 
-Params parseParams(const std::string& s) {
-    Params p;
-    for (auto& part : split(s, ';')) {
-        if (part.empty()) continue;
-        size_t sp = part.find(' ');
-        size_t eq = part.find('=');
-        if (sp != std::string::npos && (eq == std::string::npos || sp < eq)) p.items.push_back({part.substr(0, sp), trim(part.substr(sp + 1))});
-        else if (eq != std::string::npos) p.kv[trim(part.substr(0, eq))] = trim(part.substr(eq + 1));
-        else p.flags.insert(part);
-    }
-    return p;
-}
+Params parseParams(const std::string& s) { return pv::parseElectricalParams(s); }
 
 const Params& paramsFor(const PartDef* d) {
     static std::unordered_map<const PartDef*, Params> cache;
@@ -159,13 +148,9 @@ const Params& paramsFor(const PartDef* d) {
     return cache[d] = parseParams(d->simParams);
 }
 
-double ledVf(const std::string& color) {
-    if (color == "Red") return 1.8;
-    if (color == "Orange") return 2.0;
-    if (color == "Yellow") return 2.1;
-    if (color == "Green") return 2.2;
-    return 3.0;
-}
+// The forward voltage is model data (resources/electrical/models.v1.json), not a
+// second hard-coded table: the simulator and the SPICE exporter share it.
+double ledVf(const std::string& color) { return pv::electricalLedForwardVoltage(color); }
 
 double powerRating(const std::string& s) {
     if (s.find("1/8") != std::string::npos) return 0.125;
@@ -189,30 +174,20 @@ int pinNamed(const PartDef& d, const std::string& n) {
     return -1;
 }
 
-std::string boardFamily(const std::string& t) {
-    if (t.rfind("esp32", 0) == 0 || t == "nano_esp32") return "esp32";
-    if (t == "nodemcu_esp8266" || t == "wemos_d1_mini") return "esp8266";
-    if (t.rfind("rpi_pico", 0) == 0 || t == "nano_rp2040") return "rp2040";
-    if (t.rfind("stm32", 0) == 0) return "stm32";
-    if (t == "nano_33_iot" || t == "mkr_wifi_1010" || t == "feather" || t == "xiao") return "samd";
-    if (t == "nano_33_ble") return "nrf52";
-    if (t.rfind("arduino_uno_r4", 0) == 0) return "renesas";
-    if (t == "arduino_due") return "sam";
-    if (t == "teensy40") return "teensy";
-    if (t.rfind("rpi", 0) == 0) return "linux";  // Raspberry Pi computers run Linux programs
-    if (t.rfind("pic", 0) == 0) return "pic";
-    return "avr";
-}
+// Board family profiles are model data (resources/electrical_model.h). The
+// profile is folded into the electrical definition identity, so a document that
+// froze its board definition does not follow a later table change.
+std::string boardFamily(const std::string& t) { return pv::electricalBoardFamilyOf(t).family; }
 
 ard::BoardInfo boardInfoFor(const PartDef& d, double vio) {
     ard::BoardInfo b;
     const std::string& t = d.type;
-    b.family = boardFamily(t);
+    const pv::ElectricalBoardFamily profile = pv::electricalBoardFamilyOf(t);
+    b.family = profile.family;
     b.vref = vio;
-    b.intBits = b.family == "avr" ? 16 : 32;
-    b.adcBits = b.family == "esp32" ? 12 : 10;
-    b.ledBuiltin = b.family == "esp32" || b.family == "esp8266" ? 2 : b.family == "rp2040" ? 25 : 13;
-    if (t == "mkr_wifi_1010") b.ledBuiltin = 6;
+    b.intBits = profile.intBits;
+    b.adcBits = profile.adcBits;
+    b.ledBuiltin = profile.ledBuiltin;
     long a0 = 14;
     if (t == "arduino_mega2560" || t == "arduino_due") a0 = 54;
     else if (t == "arduino_leonardo" || t == "arduino_micro" || t == "arduino_pro_micro") a0 = 18;
@@ -304,20 +279,40 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
     int nets = conn.numNets();
     res.netVoltage.assign((size_t)nets, 0);
 
-    // ---- reference net ----
-    int gnd = -1;
-    for (int n = 0; n < nets && gnd < 0; n++) if (conn.netName(n) == "GND") gnd = n;
     std::vector<const PartInst*> parts;
     for (auto& p : doc.parts) if (p.def && !p.def->sim.empty()) parts.push_back(&p);
-    for (auto* p : parts) {
-        if (gnd >= 0) break;
-        if (p->def->sim == "battery") gnd = conn.netOf(p->id, p->def->pinIndex("minus"));
-    }
-    for (auto* p : parts) {
-        if (gnd >= 0) break;
-        if (p->def->sim == "board") {
-            for (size_t i = 0; i < p->def->pins.size(); i++) if (p->def->pins[i].name == "GND") { gnd = conn.netOf(p->id, (int)i); break; }
+
+    // ---- electrical islands and per-island references (T09) ----
+    //
+    // The shared conductive graph (T10) decides what is conductively joined; a
+    // device couples the conductors it touches, and each resulting island gets
+    // exactly one 0 V reference. Two islands are independent systems even when
+    // they use the same display name ("GND", "VCC"): a display name is not a
+    // conductor key, so a second island is never shorted into the first. The
+    // per-island references are tied through the common reference node (-1),
+    // which is the contract's "one common step schedule and per-island reference
+    // constraints": no element bridges two islands, so no current can flow
+    // between them.
+    pv::ElectricalIslandPlan islands = pv::planElectricalIslands(doc, conn);
+    std::set<int> refNets = islands.referenceNets;
+    int gnd = islands.primaryReference;  // kept for gndNet / return-path compatibility
+    if (islands.islands.empty()) {
+        // Degenerate document (or a legacy-semantics Connectivity): fall back to the
+        // historical single reference so old callers keep working.
+        for (int n = 0; n < nets && gnd < 0; n++) if (conn.netName(n) == "GND") gnd = n;
+        for (auto* p : parts) {
+            if (gnd >= 0) break;
+            if (p->def->sim == "battery") gnd = conn.netOf(p->id, p->def->pinIndex("minus"));
         }
+        for (auto* p : parts) {
+            if (gnd >= 0) break;
+            if (p->def->sim == "board") {
+                for (size_t i = 0; i < p->def->pins.size(); i++)
+                    if (p->def->pins[i].name == "GND") { gnd = conn.netOf(p->id, (int)i); break; }
+            }
+        }
+        refNets.clear();
+        if (gnd >= 0) refNets.insert(gnd);
     }
 
     // ---- nodes: nets touched by ≥2 simulated pins (others float harmlessly) ----
@@ -326,29 +321,35 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
         for (size_t i = 0; i < p->def->pins.size(); i++) pinsPerNet[conn.netOf(p->id, (int)i)]++;
     std::unordered_map<int, int> nodeOf;
     for (auto& kv : pinsPerNet)
-        if (kv.first >= 0 && kv.first != gnd && kv.second >= 2) { int id = (int)nodeOf.size(); nodeOf[kv.first] = id; }
+        if (kv.first >= 0 && !refNets.count(kv.first) && kv.second >= 2) { int id = (int)nodeOf.size(); nodeOf[kv.first] = id; }
     const int FLOAT = -2;
     auto nodeOfPin = [&](const PartInst& p, int pin) -> int {
         if (pin < 0 || pin >= (int)p.def->pins.size()) return FLOAT;
         int net = conn.netOf(p.id, pin);
-        if (net == gnd) return -1;
+        if (refNets.count(net)) return -1;  // this island's reference
         auto it = nodeOf.find(net);
         return it == nodeOf.end() ? FLOAT : it->second;
     };
+    // One validated electrical model IR per simulated part: the clamped parameter
+    // values the solver uses are exactly the ones the exporter uses.
+    static pv::ElectricalModelCache electricalCache;
+    std::map<int, pv::ElectricalModelIR> electrical;
+    for (auto* p : parts) {
+        pv::ValidationReport report;
+        pv::ElectricalModelIR ir;
+        const pv::DefinitionRef ref = p->definition ? p->definition->ref() : pv::DefinitionRef{};
+        electricalCache.resolve(ref, *p->def, p->props, ir, report, false);
+        electrical[p->id] = std::move(ir);
+    }
+    // Nets a part model stamps against its own island reference (used by the
+    // per-part current replay: KCL holds per island, not per document).
+    auto referenceOfPart = [&](int partId) -> int {
+        auto it = islands.partIsland.find(partId);
+        if (it == islands.partIsland.end()) return gnd;
+        return islands.islands[(size_t)it->second].referenceNet;
+    };
     auto pinIdx = [](const PartInst& p, const std::string& tok) -> int {
-        if (tok.empty()) return -1;
-        bool digits = true;
-        for (char c : tok) if (!std::isdigit((unsigned char)c)) digits = false;
-        if (digits) { int k = std::atoi(tok.c_str()) - 1; return k >= 0 && k < (int)p.def->pins.size() ? k : -1; }
-        for (size_t i = 0; i < p.def->pins.size(); i++) if (p.def->pins[i].name == tok) return (int)i;
-        int k = p.def->pinIndex(tok);
-        if (k >= 0) return k;
-        // "GPIO2" also matches a pin named "GPIO2/SDA"
-        for (size_t i = 0; i < p.def->pins.size(); i++) {
-            const std::string& n = p.def->pins[i].name;
-            if (n.size() > tok.size() && n.compare(0, tok.size(), tok) == 0 && n[tok.size()] == '/') return (int)i;
-        }
-        return -1;
+        return pv::electricalPinIndex(*p.def, tok);
     };
     auto N = [&](const PartInst& p, const std::string& tok) { return nodeOfPin(p, pinIdx(p, tok)); };
     auto Nid = [&](const PartInst& p, const char* id) { return nodeOfPin(p, p.def->pinIndex(id)); };
@@ -410,9 +411,21 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
         const std::string& m = p->def->sim;
         if (m == "capacitor" || m == "555" || m == "logic" || m == "relay") dynamic = true;
     }
-    double dt = 1e-3;
-    int steps = dynamic ? (int)std::clamp(std::ceil(seconds / dt), 1.0, 60.0) : 1;
-    if (!dynamic) dt = std::max(seconds, 1e-3);
+    // Stateful linear elements integrate with backward Euler, so the step must stay
+    // well below their own time constant: a 1 ms step on a 1 ms RC over-damps the
+    // transient (4.84 V instead of 4.97 V after 5 ms) and the simulator would no
+    // longer agree with SPICE on the same circuit. Cap the internal substep at
+    // 250 us when the circuit carries a capacitor or inductor. `dt` is derived from
+    // the executed substep count, so a frame advances exactly `seconds` (the old
+    // fixed 1 ms could run slightly past the requested time).
+    bool stateful = false;
+    for (auto* p : parts) {
+        const std::string& m = p->def->sim;
+        if (m == "capacitor" || m == "inductor") stateful = true;
+    }
+    const double substep = stateful ? 2.5e-4 : 1e-3;
+    int steps = dynamic ? (int)std::clamp(std::ceil(seconds / substep), 1.0, 600.0) : 1;
+    double dt = dynamic ? seconds / steps : std::max(seconds, 1e-3);
 
     // Start from the previous solution: models that check their supply (op-amps,
     // logic, MCUs) then see the circuit as it was, not as all zeros.
@@ -459,44 +472,46 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                     const PartDef& d = *p.def;
                     const std::string& m = d.sim;
                     const Params& P = paramsFor(&d);
+                    const pv::ElectricalModelIR& EM = electrical[p.id];
                     auto& ps = ST[p.id];
                     S.owner = p.id;  // every stamp of this model belongs to this part
-                    if (m == "resistor") S.cond(Nid(p, "pin0"), Nid(p, "pin1"), 1 / std::max(1e-3, parseSI(p.prop("resistance"), 220)));
+                    if (m == "resistor") S.cond(Nid(p, "pin0"), Nid(p, "pin1"), 1 / EM.value("resistance", 220));
                     else if (m == "potentiometer") {
-                        double r = std::max(1.0, parseSI(p.prop("resistance"), 10000));
-                        double w = std::clamp(std::atof(p.prop("wiper").c_str()) / 100.0, 0.0, 1.0);
+                        double r = EM.value("resistance", 10000);
+                        double w = std::clamp(EM.value("wiper", 50) / 100.0, 0.0, 1.0);
                         S.cond(Nid(p, "leg1"), Nid(p, "wiper"), 1 / std::max(0.5, r * w));
                         S.cond(Nid(p, "wiper"), Nid(p, "leg2"), 1 / std::max(0.5, r * (1 - w)));
                     } else if (m == "photocell") {
-                        double light = std::clamp(std::atof(p.prop("light").c_str()), 0.0, 100.0);
-                        S.cond(Nid(p, "pin0"), Nid(p, "pin1"), 1 / (1e6 * std::pow(10.0, -3 * light / 100)));
+                        double light = std::clamp(EM.value("light", 50), 0.0, 100.0);
+                        S.cond(Nid(p, "pin0"), Nid(p, "pin1"), 1 / (EM.constant("r_dark", 1e6) * std::pow(10.0, -EM.constant("decades", 3) * light / 100)));
                     } else if (m == "battery") {
-                        std::string style = p.prop("style");
-                        double rint = style == "Coin cell" ? 15 : style == "AA pack" ? 0.3 : 1.5;
-                        S.vsrc(Nid(p, "minus"), Nid(p, "plus"), parseSI(p.prop("voltage"), 9), rint);
+                        std::string style = EM.text("style", "9V");
+                        double rint = style == "Coin cell" ? EM.constant("rint_coin", 15) : style == "AA pack" ? EM.constant("rint_aa", 0.3) : EM.constant("rint_9v", 1.5);
+                        S.vsrc(Nid(p, "minus"), Nid(p, "plus"), EM.value("voltage", 9), rint);
                         anySource = true;
                     } else if (m == "capacitor") {
-                        double C = std::max(1e-15, parseSI(p.prop("capacitance"), 1e-7));
+                        double C = EM.value("capacitance", 1e-7);
                         int a = nodeOfPin(p, 0), b = nodeOfPin(p, 1);
                         if (a == FLOAT || b == FLOAT) continue;
                         double g = C / dt;
                         S.cond(a, b, g);
                         S.cur(b, a, g * ps.D(0));
-                    } else if (m == "inductor") S.cond(Nid(p, "pin0"), Nid(p, "pin1"), 1 / 0.05);
-                    else if (m == "switch") S.cond(Nid(p, "common"), Nid(p, p.prop("position") != "right" ? "a" : "b"), 1 / 0.02);
-                    else if (m == "pushbutton") { if (pressed.count(p.id) || p.prop("pressed") == "yes") S.cond(Nid(p, "pin1"), Nid(p, "pin2"), 1 / 0.02); }
-                    else if (m == "motor") S.cond(Nid(p, "pin0"), Nid(p, "pin1"), 1 / 10.0);
-                    else if (m == "buzzer") S.cond(Nid(p, "plus"), Nid(p, "minus"), 1 / 170.0);
+                    } else if (m == "inductor") S.cond(Nid(p, "pin0"), Nid(p, "pin1"), 1 / EM.constant("series_r", 0.05));
+                    else if (m == "switch") S.cond(Nid(p, "common"), Nid(p, EM.text("position", "left") != "right" ? "a" : "b"), 1 / EM.constant("r_on", 0.02));
+                    else if (m == "pushbutton") { if (pressed.count(p.id) || EM.text("pressed") == "yes") S.cond(Nid(p, "pin1"), Nid(p, "pin2"), 1 / EM.constant("r_on", 0.02)); }
+                    else if (m == "motor") S.cond(Nid(p, "pin0"), Nid(p, "pin1"), 1 / EM.value("resistance", 10));
+                    else if (m == "buzzer") S.cond(Nid(p, "plus"), Nid(p, "minus"), 1 / EM.value("resistance", 170));
                     else if (m == "multimeter") {
-                        bool curMode = p.prop("mode").find("Current") != std::string::npos;
-                        S.cond(Nid(p, "v"), Nid(p, "com"), curMode ? 1 / 0.01 : 1 / 1e7);
+                        bool curMode = EM.text("mode", "Voltage").find("Current") != std::string::npos;
+                        S.cond(Nid(p, "v"), Nid(p, "com"), curMode ? 1 / EM.constant("r_current", 0.01) : 1 / EM.constant("r_voltage", 1e7));
                     } else if (m == "led" || m == "diode") {
                         int a = Nid(p, "anode"), c = Nid(p, "cathode");
-                        double vf = m == "led" ? ledVf(p.prop("color")) : 0.7, ron = m == "led" ? 15 : 0.2;
+                        double vf = m == "led" ? pv::electricalLedForwardVoltage(p.prop("color")) : EM.value("vf", 0.7);
+                        double ron = m == "led" ? EM.constant("ron", 15) : EM.constant("ron", 0.2);
                         if (ps.B(0)) { S.cond(a, c, 1 / ron); S.cur(c, a, vf / ron); }
                     } else if (m == "npn" || m == "pnp") {
                         bool npn = m == "npn";
-                        double vf = P.num("VF", 0.65), beta = P.num("BETA", 150), ron = 50;
+                        double vf = EM.value("VF", 0.65), beta = EM.value("BETA", 150), ron = EM.constant("ron", 50);
                         int b = Nid(p, "B"), c = Nid(p, "C"), e = Nid(p, "E");
                         if (ps.B(0)) {
                             int ja = npn ? b : e, jc = npn ? e : b;
@@ -508,7 +523,7 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                             else S.vccs(e, c, e, b, gm, -gm * vf);         // PNP: E→C
                         }
                     } else if (m == "nmos") {
-                        if (ps.B(0)) S.cond(Nid(p, "D"), Nid(p, "S"), 1 / 0.05);
+                        if (ps.B(0)) S.cond(Nid(p, "D"), Nid(p, "S"), 1 / EM.constant("rds_on", 0.05));
                     } else if (m == "board" || m == "mcu") {
                         // ground pins
                         std::vector<int> gnds;
@@ -519,7 +534,7 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                         }
                         int g0 = gnds.empty() ? -1 : gnds[0];
                         for (size_t k = 1; k < gnds.size(); k++) S.cond(g0, gnds[k], 1 / 0.01);
-                        double vio = P.num("IO", 5), rout = P.num("ROUT", 30);
+                        double vio = EM.value("IO", 5), rout = EM.value("ROUT", 30);
                         int vcc = -1;
                         bool powered = true;
                         if (m == "board") {
@@ -586,8 +601,10 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                         int in = N(p, P.get("IN")), out = N(p, P.get("OUT"));
                         bool adj = !P.get("ADJ").empty();
                         int ref = adj ? N(p, P.get("ADJ")) : N(p, P.get("GND"));
-                        double v = adj ? P.num("VREF", 1.25) : (P.kv.count("VPROP") ? parseSI(p.prop(P.get("VPROP")), 5) : P.num("V", 5));
-                        double drop = P.num("DROP", 2);
+                        double v = adj ? EM.value("VREF", 1.25)
+                                       : (P.has("VPROP") ? std::clamp(parseSI(p.prop(P.get("VPROP")), 5), 0.0, 100.0)
+                                                         : EM.value("V", EM.value("voltage", 5)));
+                        double drop = EM.value("DROP", 2);
                         int mode = ps.B(0);  // 0 off, 1 regulating, 2 dropout
                         if (mode == 1) S.vsrc(ref, out, v, 0.05);
                         else if (mode == 2 && !P.flags.count("BOOST")) S.vsrc(out, in, drop, 0.3);
@@ -617,7 +634,7 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                         double go = 1 / 30.0;
                         if (m == "amp386") {
                             int ip = N(p, P.get("IN+")), im = N(p, P.get("IN-")), out = N(p, P.get("OUT"));
-                            double G = P.num("GAIN", 20);
+                            double G = EM.value("GAIN", 20);
                             S.cond(ip, g0, 1 / 50000.0);
                             S.cond(im, g0, 1 / 50000.0);
                             int mode = ps.B(0);
@@ -637,10 +654,10 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                                 if (ps.B((size_t)k)) S.cond(out, g0, 1 / 40.0);
                             } else {
                                 int mode = ps.B((size_t)k);
-                                double A = 1e5;
+                                double A = EM.value("GAIN", 1e5);
                                 if (mode == 0) S.lin(out, {{g0, 1}, {ip, A}, {im, -A}}, 0, go);
-                                else if (mode == 1) S.vsrc(vcc, out, -P.num("HI", 1.5), 1 / go);
-                                else S.vsrc(g0, out, P.num("LO", 0.02), 1 / go);
+                                else if (mode == 1) S.vsrc(vcc, out, -EM.value("HI", 1.5), 1 / go);
+                                else S.vsrc(g0, out, EM.value("LO", 0.02), 1 / go);
                             }
                             k++;
                         }
@@ -682,7 +699,7 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                         }
                     } else if (m == "relay") {
                         auto coil = toks(P.items.empty() ? "" : P.items[0].args);
-                        if (coil.size() == 2) S.cond(N(p, coil[0]), N(p, coil[1]), 1 / P.num("R", 70));
+                        if (coil.size() == 2) S.cond(N(p, coil[0]), N(p, coil[1]), 1 / EM.value("R", 70));
                         int com = N(p, P.get("COM"));
                         S.cond(com, N(p, ps.B(0) ? P.get("NO") : P.get("NC")), 1 / 0.05);
                     } else if (m == "seg7" || m == "rgbled" || m == "leds") {
@@ -733,7 +750,7 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                         double pw = V(vcc) - V(g0);
                         S.cond(vcc, g0, 1 / 100000.0);
                         if (pw < 2.0) continue;
-                        double rout = P.num("ROUT", 50);
+                        double rout = EM.value("ROUT", 50);
                         int k = 0;
                         for (auto& it : P.items) {
                             auto io = split(it.args, '>');
@@ -773,6 +790,7 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                     const PartDef& d = *p.def;
                     const std::string& m = d.sim;
                     const Params& P = paramsFor(&d);
+                    const pv::ElectricalModelIR& EM = electrical[p.id];
                     auto& ps = ST[p.id];
                     auto junction = [&](int& slot, int a, int c, double vf, double ron) {
                         double vd = V(a) - V(c);
@@ -780,11 +798,12 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                         if (!slot && vd > vf + 1e-6) setB(slot, 1);
                         else if (slot && (vd - vf) / ron < -1e-9) setB(slot, 0);
                     };
-                    if (m == "led") junction(ps.B(0), Nid(p, "anode"), Nid(p, "cathode"), ledVf(p.prop("color")), 15);
-                    else if (m == "diode") junction(ps.B(0), Nid(p, "anode"), Nid(p, "cathode"), 0.7, 0.2);
+                    if (m == "led") junction(ps.B(0), Nid(p, "anode"), Nid(p, "cathode"), pv::electricalLedForwardVoltage(p.prop("color")), EM.constant("ron", 15));
+                    else if (m == "diode") junction(ps.B(0), Nid(p, "anode"), Nid(p, "cathode"), EM.value("vf", 0.7), EM.constant("ron", 0.2));
                     else if (m == "npn" || m == "pnp") {
                         bool npn = m == "npn";
-                        double vf = P.num("VF", 0.65), beta = P.num("BETA", 150), ron = 50;
+                        // One source of truth: the same IR values the stamp uses.
+                        double vf = EM.value("VF", 0.65), beta = EM.value("BETA", 150), ron = EM.constant("ron", 50);
                         int b = Nid(p, "B"), c = Nid(p, "C"), e = Nid(p, "E");
                         junction(ps.B(0), npn ? b : e, npn ? e : b, vf, ron);
                         if (ps.B(0)) {
@@ -794,13 +813,15 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                             else if (ps.B(1) && vce / 1.0 > beta * ib * 1.01) setB(ps.B(1), 0);
                         } else setB(ps.B(1), 0);
                     } else if (m == "nmos") {
-                        setB(ps.B(0), V(Nid(p, "G")) - V(Nid(p, "S")) > P.num("VTH", 2.0) ? 1 : 0);
+                        setB(ps.B(0), V(Nid(p, "G")) - V(Nid(p, "S")) > EM.value("VTH", 2.0) ? 1 : 0);
                     } else if (m == "reg") {
                         int in = N(p, P.get("IN")), out = N(p, P.get("OUT"));
                         bool adj = !P.get("ADJ").empty();
                         int ref = adj ? N(p, P.get("ADJ")) : N(p, P.get("GND"));
-                        double v = adj ? P.num("VREF", 1.25) : (P.kv.count("VPROP") ? parseSI(p.prop(P.get("VPROP")), 5) : P.num("V", 5));
-                        double drop = P.num("DROP", 2);
+                        double v = adj ? EM.value("VREF", 1.25)
+                                       : (P.has("VPROP") ? std::clamp(parseSI(p.prop(P.get("VPROP")), 5), 0.0, 100.0)
+                                                         : EM.value("V", EM.value("voltage", 5)));
+                        double drop = EM.value("DROP", 2);
                         double vin = V(in) - (adj ? V(out) - v : V(ref));
                         int mode = ps.B(0);
                         int want = mode;
@@ -853,7 +874,7 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                             if (it.kind == "CMP") setB(ps.B((size_t)k), vd < 0 ? 1 : 0);
                             else {
                                 double ideal = V(g0) + 1e5 * vd;
-                                double hi = V(vcc) - P.num("HI", 1.5), lo = V(g0) + P.num("LO", 0.02);
+                                double hi = V(vcc) - EM.value("HI", 1.5), lo = V(g0) + EM.value("LO", 0.02);
                                 int mode = ps.B((size_t)k), want = mode;
                                 // leave saturation only when the inputs ask to move back into range
                                 if (mode == 0) want = ideal > hi ? 1 : ideal < lo ? 2 : 0;
@@ -901,8 +922,8 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                     } else if (m == "relay") {
                         auto coil = toks(P.items.empty() ? "" : P.items[0].args);
                         if (coil.size() != 2) continue;
-                        double i = std::fabs(V(N(p, coil[0])) - V(N(p, coil[1]))) / P.num("R", 70);
-                        double pull = P.num("I", 0.04);
+                        double i = std::fabs(V(N(p, coil[0])) - V(N(p, coil[1]))) / EM.value("R", 70);
+                        double pull = EM.value("I", 0.04);
                         if (!ps.B(0) && i > pull) setB(ps.B(0), 1);
                         else if (ps.B(0) && i < pull * 0.5) setB(ps.B(0), 0);
                     } else if (m == "seg7" || m == "rgbled" || m == "leds") {
@@ -1128,7 +1149,8 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
             auto& ps = ST[p.id];
             const std::string& m = p.def->sim;
             if (m == "led" && ps.B(0)) {
-                double i = (V(Nid(p, "anode")) - V(Nid(p, "cathode")) - ledVf(p.prop("color"))) / 15;
+                const pv::ElectricalModelIR& EM = electrical[p.id];
+                double i = (V(Nid(p, "anode")) - V(Nid(p, "cathode")) - pv::electricalLedForwardVoltage(p.prop("color"))) / EM.constant("ron", 15);
                 ledAccum[p.id] += std::max(0.0, i) * dt;
             } else if (m == "seg7" || m == "rgbled") {
                 const Params& P = paramsFor(p.def.get());
@@ -1142,7 +1164,7 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                     int com = N(p, P.get("COM"));
                     for (const char* c : {"R", "G", "B"}) { int pn = N(p, P.get(c)); pairs.push_back({ca ? com : pn, ca ? pn : com}); }
                 }
-                double vf7 = ledVf(p.prop("color"));
+                double vf7 = pv::electricalLedForwardVoltage(p.prop("color"));
                 double vfs[3] = {1.9, 2.8, 2.9};
                 auto& acc = segAccum[p.id];
                 acc.resize(pairs.size(), 0);
@@ -1181,7 +1203,7 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
         };
         auto addNode = [&](int part, int nd, double amps) {
             if (part < 0 || nd == FLOAT) return;
-            if (nd == -1) { addNet(part, gnd, amps); return; }  // stamped against the reference
+            if (nd == -1) { addNet(part, referenceOfPart(part), amps); return; }  // this island's reference
             auto it = netOfNode.find(nd);
             if (it != netOfNode.end()) addNet(part, it->second, amps);
         };
@@ -1197,12 +1219,12 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                 double i = rec.x * (vAt(rec.cp) - vAt(rec.cn)) + rec.y;
                 addNode(rec.part, rec.a, -i);
                 addNode(rec.part, rec.b, +i);
-            } else if (rec.kind == 3) {  // controlled output: current comes from true ground
+            } else if (rec.kind == 3) {  // controlled output: current comes from the island reference
                 double target = rec.y;
                 for (auto& t : rec.terms) if (t.first >= 0) target += t.second * vAt(t.first);
                 double i = rec.x * (vAt(rec.a) - target);  // go * (Vout - target)
                 addNode(rec.part, rec.a, -i);
-                addNet(rec.part, gnd, +i);
+                addNet(rec.part, referenceOfPart(rec.part), +i);
             }
         }
         res.partNetCurrent = std::move(cur);
@@ -1287,9 +1309,10 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
     for (auto* pp : parts) {
         const PartInst& p = *pp;
         const std::string& m = p.def->sim;
+        const pv::ElectricalModelIR& EM = electrical[p.id];
         auto& ps = ST[p.id];
         if (m == "resistor") {
-            double r = std::max(1e-3, parseSI(p.prop("resistance"), 220));
+            double r = EM.value("resistance", 220);
             double v = V(Nid(p, "pin0")) - V(Nid(p, "pin1"));
             double pw = v * v / r;
             if (pw > powerRating(p.prop("power")) * 1.05) {
@@ -1297,15 +1320,15 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                 res.warnings.push_back(trf("sim.overpower", {p.label, num(pw, 2), p.prop("power")}));
             }
         } else if (m == "battery") {
-            std::string style = p.prop("style");
-            double rint = style == "Coin cell" ? 15 : style == "AA pack" ? 0.3 : 1.5;
-            double i = (parseSI(p.prop("voltage"), 9) - (V(Nid(p, "plus")) - V(Nid(p, "minus")))) / rint;
+            std::string style = EM.text("style", "9V");
+            double rint = style == "Coin cell" ? EM.constant("rint_coin", 15) : style == "AA pack" ? EM.constant("rint_aa", 0.3) : EM.constant("rint_9v", 1.5);
+            double i = (EM.value("voltage", 9) - (V(Nid(p, "plus")) - V(Nid(p, "minus")))) / rint;
             if (i > 1.0 && style != "Coin cell") {
                 res.damaged.insert(p.id);
                 res.warnings.push_back(trf("sim.short", {p.label, num(i, 1)}));
             }
         } else if (m == "multimeter") {
-            bool cur = p.prop("mode").find("Current") != std::string::npos;
+            bool cur = EM.text("mode", "Voltage").find("Current") != std::string::npos;
             double v = V(Nid(p, "v")) - V(Nid(p, "com"));
             if (cur) {
                 double i = v / 0.01;
