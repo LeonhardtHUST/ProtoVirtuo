@@ -86,6 +86,9 @@ ResourceSnapshot rewriteResourceIdentity(const ResourceSnapshot&, std::string ne
 ValidatedInput validateResource(const Json& document, ResourceIssues& issues,
                                 const ResourceValidationOptions& options = {},
                                 const std::string& pointer = {});
+// True only for a bundle marker/version pair (`"kind":"catalog"|"assembly"`).
+// UI and MCP use this to route bundle closure rows through trusted options.
+bool isBundleDocument(const Json& document);
 // Common raw checks, without converting to PartDef. Explicit compatibility
 // permits the historical implicit all-views default; coordinates remain required.
 void validateRawPart(const Json& part, ResourceKind kind, bool legacy,
