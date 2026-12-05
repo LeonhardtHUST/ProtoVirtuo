@@ -378,15 +378,16 @@ void irValidation() {
     }
     {   // authored simParams reach the IR instead of being shadowed by fallbacks
         struct Authored { const char* type; const char* key; double value; };
+        // Part data types are lowercased by the loader, so the exact registry
+        // key for HG5532 is "hg5532". A missing part fails the check: a silently
+        // skipped case would let the old behavior pass unnoticed.
         const Authored authored[] = {{"tip120", "BETA", 1000}, {"tip120", "VF", 1.3},
                                      {"irf540n", "VTH", 4}, {"l7805_to92", "DROP", 1.7},
-                                     {"HG5532", "LO", 1.5}};
+                                     {"hg5532", "LO", 1.5}};
         for (const auto& item : authored) {
             const auto def = getPartDef(item.type, {});
-            if (!def) {
-                std::printf("  note: %s is not installed in this build\n", item.type);
-                continue;
-            }
+            CHECK(def != nullptr);
+            if (!def) continue;
             ElectricalModelIR ir;
             ValidationReport report;
             CHECK(pv::resolveElectricalModel(*def, {}, ir, report, true));
