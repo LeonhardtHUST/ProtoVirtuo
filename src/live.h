@@ -12,6 +12,20 @@
 // Bumped when the record or the bridge handshake changes.
 constexpr int kBridgeProtocol = 1;
 
+// The document target a running app binds to (T14C): a client that attaches must
+// edit exactly this document at exactly this revision, or fail closed.
+struct LiveTarget {
+    std::string instanceId;     // durable server-instance identity
+    std::string documentUid;    // ProtoVirtuo document uid
+    std::string epoch;          // changes on open/new/replacement
+    long long revision = 0;     // monotonic within the epoch
+    // The app speaks the T14C binding protocol: a client must not send document
+    // commands without an explicit target once this is set.
+    bool binding = false;
+
+    bool valid() const { return !instanceId.empty() && !documentUid.empty() && !epoch.empty() && revision >= 0; }
+};
+
 // One running app that offers its open design to MCP clients.
 struct LiveInstance {
     int pid = 0;
@@ -21,6 +35,9 @@ struct LiveInstance {
     std::string exe;
     long long startedAt = 0;  // unix milliseconds
     long long focusAt = 0;    // last time the window was focused
+    // Diagnostics for discovery; the handshake (`hello`) is authoritative because
+    // the user can edit between the record being written and a client attaching.
+    LiveTarget target;
 };
 
 namespace live {
@@ -37,6 +54,8 @@ std::string publish(int port, const std::string& token, const std::string& versi
 // The window gained focus: rewrite the record so this is the preferred instance
 // when several are open.
 void focus();
+// Republish the document target after a committed change (or a replacement).
+void setTarget(const LiveTarget& target);
 // Never let a record outlive its process.
 void unpublish();
 
@@ -47,7 +66,9 @@ std::vector<LiveInstance> instances();
 bool alive(int pid);  // is that process still running?
 void forget(int pid);
 // Does the bridge named by that record still answer, and is it this app (same
-// pid, same protocol) rather than something that reused the port?
-bool hello(const LiveInstance& in);
+// pid, same protocol) rather than something that reused the port? When the app
+// answers with its current target, `out` receives it (legacy/fake bridges leave
+// it invalid: those sessions run unbound and are reported separately).
+bool hello(const LiveInstance& in, LiveTarget* out = nullptr);
 
 }  // namespace live
