@@ -73,7 +73,25 @@ std::string recordBody(const LiveInstance& in) {
     j.set("exe", in.exe);
     j.set("startedAt", (int64_t)in.startedAt);
     j.set("focusAt", (int64_t)in.focusAt);
+    // Optional in protocol 1: a record written by an older app has no target.
+    if (in.target.valid()) {
+        Json target = Json::object();
+        target.set("instance_id", in.target.instanceId);
+        target.set("document_uid", in.target.documentUid);
+        target.set("epoch", in.target.epoch);
+        target.set("revision", (int64_t)in.target.revision);
+        j.set("target", target);
+    }
     return j.dump(1) + "\n";
+}
+
+bool targetFromJson(const Json& j, LiveTarget& out) {
+    if (!j.isObject()) return false;
+    out.instanceId = j["instance_id"].str();
+    out.documentUid = j["document_uid"].str();
+    out.epoch = j["epoch"].str();
+    out.revision = (long long)j["revision"].num();
+    return out.valid();
 }
 
 // A record we couldn't fully read is useless; one from another protocol version
@@ -87,6 +105,8 @@ bool fromJson(const Json& j, LiveInstance& out) {
     out.exe = j["exe"].str();
     out.startedAt = (long long)j["startedAt"].num();
     out.focusAt = (long long)j["focusAt"].num();
+    out.target = {};
+    if (j.has("target")) targetFromJson(j["target"], out.target);
     return out.pid > 0 && out.port > 0 && !out.token.empty();
 }
 
@@ -129,6 +149,14 @@ std::string publish(int port, const std::string& token, const std::string& versi
 void focus() {
     if (g_path.empty()) return;
     g_self.focusAt = nowMs();
+    spit(g_path, recordBody(g_self));
+}
+
+void setTarget(const LiveTarget& target) {
+    // The record is a hint for discovery; `hello` is authoritative. Rewriting it
+    // keeps a client that only reads the record from binding a known-stale target.
+    g_self.target = target;
+    if (g_path.empty()) return;
     spit(g_path, recordBody(g_self));
 }
 
@@ -184,7 +212,8 @@ void forget(int p) {
     SDL_RemovePath((d + "/" + std::to_string(p) + ".json").c_str());
 }
 
-bool hello(const LiveInstance& in) {
+bool hello(const LiveInstance& in, LiveTarget* out) {
+    if (out) *out = {};
     if (in.port <= 0) return false;
     net::Sock s = net::connectLocal(in.port);
     if (s == net::kInvalid) return false;
@@ -200,15 +229,20 @@ bool hello(const LiveInstance& in) {
     // Not just "something answers there": it must be the process the record names.
     // The port could have been reused by an unrelated local service since.
     Json r = Json::parse(line);
-    return r["ok"].boolean() && r["protocol"].i() == kBridgeProtocol &&
-           r["app"].str() == "designElectronics" && r["pid"].i() == in.pid;
+    const bool ok = r["ok"].boolean() && r["protocol"].i() == kBridgeProtocol &&
+                    r["app"].str() == "designElectronics" && r["pid"].i() == in.pid;
+    if (ok && out) {
+        out->binding = r["binding"].boolean();
+        if (r.has("target")) targetFromJson(r["target"], *out);
+    }
+    return ok;
 }
 
 #else
 
 std::vector<LiveInstance> instances() { return {}; }
 void forget(int) {}
-bool hello(int, const std::string&) { return false; }
+bool hello(const LiveInstance&, LiveTarget*) { return false; }
 
 #endif
 

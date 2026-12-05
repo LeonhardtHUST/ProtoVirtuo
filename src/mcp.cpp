@@ -37,6 +37,7 @@
 
 #include "commands/command_service.h"
 #include "doc.h"
+#include "document_session.h"
 #include "history.h"
 #include "live.h"
 #include "mcp.h"
@@ -163,12 +164,22 @@ bool isReadOnlyTool(const std::string& name) {
 
 class Server {
 public:
-    Server() : doc_(ownDoc_), live_(false), commands_(doc_), instance_(newInstanceId()) { observeCommands(); }
-    explicit Server(Document& live) : doc_(live), live_(true), commands_(doc_), instance_(newInstanceId()) {
+    Server()
+        : doc_(ownDoc_), live_(false), commands_(doc_), operations_(doc_, operationOptions()),
+          instance_(operations_.instanceId()) {
+        observeCommands();
+    }
+    explicit Server(Document& live)
+        : doc_(live), live_(true), commands_(doc_), operations_(doc_, operationOptions()),
+          instance_(operations_.instanceId()) {
         observeCommands();
     }
     Json handle(const Json& msg, bool& reply);
     static const Json& tools();
+    // Transport metadata of the tools/call being served (target binding and the
+    // caller's idempotency key). Set by handle(), read by the proxy forwarder.
+    const std::optional<pv::DocumentTarget>& pendingTarget() const { return pendingTarget_; }
+    const std::string& pendingOperationId() const { return pendingOperationId_; }
     Json call(const std::string& name, const Json& a);
     // hooks (in-app session) and forwarding (proxy to the app)
     std::function<void()> beforeEdit, afterEdit, onReplaced;
@@ -179,6 +190,9 @@ public:
     std::function<Forward(const std::string& name, const Json& args, std::string& text, bool& isError)> forward;
     // Is the design behind `forward` live right now? (the initialize instructions)
     std::function<bool()> connected;
+    // Ledger methods served by the attached app (operations/query, /cancel, /undo).
+    // Returns false when this server must answer from its own ledger.
+    std::function<bool(const std::string& method, const Json& params, Json& result, bool& isError)> remoteOperations;
     std::function<void(const std::string& name, const Json& args)> onLocalSuccess;
     // In-process command observer (tests): one event per document command attempt.
     std::function<void(const pv::CommandEvent&)> onCommand;
@@ -189,8 +203,23 @@ private:
     bool live_ = false;
     std::string path_;
     pv::CommandService commands_;
+    // Target binding, ledger and replay for this server's own design (T14C).
+    // Durable receipts are used only when a data root was supplied explicitly:
+    // a standalone stdio server must not write into the user's real store.
+    pv::DocumentOperationSession operations_;
     std::string instance_;
+    std::optional<pv::DocumentTarget> pendingTarget_;
+    std::string pendingOperationId_;
     Json callImpl(const std::string& name, const Json& a);
+
+    static pv::DocumentSessionOptions operationOptions() {
+        pv::DocumentSessionOptions options;
+#if defined(PV_NATIVE_STORAGE)
+        if (const char* dir = std::getenv("PV_DOCUMENT_OPERATIONS_DIR"); dir && *dir)
+            options.storeDir = std::filesystem::u8path(dir);
+#endif
+        return options;
+    }
 
     void observeCommands() {
         commands_.setObserver([this](const pv::CommandEvent& event) {
@@ -459,7 +488,42 @@ void validateToolCall(const std::string& name, const Json& a) {
 
 Json Server::call(const std::string& name, const Json& a) {
     validateToolCall(name, a);
-    return callImpl(name, a);
+    if (!pv::isDocumentCommandTool(name)) return callImpl(name, a);
+    // Every document command carries the explicit target binding (server
+    // instance, uid, epoch, revision), is admitted through the operation ledger
+    // and gets exactly one receipt. A lost response replays instead of applying
+    // twice; a moved target fails closed.
+    pv::OperationCall call;
+    call.toolName = name;
+    call.arguments = a;
+    call.target = pendingTarget_;
+    call.operationId = pendingOperationId_;
+    auto captured = std::make_shared<std::optional<ToolError>>();
+    auto outcome = operations_.executeOnDocumentThread(call, [&]() -> pv::ToolCallResult {
+        pv::ToolCallResult result;
+        try {
+            result.value = callImpl(name, a);
+            result.text = text(result.value);
+        } catch (const ToolError& error) {
+            *captured = error;
+            result.isError = true;
+            result.text = "Error: " + error.msg;
+        }
+        return result;
+    });
+    if (!outcome.ok()) {
+        if (captured->has_value()) throw **captured;  // keep the legacy wording and issue
+        std::string message = outcome.text;
+        const std::string prefix = "Error: ";
+        if (message.rfind(prefix, 0) == 0) message = message.substr(prefix.size());
+        throw ToolError(message, outcome.error.empty() ? "COMMAND_REJECTED" : outcome.error);
+    }
+    if (!outcome.value.isNull()) return outcome.value;
+    // A replay whose original payload was not retained (durable receipt only).
+    Json replayed = Json::object();
+    replayed.set("replayed", true);
+    replayed.set("receipt", pv::receiptJson(outcome.receipt));
+    return replayed;
 }
 
 Json Server::callImpl(const std::string& name, const Json& a) {
@@ -1274,6 +1338,24 @@ Json Server::handle(const Json& msg, bool& reply) {
                 }
                 const std::string& name = p["name"].str();
                 const Json args = p.has("arguments") ? p["arguments"] : Json::object();
+                // Transport metadata, not tool arguments: the explicit target the
+                // caller bound and its idempotency key. Neither is part of the
+                // frozen tool schemas.
+                pendingTarget_.reset();
+                pendingOperationId_.clear();
+                if (p.has("target") && !p["target"].isNull()) {
+                    pv::DocumentTarget target;
+                    std::string targetError;
+                    if (!pv::documentTargetFromJson(p["target"], target, &targetError))
+                        failIssue("INVALID_TARGET", "/target",
+                                  "target must be {instance_id,document_uid,epoch,revision}");
+                    pendingTarget_ = target;
+                }
+                if (p.has("operation_id") && !p["operation_id"].isNull()) {
+                    if (!p["operation_id"].isString() || p["operation_id"].str().empty())
+                        failIssue("INVALID_OPERATION_ID", "/operation_id", "operation_id must be a nonempty string");
+                    pendingOperationId_ = p["operation_id"].str();
+                }
                 std::string out;
                 bool isErr = false, answered = false;
                 Json structured;
@@ -1321,6 +1403,43 @@ Json Server::handle(const Json& msg, bool& reply) {
             content.push(item);
             r.set("content", content);
             res.set("result", r);
+            return res;
+        }
+        // ---- operation ledger: query, cancel and receipt-targeted undo ----
+        if (method == "operations/query" || method == "operations/cancel" || method == "operations/undo") {
+            const Json& p = msg["params"];
+            if (!p.isObject()) rpcFail(-32602, "operation methods take an object params", issueData("", "", "params"));
+            pv::OperationKey key;
+            std::string locatorError;
+            if (!pv::registry_detail::keyFromJson(p["locator"], key, &locatorError))
+                rpcFail(-32602, "invalid operation locator", issueData("", "/locator", "locator"));
+            Json ledgerResult = Json::object();
+            bool ledgerError = false;
+            if (remoteOperations && remoteOperations(method, p, ledgerResult, ledgerError)) {
+                res.set("result", ledgerResult);
+                return res;
+            }
+            if (method == "operations/query") {
+                const auto record = operations_.query(key);
+                ledgerResult.set("receipt", record ? pv::receiptJson(*record) : Json());
+            } else if (method == "operations/cancel") {
+                const auto cancelled = operations_.cancel(key, 200);
+                if (!cancelled) {
+                    const auto record = operations_.query(key);
+                    ledgerResult.set("cancelled", false);
+                    ledgerResult.set("receipt", record ? pv::receiptJson(*record) : Json());
+                } else {
+                    ledgerResult.set("cancelled", cancelled->status == pv::OperationLedger::CancelResult::Status::Cancelled);
+                    ledgerResult.set("receipt", pv::receiptJson(cancelled->record));
+                }
+            } else {
+                // A standalone server has no GUI undo stack: refuse instead of
+                // pretending to undo.
+                ledgerResult.set("undone", false);
+                ledgerResult.set("code", "UNSUPPORTED");
+                ledgerResult.set("message", "a standalone MCP server has no GUI undo stack; attach to the app");
+            }
+            res.set("result", ledgerResult);
             return res;
         }
         if (!reply) return res;  // valid notification (initialized, cancelled, …)
@@ -1387,23 +1506,38 @@ int runMcpServer(int connectPort, const std::string& token, McpAttach attach) {
     bool attached = false;      // attached to an app right now
     bool everAttached = false;  // attached once: never fall back to a private copy afterwards
     bool privateDesign = attach == McpAttach::kStandalone;
+    // Target binding of the attached app (T14C). A document command is never sent
+    // without an explicit target once the app advertises the binding protocol; a
+    // reconnect that finds a different instance fails closed instead of silently
+    // editing another document.
+    std::optional<pv::DocumentTarget> boundTarget;
+    bool appBinding = false;
 
-    auto attachTo = [&](const LiveInstance& in) {
+    auto adoptTarget = [&](const LiveTarget& target) {
+        if (target.binding) appBinding = true;
+        if (!target.valid()) return;
+        boundTarget = pv::DocumentTarget{target.instanceId, target.documentUid, target.epoch,
+                                        static_cast<pv::Revision>(target.revision)};
+    };
+    auto attachTo = [&](const LiveInstance& in, const LiveTarget& target) {
         net::Sock s = net::connectLocal(in.port);
         if (s == net::kInvalid) return false;
         net::setTimeout(s, 900000);  // a simulation can keep the app busy for a while
         appSock = s;
         appToken = in.token;
         attached = everAttached = true;
+        adoptTarget(target);
         fprintf(stderr, "designElectronics: attached to the open app (pid %d)\n", in.pid);
         return true;
     };
     auto findApp = [&]() {
-        for (const LiveInstance& in : live::instances())
-            if (live::hello(in) && attachTo(in)) return true;
+        for (const LiveInstance& in : live::instances()) {
+            LiveTarget target;
+            if (live::hello(in, &target) && attachTo(in, target)) return true;
+        }
         return false;
     };
-    auto ask = [&](const Json& req, std::string& out, bool& isErr) {
+    auto ask = [&](const Json& req, Json& out) {
         std::string line;
         if (!net::sendAll(appSock, req.dump(-1) + "\n") || !net::readLine(appSock, appBuf, line)) {
             net::closeSock(appSock);
@@ -1411,24 +1545,88 @@ int runMcpServer(int connectPort, const std::string& token, McpAttach attach) {
             attached = false;
             return false;
         }
-        Json resp = Json::parse(line);
-        out = resp["text"].str();
-        isErr = resp["isError"].boolean();
+        out = Json::parse(line);
         return true;
+    };
+    // Reattach after a lost connection. A bound target must still be the same
+    // instance: a different app (or a reopened document) is never adopted silently.
+    auto reattach = [&]() -> bool {
+        if (appSock != net::kInvalid) return true;
+        const std::optional<pv::DocumentTarget> previous = boundTarget;
+        if (attach == McpAttach::kStandalone) return false;
+        bool found = false;
+        if (connectPort > 0) {
+            net::Sock s = net::connectLocal(connectPort);
+            if (s != net::kInvalid) {
+                net::setTimeout(s, 900000);
+                appSock = s;
+                attached = everAttached = true;
+                found = true;
+            }
+        } else {
+            found = findApp();
+        }
+        if (!found) return false;
+        if (previous && boundTarget && previous->instanceId != boundTarget->instanceId) {
+            boundTarget = previous;  // report the lost target, never edit another instance
+            return false;
+        }
+        return true;
+    };
+
+    auto forwardToApp = [&](const std::string& name, const Json& args, std::string& text, bool& isError,
+                            bool allowAdoption) -> Server::Forward {
+        if (privateDesign) return Server::Forward::kNoApp;
+        if (!reattach()) {
+            if (everAttached || attach == McpAttach::kRequire || connectPort > 0) return Server::Forward::kFailed;
+            return Server::Forward::kNoApp;
+        }
+        if (appBinding && !boundTarget) {
+            text = "Error: STALE_DOCUMENT (the attached app does not name a document target)";
+            isError = true;
+            return Server::Forward::kSent;
+        }
+        const std::string operationId =
+            server.pendingOperationId().empty() ? pv::newOperationId() : server.pendingOperationId();
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            Json req = Json::object();
+            req.set("token", appToken);
+            req.set("method", "tools/call");
+            req.set("name", name);
+            req.set("arguments", args);
+            req.set("operation_id", operationId);
+            // An explicit client target is authoritative (that is what makes a
+            // stale binding fail closed); otherwise bind the app's latest target.
+            if (server.pendingTarget()) req.set("target", pv::documentTargetJson(*server.pendingTarget()));
+            else if (boundTarget) req.set("target", pv::documentTargetJson(*boundTarget));
+            Json response;
+            if (ask(req, response)) {
+                text = response["text"].str();
+                isError = response["isError"].boolean();
+                if (response.has("target")) {
+                    pv::DocumentTarget next;
+                    std::string targetError;
+                    if (pv::documentTargetFromJson(response["target"], next, &targetError)) {
+                        if (!boundTarget || boundTarget->instanceId == next.instanceId) boundTarget = next;
+                    }
+                }
+                return Server::Forward::kSent;
+            }
+            // The response was lost. Retry the SAME operation id after reattaching:
+            // the app replays its recorded receipt instead of applying twice.
+            if (!reattach()) break;
+            if (allowAdoption) continue;
+        }
+        text = "Error: couldn't reach the designElectronics app (is it still open?)";
+        isError = true;
+        return Server::Forward::kFailed;
     };
 
     if (connectPort > 0) {
         // the AI tab: it names its bridge and hands over the token
         attached = everAttached = true;
         server.forward = [&](const std::string& name, const Json& args, std::string& text, bool& isError) {
-            if (appSock == net::kInvalid) appSock = net::connectLocal(connectPort);
-            if (appSock == net::kInvalid) return Server::Forward::kFailed;
-            net::setTimeout(appSock, 900000);
-            Json req = Json::object();
-            req.set("token", token);
-            req.set("name", name);
-            req.set("arguments", args);
-            return ask(req, text, isError) ? Server::Forward::kSent : Server::Forward::kFailed;
+            return forwardToApp(name, args, text, isError, true);
         };
     } else if (attach != McpAttach::kStandalone) {
         if (attach == McpAttach::kRequire && !findApp()) {
@@ -1436,17 +1634,7 @@ int runMcpServer(int connectPort, const std::string& token, McpAttach attach) {
             return 1;
         }
         server.forward = [&](const std::string& name, const Json& args, std::string& text, bool& isError) {
-            if (privateDesign) return Server::Forward::kNoApp;  // the private design, and it stays private
-            if (appSock == net::kInvalid && !findApp()) {
-                bool required = attach == McpAttach::kRequire;
-                if (everAttached || required) return Server::Forward::kFailed;
-                return Server::Forward::kNoApp;
-            }
-            Json req = Json::object();
-            req.set("token", appToken);
-            req.set("name", name);
-            req.set("arguments", args);
-            return ask(req, text, isError) ? Server::Forward::kSent : Server::Forward::kFailed;
+            return forwardToApp(name, args, text, isError, true);
         };
         server.onLocalSuccess = [&](const std::string& name, const Json& args) {
             // Pin the session only after a successful call of a potentially changing tool.
@@ -1457,6 +1645,26 @@ int runMcpServer(int connectPort, const std::string& token, McpAttach attach) {
             if (!attached) fprintf(stderr, "designElectronics: no running app found, using this server's own design\n");
         }
     }
+    // Ledger methods are served by the app when attached (it owns the receipts).
+    server.remoteOperations = [&](const std::string& method, const Json& params, Json& result, bool& isError) {
+        if (privateDesign || appSock == net::kInvalid) return false;
+        Json req = Json::object();
+        req.set("token", appToken);
+        req.set("method", method);
+        req.set("locator", params["locator"]);
+        Json response;
+        if (!ask(req, response)) {
+            net::closeSock(appSock);
+            appSock = net::kInvalid;
+            attached = false;
+            return false;
+        }
+        isError = response["isError"].boolean();
+        result = Json::object();
+        for (const char* key : {"receipt", "cancelled", "undone", "code", "message"})
+            if (response.has(key)) result.set(key, response[key]);
+        return true;
+    };
     server.connected = [&]() { return attached; };
 #else
     (void)connectPort; (void)token; (void)attach;
