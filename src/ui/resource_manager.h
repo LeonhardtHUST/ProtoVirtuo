@@ -239,6 +239,9 @@ private:
     std::vector<pv::ResourceSnapshot> builtins_;
     std::unique_ptr<pv::ResourceService> service_;
     std::unique_ptr<pv::ResourceService> trustedService_;
+    // The service that produced the current plan. Plans are owned per service:
+    // pin/forget must use the same instance that previewed the source.
+    pv::ResourceService* planService_ = nullptr;
     std::unique_ptr<pv::LibraryStore> ownStore_;
     pv::LibraryStore* store_ = nullptr;
     std::optional<pv::LibraryView> view_;
@@ -702,8 +705,8 @@ inline void ResourceManager::previewFile(App& app, const std::filesystem::path& 
     batch_.reset();
     hasRemoval_ = false;
     importPath_ = path.u8string();
-    plan_ = (bundleSource(path) ? *trustedService_ : *service_)
-                .preview(pv::PathResource{path}, view_->version, view_->registry, choices_);
+    planService_ = bundleSource(path) ? trustedService_.get() : service_.get();
+    plan_ = planService_->preview(pv::PathResource{path}, view_->version, view_->registry, choices_);
     hasPlan_ = true;
     std::size_t conflicts = 0, rejects = 0;
     for (const auto& choice : plan_.choices) {
@@ -754,6 +757,7 @@ inline void ResourceManager::previewDefaultSelection(App& app) {
     request.activeBefore = view_->registry.active(pv::logicalResource(snapshot->ref()));
     choices_.clear();
     choices_[snapshot->ref()] = request;
+    planService_ = service_.get();
     plan_ = service_->preview(pv::InlineResource{snapshot->canonicalBytes()}, view_->version,
                               view_->registry, choices_);
     hasPlan_ = true;
@@ -819,7 +823,7 @@ inline void ResourceManager::startCommit(App& app) {
                     persist_.begin(request.key.id, view_->version.dataRootId, current, now);
                     persist_.complete(true, fresh ? "" : "STALE_LIBRARY_STATE", fresh, current, now);
                     if (fresh) {
-                        if (service_) service_->forget(plan_.id);
+                        if (planService_) planService_->forget(plan_.id);
                         hasPlan_ = false;
                         batch_.reset();
                         choices_.clear();
@@ -836,7 +840,8 @@ inline void ResourceManager::startCommit(App& app) {
         }
     }
     pv::ResourceIssues pinIssues;
-    batch_ = service_->pin(plan_.id, pinIssues);
+    if (!planService_) planService_ = service_.get();
+    batch_ = planService_->pin(plan_.id, pinIssues);
     if (!batch_) {
         const std::uint64_t now = SDL_GetTicks();
         const std::string code = detail::firstCode(pinIssues.report(), "PLAN_EXPIRED");
@@ -992,7 +997,7 @@ inline void ResourceManager::pumpCommit(App& app) {
     if (accepted) {
         // The commit consumed the pinned batch; release the plan so repeated
         // imports cannot exhaust the service's plan cache.
-        if (service_) service_->forget(plan_.id);
+        if (planService_) planService_->forget(plan_.id);
         setStatus(Severity::Ok,
                   trf(key(K::PersistSucceeded), {std::to_string(static_cast<unsigned long long>(revision))}));
         // The imported resource is now in the registry: select its resulting
