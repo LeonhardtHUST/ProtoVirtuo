@@ -10,6 +10,137 @@
 #include "i18n.h"
 #include "keys.h"
 #include "settings.h"
+// Every string the resource manager renders. The enum (in resource_manager.h)
+// and the literal table below are both generated from this list, so a new label
+// cannot be added without a translation key. Keeping the literals here also keeps
+// tools/i18n_check.py honest: it only scans src/*.{cpp,h}, not src/ui/.
+#define RM_KEYS(X) \
+    X(Title, "rm.title")                                                                \
+    X(TabResources, "rm.tab.resources")                                                 \
+    X(TabAssemblies, "rm.tab.assemblies")                                               \
+    X(KindTemplates, "rm.kind.templates")                                               \
+    X(KindComponents, "rm.kind.components")                                             \
+    X(KindCatalogs, "rm.kind.catalogs")                                                 \
+    X(KindAssemblies, "rm.kind.assemblies")                                             \
+    X(LibraryCount, "rm.library.count")                                                 \
+    X(Empty, "rm.library.empty")                                                        \
+    X(OriginBuiltin, "rm.origin.builtin")                                               \
+    X(OriginUser, "rm.origin.user")                                                     \
+    X(OriginDocument, "rm.origin.document")                                             \
+    X(OriginBundle, "rm.origin.bundle")                                                 \
+    X(ActiveDefault, "rm.preview.default")                                              \
+    X(PreviewTitle, "rm.preview.title")                                                 \
+    X(PreviewNone, "rm.preview.none")                                                   \
+    X(PreviewId, "rm.preview.id")                                                       \
+    X(PreviewVariant, "rm.preview.variant")                                             \
+    X(PreviewHash, "rm.preview.hash")                                                   \
+    X(PreviewOrigin, "rm.preview.origin")                                               \
+    X(PreviewDependencies, "rm.preview.dependencies")                                   \
+    X(SetDefault, "rm.preview.set_default")                                             \
+    X(Export, "rm.preview.export")                                                      \
+    X(ExportDone, "rm.preview.export_done")                                             \
+    X(ExportFailed, "rm.preview.export_failed")                                         \
+    X(BuiltinProtected, "rm.preview.builtin_protected")                                 \
+    X(RemovalUnavailable, "rm.preview.removal_unavailable")                             \
+    X(CheckRemoval, "rm.preview.check_removal")                                         \
+    X(RemovalPlan, "rm.preview.removal_plan")                                           \
+    X(ImportTitle, "rm.import.title")                                                   \
+    X(ImportNone, "rm.import.no_files")                                                 \
+    X(Rescan, "rm.import.rescan")                                                       \
+    X(NoStore, "rm.import.no_store")                                                    \
+    X(Commit, "rm.import.commit")                                                       \
+    X(CommitDisabled, "rm.import.commit_disabled")                                      \
+    X(OperationBusy, "rm.import.busy")                                                  \
+    X(PlanTitle, "rm.import.plan_title")                                                \
+    X(PlanReview, "rm.import.plan_review")                                              \
+    X(PlanReady, "rm.import.plan_ready")                                                \
+    X(PlanBlocked, "rm.import.plan_blocked")                                            \
+    X(Conflicts, "rm.import.conflicts")                                                 \
+    X(ChoiceKeep, "rm.import.choice_keep")                                              \
+    X(ChoiceCopy, "rm.import.choice_copy")                                              \
+    X(ChoiceActive, "rm.import.choice_active")                                          \
+    X(Closure, "rm.import.closure")                                                     \
+    X(ExpectedRevision, "rm.import.expected_revision")                                  \
+    X(IssuesTitle, "rm.issues.title")                                                   \
+    X(NoIssues, "rm.issues.none")                                                       \
+    X(IssueMore, "rm.issues.more")                                                      \
+    X(SeverityError, "rm.severity.error")                                               \
+    X(SeverityWarning, "rm.severity.warning")                                           \
+    X(SeverityInfo, "rm.severity.info")                                                 \
+    X(PersistIdle, "rm.persist.idle")                                                   \
+    X(PersistRunning, "rm.persist.running")                                             \
+    X(PersistSucceeded, "rm.persist.succeeded")                                         \
+    X(PersistFailed, "rm.persist.failed")                                               \
+    X(PersistStale, "rm.persist.stale")                                                 \
+    X(PersistDirty, "rm.persist.dirty")                                                 \
+    X(PersistNoStore, "rm.persist.no_store")                                            \
+    X(AssemblySelection, "rm.assembly.selection")                                       \
+    X(AssemblyCounts, "rm.assembly.counts")                                             \
+    X(AssemblyNone, "rm.assembly.none")                                                 \
+    X(BundleId, "rm.assembly.bundle_id")                                                \
+    X(BundleName, "rm.assembly.bundle_name")                                            \
+    X(BundleVersion, "rm.assembly.bundle_version")                                      \
+    X(SupportPolicy, "rm.assembly.support")                                             \
+    X(SupportIncludeRequired, "rm.assembly.support.include_required")                   \
+    X(SupportRequireExplicit, "rm.assembly.support.require_explicit")                   \
+    X(SupportIncludeAll, "rm.assembly.support.include_all")                             \
+    X(PreserveGlobal, "rm.assembly.preserve_global")                                    \
+    X(Capture, "rm.assembly.capture")                                                   \
+    X(CaptureOk, "rm.assembly.capture_ok")                                              \
+    X(CaptureBlocked, "rm.assembly.capture_blocked")                                    \
+    X(SaveCapture, "rm.assembly.save_capture")                                          \
+    X(SupportList, "rm.assembly.support_list")                                          \
+    X(SupportRequired, "rm.assembly.support.required")                                  \
+    X(SupportOptional, "rm.assembly.support.optional")                                  \
+    X(Accept, "rm.assembly.accept")                                                     \
+    X(BoundaryList, "rm.assembly.boundary")                                             \
+    X(BoundaryNone, "rm.assembly.boundary_none")                                        \
+    X(AnchorTitle, "rm.assembly.anchor")                                                \
+    X(AnchorX, "rm.assembly.anchor_x")                                                  \
+    X(AnchorY, "rm.assembly.anchor_y")                                                  \
+    X(UseSelection, "rm.assembly.use_selection")                                        \
+    X(UseOrigin, "rm.assembly.use_origin")                                              \
+    X(Rotation, "rm.assembly.rotation")                                                 \
+    X(Flip, "rm.assembly.flip")                                                         \
+    X(PreviewInsert, "rm.assembly.preview_insert")                                      \
+    X(ApplyInsert, "rm.assembly.apply")                                                 \
+    X(InsertPreview, "rm.assembly.insert_preview")                                      \
+    X(InsertApplied, "rm.assembly.insert_applied")                                      \
+    X(InsertBlocked, "rm.assembly.insert_blocked")                                      \
+    X(PartitionMatched, "rm.assembly.partition_matched")                                \
+    X(PartitionMismatch, "rm.assembly.partition_mismatch")                              \
+    X(ContactsTitle, "rm.assembly.contacts")                                            \
+    X(NoBundle, "rm.assembly.no_bundle")                                                \
+    X(SelectionHint, "rm.assembly.selection_hint")                                      \
+    X(PreviewJson, "rm.preview.json")                                                   \
+    X(PreviewSource, "rm.preview.source")                                               \
+    X(LibraryRoot, "rm.preview.root")                                                   \
+    X(LibraryRevision, "rm.preview.revision")                                           \
+    X(Removable, "rm.preview.removable")                                                \
+    X(Retained, "rm.preview.retained")                                                  \
+    X(PlanId, "rm.import.plan_id")                                                      \
+    X(ChoiceInstall, "rm.import.choice_install")                                        \
+    X(ChoiceReject, "rm.import.choice_reject")
+
+#include "ui/resource_manager.h"
+
+// Translation literals for the resource manager page. tools/i18n_check.py only
+// scans src/*.{cpp,h}, so the page keeps its key table here while the page code
+// itself lives in src/ui/resource_manager.h (the T13 lease does not include
+// CMakeLists.txt, so the header is included by this translation unit).
+namespace rm {
+const char* key(K k) {
+    static const char* const table[] = {
+#define RM_KEY_ENTRY(name, text) text,
+        RM_KEYS(RM_KEY_ENTRY)
+#undef RM_KEY_ENTRY
+    };
+    const int index = static_cast<int>(k);
+    static_assert(sizeof(table) / sizeof(table[0]) == static_cast<std::size_t>(K::Count),
+                  "rm key table is out of sync with K");
+    return index >= 0 && index < static_cast<int>(K::Count) ? table[index] : "";
+}
+}  // namespace rm
 
 void App::loadUIFontSize() {
     uiFontSize = normalizedUIFontSize(settingsGetInt("appearance.font_size", 14));
@@ -60,9 +191,15 @@ void App::openSettingsSheet() {
         float mouseH = 30 * s + mouseRowsH + 6 * s + noteHeight("settings.mouse_note") + 4 * s +
                        (addBendBound ? noteHeight("settings.add_bend_bound") + 4 * s : 0) +
                        noteHeight("settings.saved_hint") + 8 * s;
-        float contentH = appearanceH + selectionH + keyboardH + mouseH;
+        // Entry point to the resource manager and the canvas assembly capture.
+        float resourcesH = 34 * s;
+        float contentH = resourcesH + 10 * s + appearanceH + selectionH + keyboardH + mouseH;
         float oy = ui.beginScroll("settings-body", body, contentH);
         float y = body.y + oy;
+        if (ui.button("settings-open-resources", Rect(x, y, w, resourcesH), tr("settings.resources_open"),
+                      BTN_NORMAL))
+            rm::openResourceManagerSheet(*this);
+        y += resourcesH + 10 * s;
         auto heading = [&](const std::string& t) {
             y += 6 * s;
             g.text({x, y + 9 * s}, t, 12 * s, th.textDim, 0);
