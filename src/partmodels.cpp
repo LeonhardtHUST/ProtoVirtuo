@@ -17,6 +17,7 @@
 #include "doc.h"
 #include "packages.h"
 #include "partlib_internal.h"
+#include "resources/electrical_model.h"
 
 namespace {
 
@@ -266,6 +267,19 @@ bool checkPartModel(const PartModel& m, std::vector<std::string>& errs, std::vec
         if (!bad.empty()) errs.push_back(bad);
     }
     if (d.sim.empty()) warnings.push_back("no simulator model: the part can be wired, routed and exported, but not simulated");
+    // T09: the electrical description is validated against the controlled model
+    // table (pin roles, parameter units/ranges, item grammar, internal buses).
+    // A model the table does not know, or an unrepresentable value, is refused
+    // instead of being silently treated as unconnected.
+    {
+        pv::ValidationReport report;
+        pv::validateElectricalDefinition(m.def, report, "/part", true);
+        for (const auto& issue : report.issues) {
+            const std::string text = issue.code + ": " + issue.message;
+            if (issue.severity == pv::Severity::Error) errs.push_back(text);
+            else warnings.push_back(text);
+        }
+    }
     if (d.inView(BB) && d.gfx[BB].empty()) warnings.push_back("no breadboard drawing: it will look like a plain box on the breadboard");
     if (d.inView(SCH) && d.gfx[SCH].empty()) warnings.push_back("no schematic symbol: pins will be drawn in a bare rectangle");
     return errs.empty();
@@ -592,24 +606,52 @@ bool partModelFromSnapshot(const ResourceSnapshot& snapshot, PartModel& out, std
 }
 
 bool legacyPartDescriptor(const ResourceSnapshot& snapshot, Json& out, std::string* error) {
-    auto fail = [&] { if (error) *error = "LEGACY_BEHAVIOR_UNREPRESENTABLE"; return false; };
-    if (!snapshot || snapshot->ref().kind != ResourceKind::Component) return fail();
+    auto fail = [&](const std::string& code) { if (error) *error = code; return false; };
+    if (!snapshot || snapshot->ref().kind != ResourceKind::Component) return fail("COMPONENT_SNAPSHOT_REQUIRED");
     const auto& doc = snapshot->projection();
-    // Native electrical behavior is not inferred from labels or part.type;
-    // T09 must supply a behavior-aware adapter for native definitions.
-    if (doc["compatibility"]["legacy_type"].str().empty() || doc.has("electrical")) return fail();
+    const std::string legacyType = doc["compatibility"]["legacy_type"].str();
+    // A legacy descriptor without a recognized legacy identity cannot claim one.
+    if (legacyType.empty()) return fail(pv::kLegacyBehaviorUnrepresentable);
     PartModel frozen;
-    if (!partModelFromSnapshot(snapshot,frozen,error)) return fail();
+    if (!partModelFromSnapshot(snapshot,frozen,error)) return fail(pv::kLegacyBehaviorUnrepresentable);
+    // T09 behavior-aware adapter. The `electrical` block is authoritative: it is
+    // decoded into the frozen definition (model + resolved pin mapping + frozen
+    // defaults) and must be representable by the legacy sim/simParams string form.
+    // A disagreement, an unknown model, or a changed pin mapping is refused
+    // (LEGACY_BEHAVIOR_UNREPRESENTABLE) instead of silently degrading, and no
+    // misleading v2 descriptor is produced.
+    PartDef expected = frozen.def;
+    if (doc.has(pv::kElectricalDescriptorKey)) {
+        pv::ValidationReport report;
+        if (!pv::applyElectricalDescriptor(doc[pv::kElectricalDescriptorKey], expected, report, "/electrical") ||
+            !report.ok())
+            return fail(pv::kLegacyBehaviorUnrepresentable);
+        const pv::ElectricalModelSpec* spec = pv::electricalModelSpec(expected.sim);
+        if (!spec || spec->legacyAlias) return fail(pv::kLegacyBehaviorUnrepresentable);
+        const auto selfCheck = pv::classifyLegacyTypeChange(legacyType, expected, {}, frozen.def, {});
+        if (!selfCheck.representable) {
+            if (error) *error = selfCheck.code + ": " + selfCheck.detail;
+            return false;
+        }
+    }
     // The v2 descriptor carries a resolved part, so old readers need neither
     // the mutable global registry nor the original datasheet block to load it.
     Json candidate = Json::object();
     candidate.set("format","designElectronics-part");
     candidate.set("version",2);
-    candidate.set("part",doc["part"]);
+    candidate.set("part",partDefToJson(expected));
     PartModel replay;
     std::string before, after;
     if (!partModelFromJson(candidate,replay,error) ||
-        !partDefToJson(frozen.def).canonicalize(before) || !partDefToJson(replay.def).canonicalize(after) || before != after) return fail();
+        !partDefToJson(expected).canonicalize(before) || !partDefToJson(replay.def).canonicalize(after) || before != after)
+        return fail(pv::kLegacyBehaviorUnrepresentable);
+    // The legacy representation must carry the same electrical behaviour, not
+    // merely the same JSON shape.
+    const auto decision = pv::classifyLegacyTypeChange(legacyType, expected, {}, replay.def, {});
+    if (!decision.representable) {
+        if (error) *error = decision.code + ": " + decision.detail;
+        return false;
+    }
     out = std::move(candidate);
     return true;
 }

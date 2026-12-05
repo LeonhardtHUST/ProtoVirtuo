@@ -14,6 +14,7 @@
 
 #include "packages.h"
 #include "partlib_internal.h"
+#include "resources/electrical_model.h"
 
 extern "C" const unsigned char de_partdata[];
 extern "C" const unsigned long de_partdata_size;
@@ -590,6 +591,14 @@ std::vector<std::string> checkDataParts() {
     }
     for (auto& dp : loaded().parts) {
         std::string where = dp.file + ":" + std::to_string(dp.line) + ": " + dp.part;
+        // T09: the electrical description in parts/*.txt is validated against the
+        // controlled model table; an unknown model, an unresolvable pin role or an
+        // out-of-range value fails the data check instead of degrading silently.
+        if (PartDefPtr def = getPartDef(dp.type, {})) {
+            pv::ValidationReport report;
+            pv::validateElectricalDefinition(*def, report, "/part", true);
+            for (const auto& issue : report.issues) out.push_back(where + ": " + issue.code + ": " + issue.message);
+        }
         for (auto& spec : dp.packages) {
             Package pk;
             std::string err;
