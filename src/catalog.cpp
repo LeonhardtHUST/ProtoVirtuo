@@ -6,6 +6,7 @@
 // names. Parts without a model are "pinout only": they can be wired, routed and
 // exported, but the simulator treats them as open circuits.
 #include <cmath>
+#include <cstdlib>
 
 #include "partlib_internal.h"
 
