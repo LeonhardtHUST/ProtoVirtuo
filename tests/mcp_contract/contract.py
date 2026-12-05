@@ -274,6 +274,22 @@ def main(executable):
     expect(design["title"] == "Contract flow" and len(design["parts"]) == 3 and len(design["wires"]) == 1,
            f"the flow built the expected design: {design.get('title')}")
 
+    # ---- 3b. a repeated save with no change must not checkpoint or record a version ----
+    h = Harness(executable, WORKSPACE / "save")
+    h.rpc("initialize", {"protocolVersion": PROTOCOL})
+    h.tool("new_design", {"title": "Save flow"})
+    h.tool("add_part", {"type": "resistor"})
+    first_save = h.tool("save_design", {"path": str(WORKSPACE / "save" / "noop.dez")})
+    second_save = h.tool("save_design", {"path": str(WORKSPACE / "save" / "noop.dez")})
+    replies, _ = h.run()
+    first = tool_payload(replies[first_save])
+    second = tool_payload(replies[second_save])
+    expect(replies[first_save]["result"]["isError"] is False, f"first save failed: {replies[first_save]}")
+    expect(replies[second_save]["result"]["isError"] is False, f"second save failed: {replies[second_save]}")
+    expect(first.get("saved"), "the first save reports its path")
+    expect("version" not in second and "changes" not in second,
+           f"an unchanged save must not record a new version: {second}")
+
     # ---- 4. domain failures: isError with structured issues, state unchanged ----
     h = Harness(executable, WORKSPACE / "domain")
     h.rpc("initialize", {"protocolVersion": PROTOCOL})
@@ -309,6 +325,8 @@ def main(executable):
                f"domain failure must carry issue {code}: {reply}")
         expect(issues[0]["severity"] == "error" and "pointer" in issues[0] and issues[0]["message"],
                "domain issue carries severity/pointer/message")
+        expect(issues[0]["code"] != "COMMAND_EXCEPTION",
+               f"a typed domain failure must not be flattened into COMMAND_EXCEPTION: {reply}")
     expect(replies[exclusive]["result"]["isError"] and
            replies[exclusive]["result"]["structuredContent"]["issues"][0]["code"] == "EXCLUSIVE_SOURCE",
            f"multiple import sources must be rejected: {replies[exclusive]}")

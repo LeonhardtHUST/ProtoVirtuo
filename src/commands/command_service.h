@@ -17,6 +17,7 @@
 #include <exception>
 #include <functional>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -158,6 +159,17 @@ public:
     using Observer = std::function<void(const CommandEvent&)>;
     void setObserver(Observer observer) { observer_ = std::move(observer); }
 
+    // A staged callback may throw a domain type owned by a caller layer (for
+    // example the MCP ToolError). Translate it instead of flattening it into
+    // COMMAND_EXCEPTION so the caller keeps its typed code and message.
+    struct DomainRejection {
+        std::string code;
+        std::string message;
+        std::string pointer;
+    };
+    using ExceptionTranslator = std::function<std::optional<DomainRejection>(std::exception_ptr)>;
+    void setExceptionTranslator(ExceptionTranslator translator) { translator_ = std::move(translator); }
+
     // Stage `edit(candidate)` on a copy and commit it atomically. The edit callback
     // must not observe the live document; any exception rejects the command.
     template <class Edit>
@@ -180,8 +192,12 @@ public:
         try {
             edit(candidate);
         } catch (const std::exception& e) {
+            if (auto domain = translate(std::current_exception()))
+                return finish(report, CommandOutcome::Rejected, domain->code, domain->pointer, domain->message);
             return finish(report, CommandOutcome::Rejected, "COMMAND_EXCEPTION", "", e.what());
         } catch (...) {
+            if (auto domain = translate(std::current_exception()))
+                return finish(report, CommandOutcome::Rejected, domain->code, domain->pointer, domain->message);
             return finish(report, CommandOutcome::Rejected, "COMMAND_EXCEPTION", "", "the command was aborted before commit");
         }
 
@@ -255,6 +271,15 @@ public:
     }
 
 private:
+    std::optional<DomainRejection> translate(std::exception_ptr error) const {
+        if (!translator_ || !error) return std::nullopt;
+        try {
+            return translator_(error);
+        } catch (...) {
+            return std::nullopt;
+        }
+    }
+
     void start(CommandReport& report, CommandKind kind) const {
         report.kind = kind;
         report.command = commandName(kind);
@@ -293,6 +318,7 @@ private:
 
     Document& doc_;
     Observer observer_;
+    ExceptionTranslator translator_;
 };
 
 }  // namespace pv

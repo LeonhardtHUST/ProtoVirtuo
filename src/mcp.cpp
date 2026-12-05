@@ -12,9 +12,11 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <exception>
 #include <iostream>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <random>
 #include <set>
 #include <string>
@@ -154,9 +156,9 @@ void validatePlacement(const PartDef& def, const Xform& placement, int view) {
 // app that appears later can still be attached to. This is the attach policy, not
 // the tool traits: a long computation (simulate) still pins the private design.
 bool isReadOnlyTool(const std::string& name) {
-    static const std::set<std::string> kReadOnly = {"get_design", "list_parts", "get_part_info",
-                                                    "list_part_models", "get_part_model", "run_drc"};
-    return kReadOnly.count(name) > 0;
+    // One source of truth: the table's effect traits decide what can write.
+    const auto* spec = pv::mcp::findToolSpec(name);
+    return spec == nullptr || spec->traits.readOnly();
 }
 
 class Server {
@@ -193,6 +195,18 @@ private:
     void observeCommands() {
         commands_.setObserver([this](const pv::CommandEvent& event) {
             if (onCommand) onCommand(event);
+        });
+        // A ToolError thrown by a staged callback keeps its domain code instead of
+        // being flattened into COMMAND_EXCEPTION.
+        commands_.setExceptionTranslator([](std::exception_ptr error) -> std::optional<pv::CommandService::DomainRejection> {
+            if (!error) return std::nullopt;
+            try {
+                std::rethrow_exception(error);
+            } catch (const ToolError& e) {
+                return pv::CommandService::DomainRejection{e.code, e.msg, e.pointer};
+            } catch (...) {
+                return std::nullopt;
+            }
         });
     }
     static std::string newInstanceId() {
