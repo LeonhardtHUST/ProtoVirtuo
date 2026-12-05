@@ -250,9 +250,15 @@ private:
         Json pos = Json::object();
         for (int v = 0; v < NUM_VIEWS; v++) {
             if (!p.inView(v)) continue;
+            // A board's position is its anchor in world coordinates. Classic
+            // definitions carry the anchor in the first pin; normalized templates
+            // carry it at the origin, so this keeps the reported frame stable.
+            Vec2 anchorWorld = p.place[v].pos;
+            if (p.def && (p.def->isBreadboard || p.def->isBoard) && !p.def->pins.empty())
+                anchorWorld += p.place[v].dir(p.def->pins.front().pos[v]);
             Json x = Json::object();
-            x.set("x", p.place[v].pos.x);
-            x.set("y", p.place[v].pos.y);
+            x.set("x", anchorWorld.x);
+            x.set("y", anchorWorld.y);
             if (p.place[v].rot) x.set("rotation", p.place[v].rot * 90);
             if (p.place[v].flip) x.set("flip", true);
             pos.set(viewKey(v), x);

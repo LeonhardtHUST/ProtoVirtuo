@@ -43,6 +43,9 @@ struct ResourceValidationOptions {
     std::function<bool(const Json& wrapper, Json& resolvedPart, std::string& error)> resolveLegacyBlock;
     // Optional additional domain validation (e.g. assembly connectivity/electrical).
     std::function<void(ResourceKind, const Json&, ResourceIssues&, const std::string&)> validateDomain;
+    // Document codec only. Never enables pinless bundle rows, library imports,
+    // legacy .dezpart wrappers, or any type other than PCB substrate.
+    bool allowDocumentPcbSubstrate = false;
 };
 
 class ValidatedResource;
@@ -60,12 +63,14 @@ public:
     const Json& projection() const { return projection_; }
     const std::string& canonicalBytes() const { return canonical_; }
     bool requestsLegacyOverrideReview() const { return legacyOverride_; }
+    bool documentOnly() const { return documentOnly_; }
 private:
-    ValidatedResource(DefinitionRef, Json, std::string, bool);
+    ValidatedResource(DefinitionRef, Json, std::string, bool, bool documentOnly);
     DefinitionRef ref_;
     Json projection_;
     std::string canonical_;
     bool legacyOverride_;
+    const bool documentOnly_;
     friend class ResourceValidator;
     friend ResourceSnapshot rewriteResourceIdentity(const ResourceSnapshot&, std::string,
                                                     const std::vector<ResourceSnapshot>&, ResourceIssues&);
@@ -85,5 +90,10 @@ ValidatedInput validateResource(const Json& document, ResourceIssues& issues,
 // permits the historical implicit all-views default; coordinates remain required.
 void validateRawPart(const Json& part, ResourceKind kind, bool legacy,
                      ResourceIssues& issues, const std::string& pointer);
+
+// Classic .dez embedded board row. Old writers could retain generator defaults
+// while copying the placed variant's outline, so validate both independently.
+bool validateLegacyDocumentPcbSubstrate(const Json& part, ResourceIssues& issues,
+                                        const std::string& pointer);
 
 } // namespace pv
