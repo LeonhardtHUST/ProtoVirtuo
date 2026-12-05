@@ -41,6 +41,7 @@
 #include "history.h"
 #include "live.h"
 #include "mcp.h"
+#include "mcp/mcp_bundle_tools.h"
 #include "mcp/mcp_schemas.h"
 #include "net.h"
 #include "partmodels.h"
@@ -166,12 +167,12 @@ class Server {
 public:
     Server()
         : doc_(ownDoc_), live_(false), commands_(doc_), operations_(doc_, operationOptions()),
-          instance_(operations_.instanceId()) {
+          instance_(operations_.instanceId()), resourceTools_(doc_) {
         observeCommands();
     }
     explicit Server(Document& live)
         : doc_(live), live_(true), commands_(doc_), operations_(doc_, operationOptions()),
-          instance_(operations_.instanceId()) {
+          instance_(operations_.instanceId()), resourceTools_(doc_) {
         observeCommands();
     }
     Json handle(const Json& msg, bool& reply);
@@ -208,6 +209,9 @@ private:
     // a standalone stdio server must not write into the user's real store.
     pv::DocumentOperationSession operations_;
     std::string instance_;
+    // T14B library/bundle/transaction adapter (routing only: the domain work lives
+    // in src/mcp/mcp_resource_tools.h and src/mcp/mcp_bundle_tools.h).
+    pv::mcp::ResourceTools resourceTools_;
     std::optional<pv::DocumentTarget> pendingTarget_;
     std::string pendingOperationId_;
     Json callImpl(const std::string& name, const Json& a);
@@ -527,6 +531,17 @@ Json Server::call(const std::string& name, const Json& a) {
 }
 
 Json Server::callImpl(const std::string& name, const Json& a) {
+    // T14B surface: library, template/component, both bundle kinds, library
+    // settings, placement analysis and receipt-targeted undo/redo. The adapter
+    // owns no parsing/validation/commit of its own; it calls the domain services.
+    if (pv::mcp::ResourceTools::handles(name)) {
+        pv::mcp::ResourceToolContext context{
+            doc_, commands_, editHooks(), operations_,
+            [this]() -> std::optional<pv::DocumentTarget> { return pendingTarget_; }};
+        pv::mcp::ResourceToolResult result = resourceTools_.call(name, a, context);
+        if (!result.ok) failIssue(result.failure.code, result.failure.pointer, result.failure.message);
+        return result.value;
+    }
     if (name == "list_parts") {
         std::string q = lower(a["query"].str()), cat = lower(a["category"].str());
         std::vector<std::string> words;

@@ -145,6 +145,44 @@ inline Json outputSchema(std::initializer_list<std::pair<const char*, Json>> pro
     return s;
 }
 
+// An output schema that declares every field the adapter emits: an undeclared
+// field is a defect, not an extension point. Nested payloads owned by another
+// module (a T12 insertion report, a descriptor projection) stay open objects
+// because that module owns their shape.
+inline Json strictOutput(std::initializer_list<std::pair<const char*, Json>> properties = {}) {
+    Json s = outputSchema(properties);
+    s.set("additionalProperties", false);
+    return s;
+}
+
+inline Json nullable(const char* type) {
+    Json types = Json::array();
+    types.push(type);
+    types.push("null");
+    return Json(types);
+}
+
+inline Json objectOutput(std::initializer_list<std::pair<const char*, Json>> properties = {},
+                         std::initializer_list<const char*> required = {}) {
+    Json s = objectSchema(properties, required);
+    return s;
+}
+
+inline Json arrayOfSchema(Json items, const char* description) {
+    Json j = Json::object();
+    j.set("type", "array");
+    j.set("description", description);
+    j.set("items", std::move(items));
+    return j;
+}
+
+inline Json plainObject(const char* description) {
+    Json j = Json::object();
+    j.set("type", "object");
+    j.set("description", description);
+    return j;
+}
+
 // ---------------------------------------------------------------------------
 // The tool table (23 frozen names)
 // ---------------------------------------------------------------------------
@@ -424,8 +462,525 @@ inline const std::vector<ToolSpec>& toolSpecs() {
     return specs;
 }
 
+// ---------------------------------------------------------------------------
+// T14B: the resource, bundle and transaction tool surface
+// ---------------------------------------------------------------------------
+//
+// These are the MCP entries for the template/component library, both bundle
+// kinds, library settings, placement analysis and receipt-targeted undo/redo.
+// They are declared in the same single ToolSpec table so `tools/list`, runtime
+// argument validation, output schemas and effect traits cannot drift apart. The
+// frozen 23 names above are untouched: this table is appended after them.
+//
+// Tools that need the transactional library (T05/T11) are compiled out of hosts
+// that do not build the native storage backend, so `tools/list` never advertises
+// an entry point the build cannot honour.
+inline const std::vector<ToolSpec>& resourceToolSpecs() {
+    static const std::vector<ToolSpec> specs = [] {
+        std::vector<ToolSpec> t;
+        auto add = [&](const char* name, const char* description, Json input, Json output, unsigned effects) {
+            t.push_back(ToolSpec{name, description, std::move(input), std::move(output), ToolTraits{effects}});
+        };
+        const Json refSchema = objectSchema(
+            {{"kind", enumProp("string", "template, component, catalog_bundle or assembly_bundle",
+                               {"template", "component", "catalog_bundle", "assembly_bundle"})},
+             {"id", prop("string", "logical resource id")},
+             {"content_hash", prop("string", "64-character lowercase SHA-256 of the canonical descriptor")},
+             {"variant", prop("string", "variant id; \"default\" when the descriptor carries none")}},
+            {"kind", "id", "content_hash", "variant"});
+        [[maybe_unused]] auto refs = [&](const char* description) {
+            return arrayOfSchema(refSchema, description);
+        };
+        [[maybe_unused]] const Json sourceSchema = objectSchema(
+            {{"inline", prop("string", "the exact resource bytes (UTF-8 JSON), at most 16 MiB")},
+             {"path", prop("string", "path of the resource file; re-read under the commit lock")}});
+        const Json locatorSchema = objectSchema(
+            {{"scope", objectSchema({{"domain", enumProp("string", "structural scope domain", {"document"})},
+                                     {"instance_id", prop("string", "server instance that produced the receipt")},
+                                     {"document_uid", prop("string", "document uid of the receipt epoch")},
+                                     {"epoch", prop("string", "document epoch of the receipt")}},
+                                    {"domain", "instance_id", "document_uid", "epoch"})},
+             {"operation_id", prop("string", "the operation id of the transaction")}},
+            {"scope", "operation_id"});
+        [[maybe_unused]] const Json decisionSchema =
+            enumProp("string", "conflict decision", {"keep_existing", "install_inactive", "set_active", "copy_as_new",
+                                                     "reject"});
+        [[maybe_unused]] const Json resolutionsSchema = arrayOfSchema(
+            objectSchema({{"ref", refSchema},
+                          {"decision", decisionSchema},
+                          {"active_before", refSchema},
+                          {"copy_id", prop("string", "logical id for copy_as_new")}},
+                         {"ref", "decision"}),
+            "Explicit conflict decisions for the exact incoming refs");
+        const Json libraryStampSchema = objectSchema(
+            {{"data_root_id", prop("string", "durable data-root identity of the store")},
+             {"revision", prop("number", "business library revision (the CAS precondition)")},
+             {"generation", prop("number", "storage generation that published this view")}},
+            {"data_root_id", "revision", "generation"});
+        const Json issueSchema = objectSchema(
+            {{"ok", prop("boolean", "no error-severity issue")},
+             {"error_count", prop("number", "error-severity issue count")},
+             {"total_issues", prop("number", "every issue, including the truncated tail")},
+             {"issues", arrayOf("object", "Bounded issue page (20 rows by default)")},
+             {"next_cursor", prop("string", "present when the issue page was truncated")}},
+            {"ok", "error_count", "total_issues", "issues"});
+        const Json receiptSchema = objectSchema(
+            {{"receipt_version", prop("number", "1")},
+             {"locator", plainObject("the exact {scope,operation_id} pair")},
+             {"request_digest", nullable("string")},
+             {"state", prop("string", "committed, unchanged, failed, cancelled or unknown")},
+             {"changed", prop("boolean", "the write changed visible state")},
+             {"before_revision", nullable("number")},
+             {"after_revision", nullable("number")},
+             {"result", plainObject("the typed result payload recorded in the receipt")}},
+            {"receipt_version", "locator", "state", "changed"});
+        const Json locatorOutSchema = objectSchema(
+            {{"scope", plainObject("structural scope: document or library identity")},
+             {"operation_id", prop("string", "the caller-owned durable operation id")}},
+            {"scope", "operation_id"});
+
+#if defined(PV_NATIVE_STORAGE)
+        add("library_list",
+            "List the installed resource library with stable pagination: templates, components and both bundle kinds, "
+            "each with its exact reference (kind, id, content_hash, variant), origin, palette-active flag and byte size. "
+            "Pages default to 50 rows (at most 200); hand back `next_cursor` for the next page. A cursor is bound to the "
+            "library revision, so a changed library answers STALE_CURSOR instead of skipping rows.",
+            objectSchema({{"kind", enumProp("string", "only one resource kind",
+                                            {"template", "component", "catalog_bundle", "assembly_bundle"})},
+                          {"source", enumProp("string", "builtin, user or bundle registrations", {"all", "builtin", "user", "bundle"})},
+                          {"query", prop("string", "words matched against the id, display name and version")},
+                          {"cursor", prop("string", "next_cursor of the previous page")},
+                          {"limit", prop("number", "rows per page (default 50, maximum 200)")}}),
+            strictOutput({{"items", arrayOf("object", "Page rows")},
+                          {"total", prop("number", "rows matching the query")},
+                          {"returned", prop("number", "rows in this page")},
+                          {"offset", prop("number", "index of the first row in this page")},
+                          {"next_cursor", nullable("string")},
+                          {"library", libraryStampSchema}}),
+            kNoEffects);
+
+        add("library_get",
+            "Read one installed resource by its exact reference. The default is the summary; ask for sections "
+            "(\"metadata\", \"variant\", \"electrical\", \"assembly\", \"resources\" for the paginated dependency closure, "
+            "or \"descriptor\" / full:true for the complete validated descriptor). The summary is derived from the same "
+            "descriptor, so summary and full always agree.",
+            objectSchema({{"ref", refSchema},
+                          {"sections", arrayOfSchema(
+                                           enumProp("string", "a section of the descriptor",
+                                                    {"summary", "metadata", "variant", "electrical", "assembly",
+                                                     "resources", "descriptor"}),
+                                           "Any of summary, metadata, variant, electrical, assembly, resources, descriptor")},
+                          {"full", prop("boolean", "include the complete descriptor (same as the descriptor section)")},
+                          {"cursor", prop("string", "next_cursor of the previous closure page")},
+                          {"limit", prop("number", "closure rows per page (default 50, maximum 200)")}},
+                         {"ref"}),
+            strictOutput({{"ref", refSchema},
+                          {"summary", plainObject("exact ref, origin, active flag, name, version, byte size")},
+                          {"metadata", plainObject("the descriptor meta object")},
+                          {"variant", plainObject("the descriptor variant object")},
+                          {"electrical", plainObject("the descriptor electrical object")},
+                          {"assembly", plainObject("the assembly payload of an assembly bundle")},
+                          {"descriptor", plainObject("the complete validated descriptor projection")},
+                          {"resources", plainObject("paginated dependency closure rows")}}),
+            kNoEffects);
+
+        add("library_validate",
+            "Validate one external resource source (inline bytes or a path) with the same strict decoder and validator a "
+            "library import uses, and report its exact reference and closure. Nothing is installed and the library is not "
+            "touched. Exactly one source is accepted.",
+            objectSchema({{"source", sourceSchema}}, {"source"}),
+            strictOutput({{"ok", prop("boolean", "the source is valid")},
+                          {"input_digest", prop("string", "SHA-256 of the exact supplied source bytes")},
+                          {"ref", refSchema},
+                          {"normalized_digest", prop("string", "content_hash of the resolved descriptor")},
+                          {"kind", prop("string", "resolved resource kind")},
+                          {"closure", refs("ordered verified dependency closure (root excluded)")},
+                          {"issues", issueSchema}}),
+            kNoEffects);
+
+        add("library_plan_import",
+            "Preflight an import against the current library revision: validates the source, resolves conflicts for "
+            "same-id/different-hash candidates with their exact inspected refs, and returns a plan_id. Nothing is "
+            "installed; pass the plan_id to library_commit_import. The plan is immutable and bound to the library "
+            "revision it was prepared on.",
+            objectSchema({{"source", sourceSchema},
+                          {"expected_library_revision", prop("number", "the library revision this request was prepared on")},
+                          {"resolutions", resolutionsSchema},
+                          {"category", enumProp("string", "auto detects both bundle kinds; plain always uses T04's plan",
+                                                {"auto", "plain"})}},
+                         {"source"}),
+            strictOutput({{"input_digest", prop("string", "SHA-256 of the exact supplied source bytes")},
+                          {"plan_id", prop("string", "the immutable plan id the commit pins")},
+                          {"ready", prop("boolean", "no conflicts and a valid plan")},
+                          {"category", prop("string", "plain or catalog")},
+                          {"ref", refSchema},
+                          {"closure", refs("ordered verified dependency closure (root excluded)")},
+                          {"reused", refs("exact refs that are already installed")},
+                          {"additions", refs("exact refs this plan would install")},
+                          {"choices", arrayOf("object", "one row per planned choice with T04's decision")},
+                          {"conflicts", arrayOf("object", "unresolved same-id/different-hash conflicts")},
+                          {"entries", arrayOf("object", "catalog plan entries")},
+                          {"suggestions", arrayOf("object", "non-destructive copy-as-new resolutions")},
+                          {"library", libraryStampSchema},
+                          {"issues", issueSchema}}),
+            kNoEffects);
+
+        add("library_commit_import",
+            "Commit a prepared import plan through the one authoritative library index commit. Binds the plan (exact "
+            "validated bytes and closure), the operation id and the expected library revision; returns the durable "
+            "receipt and library locator. Replaying the same operation id returns the recorded receipt instead of "
+            "installing twice.",
+            objectSchema({{"plan_id", prop("string", "plan_id from library_plan_import or catalog_bundle_analyze")},
+                          {"operation_id", prop("string", "caller-owned durable retry key")},
+                          {"expected_library_revision", prop("number", "the library revision the plan was built on")}},
+                         {"plan_id", "operation_id"}),
+            strictOutput({{"plan_id", prop("string", "the committed plan")},
+                          {"operation_id", prop("string", "the durable operation id")},
+                          {"receipt", receiptSchema},
+                          {"state", prop("string", "committed or unchanged")},
+                          {"changed", prop("boolean", "the visible library changed")},
+                          {"replayed", prop("boolean", "the durable index already held this operation's receipt")},
+                          {"locator", locatorOutSchema},
+                          {"ref", refSchema},
+                          {"closure", refs("the installed dependency closure")},
+                          {"issues", issueSchema}}),
+            kLibraryWrite);
+
+        add("library_export",
+            "Export one installed resource, or one validated source, as deterministic canonical bytes: the same "
+            "reference always produces the same bytes and SHA-256. Small payloads are returned inline; give a path to "
+            "write an artifact instead (required above 128 KiB). Catalogs are re-verified against their closure first.",
+            objectSchema({{"ref", refSchema},
+                          {"source", sourceSchema},
+                          {"path", prop("string", "write the bytes to this file instead of returning them inline")}}),
+            strictOutput({{"ref", refSchema},
+                          {"bytes", prop("number", "payload size")},
+                          {"sha256", prop("string", "SHA-256 of the exported bytes")},
+                          {"deterministic", prop("boolean", "canonical (RFC 8785) bytes")},
+                          {"content", prop("string", "inline payload")},
+                          {"artifact", objectOutput({{"path", prop("string", "written file")},
+                                                     {"bytes", prop("number", "payload size")},
+                                                     {"sha256", prop("string", "SHA-256 of the written bytes")}},
+                                                    {"path", "bytes", "sha256"})}}),
+            kFilesystemWrite);
+
+        add("library_remove",
+            "Remove one installed resource. Protected, shared, palette-active and document-held references are refused "
+            "with their exact reason. T05's index commit has no removal entry point, so this tool reports the retention-"
+            "safe removal set and the T11 uninstall limitation honestly instead of editing the index or deleting blobs.",
+            objectSchema({{"ref", refSchema},
+                          {"expected_library_revision", prop("number", "the library revision this request was prepared on")},
+                          {"operation_id", prop("string", "the operation id this removal would use")},
+                          {"document_refs", refs("exact refs held by open documents; those are never removed")}},
+                         {"ref", "operation_id"}),
+            strictOutput({{"ref", refSchema},
+                          {"operation_id", prop("string", "the requested durable operation id")},
+                          {"durable_commit", prop("boolean", "false: no removal commit exists")},
+                          {"removable", refs("exact refs that are retention-safe to drop")},
+                          {"retained", arrayOf("object", "exact refs kept back with their reason and owners")},
+                          {"performed", prop("boolean", "no durable removal was performed")},
+                          {"limitation", prop("string", "why the removal could not be committed")},
+                          {"owners", refs("installed bundles that own the reference")},
+                          {"library", libraryStampSchema},
+                          {"issues", issueSchema}}),
+            kLibraryWrite);
+
+        add("get_library_settings",
+            "Report the transactional library settings and capabilities: data-root identity, library revision, whether "
+            "a pending data-root change still needs a restart, the installed board templates with their palette-default "
+            "flag, and which library operations this session can perform.",
+            objectSchema({}),
+            strictOutput({{"library", libraryStampSchema},
+                          {"override_active", prop("boolean", "an explicit data-root override is in force (settings are read-only)")},
+                          {"settings_available", prop("boolean", "the data-root setting can be persisted")},
+                          {"pending_data_root", objectOutput(
+                               {{"present", prop("boolean", "a pending data root is stored")},
+                                {"restart_required", prop("boolean", "the live root changes only on restart")}},
+                               {"present", "restart_required"})},
+                          {"capabilities", plainObject("library_write, default_template_selection, pending_data_root")},
+                          {"templates", arrayOf("object", "installed board templates with their active flag")},
+                          {"palette_defaults", arrayOf("object", "the active (palette default) ref per logical id")},
+                          {"issues", issueSchema}}),
+            kNoEffects);
+
+        add("set_library_settings",
+            "Change library settings: select the palette-default template (an explicit SetActive choice committed "
+            "through the normal library transaction, with a durable receipt) and/or request a data-root change. A "
+            "data-root change is persisted as pending and needs a restart; the running process keeps its root.",
+            objectSchema({{"default_template_ref", refSchema},
+                          {"pending_data_root", nullable("string")},
+                          {"operation_id", prop("string", "durable retry key for the selection commit")}}),
+            strictOutput({{"ok", prop("boolean", "the settings were accepted")},
+                          {"changed", prop("boolean", "a durable change was published")},
+                          {"receipt", receiptSchema},
+                          {"state", prop("string", "committed or unchanged")},
+                          {"locator", locatorOutSchema},
+                          {"default_template", refSchema},
+                          {"pending_data_root", objectOutput(
+                               {{"present", prop("boolean", "a pending data root is stored")},
+                                {"restart_required", prop("boolean", "the live root changes only on restart")}},
+                               {"present", "restart_required"})},
+                          {"issues", issueSchema}}),
+            kLibraryWrite | kFilesystemWrite);
+
+        add("catalog_bundle_build",
+            "Build a self-contained catalog manifest from exact member references: every member must already resolve in "
+            "the library, so a missing or invalid member rejects the whole bundle. The result is byte-deterministic "
+            "(same members, same bytes and reference) and can be exported or installed.",
+            objectSchema({{"id", prop("string", "the catalog logical id")},
+                          {"name", prop("string", "display name (never a selector)")},
+                          {"version", prop("string", "human version (never a selector)")},
+                          {"members", refs("exact template/component references; order is preserved")},
+                          {"include_document", prop("boolean", "include the manifest descriptor in the result")},
+                          {"include_content", prop("boolean", "include the canonical manifest bytes (small manifests only)")}},
+                         {"id", "members"}),
+            strictOutput({{"ok", prop("boolean", "the manifest was built")},
+                          {"ref", refSchema},
+                          {"members", refs("the member rows in manifest order")},
+                          {"closure", refs("the exact self-contained closure rows")},
+                          {"bytes", prop("number", "canonical manifest size")},
+                          {"sha256", prop("string", "SHA-256 of the canonical manifest")},
+                          {"deterministic", prop("boolean", "same request gives the same bytes")},
+                          {"document", plainObject("the validated manifest descriptor")},
+                          {"content", prop("string", "the canonical manifest bytes")}}),
+            kNoEffects);
+
+        add("catalog_bundle_analyze",
+            "Preview installing a catalog bundle: T04's plan plus the exact-ref conflict analysis of the self-contained "
+            "closure. Reports the catalog reference, closure, reused and new refs, unresolved conflicts (with the exact "
+            "inspected refs), the planned action per row and copy-as-new suggestions. Nothing is installed; the plan_id "
+            "is what catalog_bundle_install commits.",
+            objectSchema({{"source", sourceSchema},
+                          {"expected_library_revision", prop("number", "the library revision this request was prepared on")},
+                          {"resolutions", resolutionsSchema}},
+                         {"source"}),
+            strictOutput({{"plan_id", prop("string", "the catalog plan id")},
+                          {"input_digest", prop("string", "SHA-256 of the exact supplied source bytes")},
+                          {"ready", prop("boolean", "installable without further decisions")},
+                          {"category", prop("string", "catalog")},
+                          {"ref", refSchema},
+                          {"closure", refs("exact closure rows")},
+                          {"reused", refs("refs already installed")},
+                          {"additions", refs("refs this plan would install")},
+                          {"conflicts", arrayOf("object", "unresolved conflicts with exact inspected refs")},
+                          {"entries", arrayOf("object", "planned action per row")},
+                          {"suggestions", arrayOf("object", "non-destructive copy-as-new resolutions")},
+                          {"issues", issueSchema},
+                          {"library", libraryStampSchema}}),
+            kNoEffects);
+
+        add("catalog_bundle_install",
+            "Install an analyzed catalog bundle atomically through the library index commit: tier closure, registrations "
+            "and selections publish in one generation. Binds the plan id, the operation id and the expected library "
+            "revision; a stale revision, an unresolved conflict or an expired plan rejects without a write.",
+            objectSchema({{"plan_id", prop("string", "plan_id from catalog_bundle_analyze")},
+                          {"operation_id", prop("string", "caller-owned durable retry key")},
+                          {"expected_library_revision", prop("number", "the library revision the plan was built on")}},
+                         {"plan_id", "operation_id"}),
+            strictOutput({{"plan_id", prop("string", "the committed plan")},
+                          {"operation_id", prop("string", "the durable operation id")},
+                          {"receipt", receiptSchema},
+                          {"state", prop("string", "committed or unchanged")},
+                          {"changed", prop("boolean", "the visible library changed")},
+                          {"replayed", prop("boolean", "the durable index already held this operation's receipt")},
+                          {"locator", locatorOutSchema},
+                          {"ref", refSchema},
+                          {"closure", refs("the installed dependency closure")},
+                          {"issues", issueSchema}}),
+            kLibraryWrite);
+
+        add("catalog_bundle_export",
+            "Export an installed catalog bundle as its exact deterministic bytes. Every closure row must still resolve "
+            "to the installed descriptor and the emitted bytes must revalidate to the same reference, otherwise the "
+            "export is refused instead of rewriting data.",
+            objectSchema({{"ref", refSchema},
+                          {"path", prop("string", "write the bytes to this file instead of returning them inline")}},
+                         {"ref"}),
+            strictOutput({{"ref", refSchema},
+                          {"bytes", prop("number", "payload size")},
+                          {"sha256", prop("string", "SHA-256 of the exported bytes")},
+                          {"deterministic", prop("boolean", "canonical (RFC 8785) bytes")},
+                          {"content", prop("string", "inline payload")},
+                          {"artifact", objectOutput({{"path", prop("string", "written file")},
+                                                     {"bytes", prop("number", "payload size")},
+                                                     {"sha256", prop("string", "SHA-256 of the written bytes")}},
+                                                    {"path", "bytes", "sha256"})}}),
+            kFilesystemWrite);
+
+        add("catalog_bundle_uninstall_plan",
+            "Plan the removal of an installed catalog bundle with the retention rules: shared dependencies, document-"
+            "held refs, palette selections, standalone registrations and builtins are never queued for removal. This is "
+            "a plan only: the T05 commit has no removal entry point, so no durable uninstall is claimed.",
+            objectSchema({{"ref", refSchema},
+                          {"document_refs", refs("exact refs held by open documents")}},
+                         {"ref"}),
+            strictOutput({{"ok", prop("boolean", "the plan was computed")},
+                          {"ref", refSchema},
+                          {"dependencies", refs("every exact dependency the package owns")},
+                          {"removable", refs("retention-safe removals")},
+                          {"retained", arrayOf("object", "kept refs with reason and owners")},
+                          {"expected_library_revision", prop("number", "the CAS precondition the plan was built on")},
+                          {"generation", prop("number", "the storage generation the plan inspected")},
+                          {"durable_commit", prop("boolean", "false: no removal commit exists")},
+                          {"limitation", prop("string", "the store-side removal limitation")}}),
+            kNoEffects);
+#endif  // PV_NATIVE_STORAGE
+
+        add("assembly_bundle_capture",
+            "Capture a document selection into a self-contained assembly bundle: the conductive closure of the selected "
+            "objects, the wire chains that join them, the parts the closure requires (previewed explicitly, never "
+            "dropped silently) and the boundary connections turned into ports. Never edits the document. Preview the "
+            "support it needs with support.policy=require_explicit before committing to a bundle.",
+            objectSchema({{"selection", objectSchema({{"parts", arrayOf("integer", "selected part ids")},
+                                                      {"wires", arrayOf("integer", "selected wire ids")},
+                                                      {"notes", arrayOf("integer", "selected note ids")},
+                                                      {"annotations", arrayOf("integer", "selected annotation ids")}})},
+                          {"bundle", objectSchema({{"id", prop("string", "the bundle logical id")},
+                                                   {"name", prop("string", "display name")},
+                                                   {"version", prop("string", "human version")}})},
+                          {"support", objectSchema(
+                                          {{"policy", enumProp("string", "support handling",
+                                                               {"include_required", "require_explicit", "include_all"})},
+                                           {"accepted", arrayOf("integer", "part ids explicitly accepted as supports")}})},
+                          {"named_nets", objectSchema(
+                                             {{"preserve_global", prop("boolean", "keep bundle net names global")}})},
+                          {"include_bundle", prop("boolean", "include the validated bundle descriptor")},
+                          {"include_manifest", prop("boolean", "include the capture provenance manifest")}}),
+            strictOutput({{"command", prop("string", "stable command id")},
+                          {"version", prop("number", "command result version")},
+                          {"ok", prop("boolean", "the capture produced a bundle")},
+                          {"code", prop("string", "stable rejection code")},
+                          {"summary", plainObject("included object, scope, support and boundary counts")},
+                          {"support", arrayOf("object", "support preview rows with reason and contacts")},
+                          {"boundary", arrayOf("object", "every cut connection and how it is represented")},
+                          {"bundle", refSchema},
+                          {"bundle_bytes", prop("number", "canonical bundle size")},
+                          {"capture_digest", prop("string", "content-stable capture manifest digest")},
+                          {"document", plainObject("the validated bundle descriptor (inspection view)")},
+                          {"bundle_content", prop("string", "the exact canonical bundle bytes (lossless transport form)")},
+                          {"manifest", plainObject("capture provenance, selection and summary")},
+                          {"manifest_digest", prop("string", "digest of the capture manifest")},
+                          {"issues", issueSchema}}),
+            kNoEffects);
+
+        add("assembly_bundle_insert",
+            "Insert an assembly bundle into the document. The default is a validation-only preview that reports the "
+            "exact IDs, port bindings, host contacts and conductor partition an insertion would produce. apply:true "
+            "commits exactly one transaction (one checkpoint, one revision) with explicit per-view anchors/rotation/flip "
+            "and explicit port bindings; an unintended host contact is refused, not silently shorted. Pass bundle_ref "
+            "to use an installed bundle, or bundle for an inline descriptor.",
+            objectSchema({{"bundle", plainObject("the complete assembly bundle descriptor")},
+                          {"bundle_content", prop("string", "the exact canonical bundle bytes (lossless transport form)")},
+                          {"bundle_ref", refSchema},
+                          {"views", plainObject("per-view {anchor:[x,y], rotation:0|90|180|270, flip:bool}")},
+                          {"port_bindings", arrayOf("object", "explicit external port targets")},
+                          {"global_named_nets", enumProp("string", "keep or re-scope bundle-global net names",
+                                                         {"keep", "isolate"})},
+                          {"preview", prop("boolean", "validation-only preview (the default)")},
+                          {"apply", prop("boolean", "commit exactly one document transaction")},
+                          {"operation_id", prop("string", "caller-owned retry key for the insertion")}}),
+            strictOutput({{"command", prop("string", "stable command id")},
+                          {"version", prop("number", "command result version")},
+                          {"ok", prop("boolean", "the insertion (or preview) is valid")},
+                          {"preview", prop("boolean", "validation-only result")},
+                          {"replayed", prop("boolean", "the receipt replayed an already committed insertion")},
+                          {"code", prop("string", "stable rejection code")},
+                          {"bundle", refSchema},
+                          {"assembly_instance", prop("number", "the inserted assembly instance id")},
+                          {"inserted", plainObject("inserted objects grouped by kind")},
+                          {"objects", arrayOf("object", "every inserted object with its fresh id")},
+                          {"port_bindings", arrayOf("object", "port bindings and their host contacts")},
+                          {"host_contacts", arrayOf("object", "member contacts with the host document")},
+                          {"required_support_contacts", arrayOf("string", "support contacts the insertion needs")},
+                          {"warnings", arrayOf("string", "non-fatal insertion notes")},
+                          {"partition", plainObject("conductor partition evidence")},
+                          {"connection_changes", plainObject("host nets merged by the insertion")},
+                          {"revision", plainObject("before/after revision and applied/no-op flags")},
+                          {"issues", issueSchema},
+                          {"receipt", receiptSchema},
+                          {"locator", locatorOutSchema},
+                          {"target", plainObject("the document target after the call")}}),
+            kDocumentWrite);
+
+        add("undo_transaction",
+            "Undo exactly one named transaction, targeting its receipt locator (scope plus operation id) and refusing "
+            "when the document moved after it (UNDO_CONFLICT) instead of overwriting newer work. The undo is itself a "
+            "document transaction, so the revision stays monotonic and one further redo is available.",
+            objectSchema({{"locator", locatorSchema},
+                          {"operation_id", prop("string", "retry key for this undo request")}},
+                         {"locator"}),
+            strictOutput({{"undone", prop("boolean", "the transaction was undone")},
+                          {"replayed", prop("boolean", "this undo request already ran")},
+                          {"locator", plainObject("the undone transaction locator")},
+                          {"before_revision", prop("number", "the revision before the undo")},
+                          {"after_revision", prop("number", "the revision the undo published")},
+                          {"receipt", receiptSchema}}),
+            kDocumentWrite);
+
+        add("redo_transaction",
+            "Redo the transaction previously undone by undo_transaction. Requires that the document still sits at the "
+            "revision the undo published; any later edit refuses with REDO_CONFLICT. The redo is a new document "
+            "transaction, so it publishes a new monotonic revision.",
+            objectSchema({{"locator", locatorSchema},
+                          {"operation_id", prop("string", "retry key for this redo request")}},
+                         {"locator"}),
+            strictOutput({{"redone", prop("boolean", "the transaction was redone")},
+                          {"replayed", prop("boolean", "this redo request already ran")},
+                          {"locator", plainObject("the redone transaction locator")},
+                          {"before_revision", prop("number", "the revision before the redo")},
+                          {"after_revision", prop("number", "the revision the redo published")}}),
+            kDocumentWrite);
+
+        add("analyze_placement",
+            "Pure breadboard placement preview for one document part on one breadboard: where every pin lands, which "
+            "hole and bus it contacts, whether a socket is ambiguous, occupied or unseated, and which pins would short "
+            "through the board. Nothing is moved; the apply path stays place_on_breadboard. Uses exact document ids and "
+            "stable pin ids - no label or alias resolution.",
+            objectSchema({{"part", prop("integer", "the part to place (document id)")},
+                          {"board", prop("integer", "the breadboard (document id)")},
+                          {"pin", prop("string", "the anchor pin id of the part")},
+                          {"hole", prop("string", "the target hole id of the board")},
+                          {"rotation", prop("number", "0, 90, 180 or 270 in world coordinates")},
+                          {"flip", prop("boolean", "mirror before rotating")},
+                          {"strict", prop("boolean", "require every required pin to seat")},
+                          {"required_pins", uniqueStringArray("pin ids that must seat; omit for all pins")}},
+                         {"part", "board", "pin", "hole"}),
+            strictOutput({{"ok", prop("boolean", "the analysis has no error")},
+                          {"can_apply", prop("boolean", "the placement is applicable")},
+                          {"error", prop("string", "stable placement error, \"none\" when clean")},
+                          {"transform", objectOutput({{"x", prop("number", "x in mils")},
+                                                      {"y", prop("number", "y in mils")},
+                                                      {"rotation", prop("number", "0/90/180/270")},
+                                                      {"flip", prop("boolean", "mirrored")}},
+                                                     {"x", "y", "rotation", "flip"})},
+                          {"pins", arrayOf("object", "per-pin seating reports")},
+                          {"shorts", arrayOf("object", "pins joined through the target board")},
+                          {"summary", objectOutput({{"pins", prop("number", "pins analysed")},
+                                                    {"seated", prop("number", "pins in a hole")},
+                                                    {"unseated", prop("number", "pins in no hole")},
+                                                    {"blocked", prop("number", "ambiguous or occupied pins")},
+                                                    {"shorts", prop("number", "short groups")}},
+                                                   {"pins", "seated", "unseated", "blocked", "shorts"})}}),
+            kNoEffects);
+
+        return t;
+    }();
+    return specs;
+}
+
+// The frozen legacy table followed by the T14B surface, in one order.
+inline const std::vector<ToolSpec>& allToolSpecs() {
+    static const std::vector<ToolSpec> specs = [] {
+        std::vector<ToolSpec> all = toolSpecs();
+        for (const ToolSpec& spec : resourceToolSpecs()) all.push_back(spec);
+        return all;
+    }();
+    return specs;
+}
+
 inline const ToolSpec* findToolSpec(const std::string& name) {
-    for (const auto& spec : toolSpecs())
+    // One lookup for the whole surface: the frozen 23 names plus the T14B ones.
+    for (const auto& spec : allToolSpecs())
         if (spec.name == name) return &spec;
     return nullptr;
 }
@@ -445,7 +1000,7 @@ inline Json toolAnnotations(const ToolSpec& spec) {
 // Pure MCP descriptor list: exactly the fields the protocol defines.
 inline Json toolDescriptors() {
     Json tools = Json::array();
-    for (const auto& spec : toolSpecs()) {
+    for (const auto& spec : allToolSpecs()) {
         Json j = Json::object();
         j.set("name", spec.name);
         j.set("description", spec.description);
