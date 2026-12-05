@@ -179,8 +179,12 @@ inline const std::vector<ToolSpec>& toolSpecs() {
                           {"description", prop("string", "Description")},
                           {"properties", prop("object", "Effective properties")},
                           {"propertyDefinitions", prop("array", "Editable property metadata")},
-                          {"pins", prop("array", "Pin list, or a hole-address note for breadboards")},
-                          {"simulation", prop("string", "Simulation model, or \"none (pinout only)\"")}}),
+                          {"pins", Json::object()},
+                          {"simulation", prop("string", "Simulation model, or \"none (pinout only)\"")},
+                          {"datasheet", prop("string", "Datasheet reference, when present")},
+                          {"tags", prop("array", "Search tags, when present")},
+                          {"silkscreen", prop("string", "Silkscreen label, when present")},
+                          {"custom", prop("boolean", "True for a user-installed model")}}),
             kNoEffects);
 
         add("list_part_models",
