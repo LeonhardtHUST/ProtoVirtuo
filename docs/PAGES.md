@@ -4,6 +4,8 @@
 
 **这是部署准备说明，不是已上线声明。** 首次部署必须以 Actions 的 build/deploy 成功和实际访问验证为准。仓库 Pages 配置、workflow 是否启用及本地代码是否已推送是三件独立的事情。
 
+> **品牌与迁移状态：** 产品显示名已在本地改为 **ProtoVirtuo**；本指南中的仓库名 `LeonhardtHUST/designElectronics`、Pages 域名、项目路径 `/designElectronics/` 与发行资产文件名保持不变，直到远端改名获得单独授权（见 [BRAND_RENAME.md](BRAND_RENAME.md) 的第三类清单）。页面标题与正文中的品牌文案可以先行更新，地址与路径不要提前改。
+
 ## 1. 设置发布来源
 
 1. 进入本分支仓库的 **Settings → Pages → Build and deployment**。

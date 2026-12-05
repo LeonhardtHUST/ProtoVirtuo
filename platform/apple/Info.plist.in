@@ -7,7 +7,7 @@
   <key>CFBundleIdentifier</key><string>${MACOSX_BUNDLE_GUI_IDENTIFIER}</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleName</key><string>${MACOSX_BUNDLE_BUNDLE_NAME}</string>
-  <key>CFBundleDisplayName</key><string>designElectronics</string>
+  <key>CFBundleDisplayName</key><string>ProtoVirtuo</string>
   <key>CFBundleIconFile</key><string>${MACOSX_BUNDLE_ICON_FILE}</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${MACOSX_BUNDLE_SHORT_VERSION_STRING}</string>
@@ -28,14 +28,14 @@
   <key>CFBundleDocumentTypes</key>
   <array>
     <dict>
-      <key>CFBundleTypeName</key><string>designElectronics Project</string>
+      <key>CFBundleTypeName</key><string>ProtoVirtuo Project</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>Owner</string>
       <key>LSItemContentTypes</key><array><string>org.designelectronics.project</string></array>
       <key>CFBundleTypeExtensions</key><array><string>dez</string></array>
     </dict>
     <dict>
-      <key>CFBundleTypeName</key><string>designElectronics Part</string>
+      <key>CFBundleTypeName</key><string>ProtoVirtuo Part</string>
       <key>CFBundleTypeRole</key><string>Viewer</string>
       <key>LSItemContentTypes</key><array><string>org.designelectronics.part</string></array>
       <key>CFBundleTypeExtensions</key><array><string>dezpart</string></array>
@@ -45,13 +45,13 @@
   <array>
     <dict>
       <key>UTTypeIdentifier</key><string>org.designelectronics.project</string>
-      <key>UTTypeDescription</key><string>designElectronics Project</string>
+      <key>UTTypeDescription</key><string>ProtoVirtuo Project</string>
       <key>UTTypeConformsTo</key><array><string>public.json</string><string>public.data</string></array>
       <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>dez</string></array></dict>
     </dict>
     <dict>
       <key>UTTypeIdentifier</key><string>org.designelectronics.part</string>
-      <key>UTTypeDescription</key><string>designElectronics Part</string>
+      <key>UTTypeDescription</key><string>ProtoVirtuo Part</string>
       <key>UTTypeConformsTo</key><array><string>public.json</string><string>public.data</string></array>
       <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>dezpart</string></array></dict>
     </dict>

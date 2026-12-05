@@ -1,10 +1,12 @@
-<p align="center"><img src="docs/assets/video/555-blinker.gif" width="720" alt="designElectronics 仿真器中的 555 定时器闪烁 LED"></p>
+<p align="center"><img src="docs/assets/video/555-blinker.gif" width="720" alt="ProtoVirtuo 仿真器中的 555 定时器闪烁 LED"></p>
 
-# designElectronics
+# ProtoVirtuo
 
 **免费、离线的面包板 / 原理图 / PCB 设计与仿真工具。** 支持桌面端、手机和平板浏览器。
 
 > 本仓库是 [LeonhardtHUST/designElectronics](https://github.com/LeonhardtHUST/designElectronics)，fork 自[上游/原始项目](https://github.com/rORrEtboLt/designElectronics)。上游作者为 Nesara Hippla；代码遵循 MIT 许可，详见 [CREDITS.md](CREDITS.md) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+> 本地产品显示名已改为 **ProtoVirtuo**。仓库、Releases 资产与 GitHub Pages 地址在远端改名获得单独授权前保持 `designElectronics` 不变，兼容边界与迁移步骤见 [docs/BRAND_RENAME.md](docs/BRAND_RENAME.md)。
 
 - **面包板 → 原理图 → PCB**：三视图联动，可导出 Gerber。
 - **实时仿真**：555、LED、逻辑器件、仪表以及 Arduino / ESP32 草图。
@@ -94,6 +96,12 @@ Claude Code、Codex、Gemini CLI、Cursor 等客户端可通过 MCP 搜索元件
 ## 参与贡献
 
 欢迎提交本仓库的 [Issues](https://github.com/LeonhardtHUST/designElectronics/issues) 与 [Pull Requests](https://github.com/LeonhardtHUST/designElectronics/pulls)，见 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [CLA.md](CLA.md)。
+
+## 品牌与兼容状态
+
+- 用户可见名称：**ProtoVirtuo**（本地界面、平台启动器与文档使用该名称）。
+- 保留不改：`.dez` / `.dezpart` 扩展名、旧工程 `format: designElectronics` 读取兼容、MCP 工具名、`DE_*` / `PV_*` 环境变量、用户数据目录、桥接协议字段。
+- 待授权远端迁移：GitHub 仓库名、Pages 与分享 URL、Releases 资产文件名。详见 [docs/BRAND_RENAME.md](docs/BRAND_RENAME.md) 与 [docs/BUILDING.md](docs/BUILDING.md)。
 
 ## 许可与致谢
 
