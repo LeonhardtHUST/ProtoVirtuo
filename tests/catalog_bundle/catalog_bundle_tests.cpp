@@ -392,6 +392,55 @@ void installExportRestart(const Json& baseComponent) {
 // 3. bad member rejects the whole bundle without touching the store
 // ---------------------------------------------------------------------------
 
+void replayAfterPlanLoss(const Json& baseComponent) {
+    const auto oneK = valid(baseComponent).root;
+    const auto tenK = valid(variant(baseComponent, "resistance", "10k", "demo_resistor_10k")).root;
+    Publisher publisher{oneK, tenK};
+    const auto catalog = manifestFor(publisher.registry, "demo_catalog_replay", {oneK->ref(), tenK->ref()});
+
+    Temp temp;
+    const auto root = temp.root / "library";
+    auto store = openStore(root);
+    auto svc = service();
+    auto first = analysisFor(*store, svc, catalog.bytes);
+    CHECK(first.ready);
+    auto installed = install(store, svc, first, "op-catalog-replay");
+    CHECK(installed.ok() && installed.changed());
+    const auto digest = installed.receipt->requestDigest;
+    const auto revision = readView(*store).version.revision;
+
+    // A fresh service has no pinned plan: a retry must still find the durable
+    // receipt under the same operation id (lookup before pin/commit).
+    auto fresh = service();
+    auto replay = installCatalog(*store, fresh, first, "op-catalog-replay");
+    CHECK(replay.ok() && replay.receipt.has_value());
+    CHECK(replay.receipt->requestDigest == digest);
+    // The replayed receipt is the recorded one: it still describes the original
+    // commit, while this call itself performs no new write.
+    CHECK(replay.changed() == installed.receipt->changed);
+    CHECK(replay.receipt->state == CommitState::Committed);
+    CHECK(replay.locator["operation_id"].str() == "op-catalog-replay");
+    CHECK(readView(*store).version.revision == revision);
+
+    // The same id with a different plan must be refused without writing.
+    const auto other = valid(variant(baseComponent, "resistance", "47k", "demo_resistor_47k")).root;
+    auto secondSvc = service();
+    Publisher otherPublisher{oneK, other};
+    const auto otherCatalog = manifestFor(otherPublisher.registry, "demo_catalog_replay_b", {oneK->ref(), other->ref()});
+    auto otherAnalysis = analysisFor(*store, secondSvc, otherCatalog.bytes);
+    CHECK(otherAnalysis.ready);
+    auto reused = installCatalog(*store, secondSvc, otherAnalysis, "op-catalog-replay");
+    CHECK(!reused.ok());
+    CHECK(readView(*store).version.revision == revision);
+
+    // And an id that never committed still needs a live plan: a service without
+    // the pin cannot install, so replay never weakens validation.
+    auto unpinnedService = service();
+    auto unpinned = installCatalog(*store, unpinnedService, otherAnalysis, "op-catalog-never-committed");
+    CHECK(!unpinned.ok());
+    CHECK(readView(*store).version.revision == revision);
+}
+
 void badMember(const Json& baseComponent) {
     const auto oneK = valid(baseComponent).root;
     const auto tenK = valid(variant(baseComponent, "resistance", "10k", "demo_resistor_10k")).root;
@@ -826,6 +875,7 @@ int main(int argc, char** argv) try {
     const Json componentExample = catalogExample["resources"][size_t{0}]["document"];
     manifest(componentExample);
     installExportRestart(componentExample);
+    replayAfterPlanLoss(componentExample);
     badMember(componentExample);
     twoHashes(componentExample);
     builtinConflict(componentExample);

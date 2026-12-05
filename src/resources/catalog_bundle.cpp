@@ -405,13 +405,6 @@ CatalogInstallOutcome installCatalog(LibraryStore& store, ResourceService& servi
         out.validation = issues.report();
         return out;
     }
-    // The pinned batch is the exact bytes/closure that T04 validated during the
-    // preview; the commit never re-parses the request through a second parser.
-    auto batch = service.pin(analysis.plan.id, issues);
-    if (!batch) {
-        out.validation = issues.report();
-        return out;
-    }
     OperationRequest request;
     request.key = OperationKey{LibraryIdentity{store.rootId()}, operationId};
     request.command = kLibraryCommitImportCommand;
@@ -422,7 +415,33 @@ CatalogInstallOutcome installCatalog(LibraryStore& store, ResourceService& servi
     request.planId = analysis.plan.id;
     request.arguments = Json::object();
     ResourceIssues admission;
+    // A lost response or a retry after plan expiry must find the durable receipt
+    // first: the pinned batch may be gone even though the commit already happened.
+    if (auto replay = store.lookup(request.key, admission)) {
+        const auto digest = libraryRequestDigest(request, admission);
+        if (digest && replay->requestDigest && *digest == *replay->requestDigest) {
+            out.receipt = *replay;
+            out.validation = replay->validation;
+            out.locator = catalogOperationLocator(store.rootId(), operationId);
+            DefinitionRef installed;
+            if (replay->result.isObject() && readDefinitionRef(replay->result["ref"], installed))
+                out.package = installed;
+            return out;
+        }
+    }
+    // The pinned batch is the exact bytes/closure that T04 validated during the
+    // preview; the commit never re-parses the request through a second parser.
+    auto batch = service.pin(analysis.plan.id, issues);
+    if (!batch) {
+        out.validation = issues.report();
+        return out;
+    }
     auto receipt = store.commitImport(request, batch, admission);
+    // Release the pinned plan only after a completed commit; a refused admission
+    // (stale/reused id/source change) keeps it so the caller may retry, and the
+    // plan's own expiry still bounds memory.
+    if (receipt && (receipt->state == CommitState::Committed || receipt->state == CommitState::Unchanged))
+        service.forget(analysis.plan.id);
     if (!receipt) {
         out.validation = admission.report();
         return out;
