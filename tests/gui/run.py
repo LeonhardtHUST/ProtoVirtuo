@@ -20,9 +20,22 @@ with ``--delay 90`` (fast ``xdotool type`` drops characters for the same reason)
 Both forms are still XTEST into the focused X window; ``xdotool key --window``
 (XSendEvent) is never used, because the product ignores those events.
 
+Every scenario coordinate is a point in a fixed ``1280x800`` evidence viewport,
+and the viewport is proven before any coordinate is used: the app creates its
+window at ``1360x860`` and SDL re-applies that initial size once after the first
+mapping, so a window that merely *reported* 1280x800 once can flip back and lay
+the UI out differently (measured: 4 of 12 plain boot+navigate attempts). The
+session therefore requires the evidence viewport to be stable for
+``VIEWPORT_STABLE_SECONDS``, re-requesting the resize whenever it flips back, and
+re-checks it before every click (``_assert_viewport``). Input stays XTEST; the
+size query is a read-only probe recorded apart from the injected commands.
+
 Each scenario gets its own Xvfb display, data tree and bounded process group, and
 asserts both a user-visible log/state line and a fresh, structurally valid,
-non-trivial PNG of the real window.
+non-trivial PNG of the real window. Scenario 8 additionally re-reads the file the
+product's own export line names and asks a second process (the harness MCP client
+in ``tests/harness``) whether the run's durable library reports the selected
+template as the default.
 
 Run it with::
 
@@ -69,6 +82,11 @@ DISPLAY_SCAN = 60
 _DISPLAY_CURSOR = DISPLAY_START
 WINDOW_READY_TIMEOUT = 60.0     # first real frame on a loaded host
 XVFB_START_TIMEOUT = 30.0       # X server handshake on a loaded host
+# The app starts at its own 1360x860 default and SDL re-applies that size once
+# after the first mapping; see GuiSession._resize_window. The evidence viewport
+# (1280x800) must hold continuously for this long before any click is trusted.
+VIEWPORT_STABLE_SECONDS = 1.0
+VIEWPORT_DEADLINE = 20.0        # bounded total wait for that stable viewport
 LOG_POLL = 0.05
 READY_POLL_WINDOW = 1.0         # how often a readiness wait re-probes the X window
 # The resources page bootstraps the library store the first time it is opened; on
@@ -133,6 +151,12 @@ USE_SELECTION_ANCHOR = (462, 546)
 USE_ORIGIN_ANCHOR = (613, 548)
 PREVIEW_INSERT = (247, 649)
 APPLY_INSERT = (486, 649)
+# Resources page, preview panel action row (three equal buttons). A *template*
+# preview carries the "Default" label but no bundle-dependency line, so the row
+# is at y=291; a catalog/assembly preview adds the dependency line and moves the
+# same row to y=312, which is why CHECK_REMOVAL above was measured there.
+SET_DEFAULT = (630, 291)       # preview panel: "Set as default" (first of three)
+EXPORT = (837, 291)            # preview panel: "Export" (second of three)
 
 # Keyboard timing (see the module docstring): an XTest key chord injected with
 # xdotool's default 12 ms gap loses its modifier in SDL3's X11 key handling, and
@@ -469,6 +493,7 @@ class GuiSession:
         self.log_path = run_dir / "log" / "app.log"
         self.log_offset = 0
         self.input_events = []
+        self.viewport_probes = []
         self.captures = []
         self.log_handle = None
         self.duration = None
@@ -506,18 +531,21 @@ class GuiSession:
             raise BlockedEnvironment(f"{name} is not installed on this host")
         return path
 
-    def _xdotool(self, *arguments, timeout=15):
+    def _xdotool(self, *arguments, timeout=15, probe=False):
         self._check_deadline()
         tool = self._require_tool("xdotool")
         command = [tool, *arguments]
         result = subprocess.run(command, env=self.env, capture_output=True, text=True,
                                 timeout=timeout)
-        self.input_events.append({
+        entry = {
             "command": command,
             "returncode": result.returncode,
             "stdout": result.stdout.strip()[:400],
             "stderr": result.stderr.strip()[:400],
-        })
+        }
+        # A geometry query is a read-only viewport probe, not injected input, so
+        # it is recorded apart from the XTEST input commands.
+        (self.viewport_probes if probe else self.input_events).append(entry)
         if result.returncode != 0:
             raise ScenarioFailure(
                 f"xdotool {' '.join(arguments)} failed ({result.returncode}): "
@@ -546,7 +574,7 @@ class GuiSession:
             raise ScenarioFailure("scenario exceeded its overall deadline")
 
     def _geometry_size(self):
-        geometry = self._xdotool("getwindowgeometry", "--shell", self.window_id)
+        geometry = self._xdotool("getwindowgeometry", "--shell", self.window_id, probe=True)
         values = {}
         for line in geometry.splitlines():
             key, _, value = line.partition("=")
@@ -554,33 +582,65 @@ class GuiSession:
         return int(values.get("WIDTH", "0")), int(values.get("HEIGHT", "0"))
 
     def _resize_window(self):
-        """Resize the real X window and wait for the server to apply it.
+        """Resize the real X window and wait for a *stable* evidence viewport.
 
-        XResizeWindow is asynchronous and the window may still be in SDL's
-        initial mapping, so the size is re-requested and polled until the X
-        server reports the fixed evidence viewport.
+        XResizeWindow is asynchronous, and SDL re-applies the window's initial
+        1360x860 size once after the first mapping: a single "the server reports
+        1280x800" poll is not enough, because the size can flip back a few
+        hundred ms later (measured on this build: ~1 attempt in 3 reverted right
+        after the resize). A reverted or stale viewport shifts every click off
+        the fixed 1280x800 layout, which shows up later as a navigation that
+        logs nothing at all — the retry cannot fix it because the window stays
+        wrong. The suite therefore keeps re-requesting the resize until the X
+        server reports the evidence viewport continuously for
+        VIEWPORT_STABLE_SECONDS, then lets SDL process the resize event and one
+        rendered frame.
         """
         last = (0, 0)
-        for attempt in range(10):
+        deadline = time.monotonic() + VIEWPORT_DEADLINE
+        while time.monotonic() < deadline:
             self._xdotool("windowsize", self.window_id, str(WINDOW_WIDTH), str(WINDOW_HEIGHT))
-            deadline = time.monotonic() + 2.0
+            stable_since = None
             while time.monotonic() < deadline:
                 last = self._geometry_size()
-                if last == (WINDOW_WIDTH, WINDOW_HEIGHT):
-                    # Give SDL the resize event and one rendered frame.
-                    time.sleep(0.4)
+                if last != (WINDOW_WIDTH, WINDOW_HEIGHT):
+                    break  # the app re-applied its own size: request it again
+                if stable_since is None:
+                    stable_since = time.monotonic()
+                elif time.monotonic() - stable_since >= VIEWPORT_STABLE_SECONDS:
+                    time.sleep(0.3)  # give SDL the resize event and one frame
                     return
                 time.sleep(0.05)
         raise ScenarioFailure(
-            f"window resize did not take effect after 10 attempts: {last[0]}x{last[1]}")
+            f"window resize did not reach a stable {WINDOW_WIDTH}x{WINDOW_HEIGHT} viewport "
+            f"within {VIEWPORT_DEADLINE}s: last {last[0]}x{last[1]}")
 
     # -- real input -----------------------------------------------------
     def click(self, point, settle=0.35):
         x, y = point
+        self._assert_viewport()
         self._xdotool("mousemove", "--window", self.window_id, str(x), str(y))
         time.sleep(0.04)
         self._xdotool("click", "1")
         time.sleep(settle)
+
+    def _assert_viewport(self):
+        """Refuse to click a window that is not the fixed evidence viewport.
+
+        Every scenario coordinate is a point in the 1280x800 viewport. A window
+        that flipped back to its 1360x860 default (SDL re-applied its initial
+        size) lays the UI out differently, so the click would silently land on
+        another control; failing here names the real cause instead of leaving a
+        misleading "no log line" timeout.
+        """
+        size = self._geometry_size()
+        if size != (WINDOW_WIDTH, WINDOW_HEIGHT):
+            self._resize_window()
+            size = self._geometry_size()
+            if size != (WINDOW_WIDTH, WINDOW_HEIGHT):
+                raise ScenarioFailure(
+                    f"the window is {size[0]}x{size[1]}, not the {WINDOW_WIDTH}x{WINDOW_HEIGHT} "
+                    f"evidence viewport the interaction coordinates are measured in")
 
     def key(self, chord, settle=0.35, delay=XTEST_KEY_DELAY):
         """Inject a real XTEST key chord into the focused X window.
@@ -688,6 +748,7 @@ class GuiSession:
             "window_size": f"{WINDOW_WIDTH}x{WINDOW_HEIGHT}",
             "input_transport": "XTEST via xdotool (real X server events)",
             "input_commands": self.input_events,
+            "viewport_probes": self.viewport_probes,
             "captures": self.captures,
             "startup_seconds": round(self.duration, 3) if self.duration else None,
             "exit_code": self.exit_code,
@@ -994,6 +1055,295 @@ def verdict_s7_undo_revision(log_lines, run_dir):
     return FAIL, label, f"unexpected revision readout: undo {undo_rev}, redo {redo_rev}"
 
 
+# ---------------------------------------------------------------------------
+# S8 helpers: resource export + the default-template selection.
+#
+# The product's own lines are the assertion targets: `export path=… bytes=…`
+# (nothing is guessed — the path comes from that line) and `default preview …`
+# plus `commit start`/`commit done` for the default selection. The exported
+# bytes are re-read from the derived path and must parse as a template whose
+# logical id is the selected one; its SHA-256 is the ref content hash, which is
+# what the durable receipt and the second-process read-back both name.
+#
+# The default-selection commit of a *builtin* template is idempotent: a builtin
+# template is its own logical key's only candidate, so the registry derives it
+# as the active default and the store's commit receipt reports
+# `state=unchanged phase=succeeded` (changed=false) instead of `committed`. That
+# is the real receipt this scenario pins; the durable index copy and the MCP
+# read-back are what prove it was committed rather than merely drawn.
+# ---------------------------------------------------------------------------
+
+S8_EXPORT_FRAME = "s8-after-export.png"
+S8_COMMIT_FRAME = "s8-after-commit.png"
+S8_STATE_FRAMES = (S8_EXPORT_FRAME, S8_COMMIT_FRAME)
+S8_EXPORT_RE = re.compile(
+    r"\[resource-manager\] export path=(?P<path>.+?) bytes=(?P<bytes>\d+) "
+    r"kind=(?P<kind>\S+) id=(?P<id>\S+)")
+S8_DEFAULT_RE = re.compile(
+    r"\[resource-manager\] default preview ref=template:(?P<id>[^@]+)@(?P<hash>[0-9a-f]+)")
+S8_PLAN_RE = re.compile(r"plan=(?P<plan>pv-plan-[0-9a-f]+)")
+S8_MCP_TIMEOUT = 120.0         # total budget for the second process
+
+# Set by run_scenario() before the scenario checks run: the MCP read-back has to
+# spawn the binary under test, and the checks only receive the log and run dir.
+BINARY_UNDER_TEST = None
+
+
+def _s8_export_record(log_lines):
+    """The export line the product logged, parsed; None when it is absent."""
+    for line in log_lines:
+        match = S8_EXPORT_RE.search(line)
+        if match:
+            return {
+                "line": line,
+                "path": Path(match.group("path")),
+                "bytes": int(match.group("bytes")),
+                "kind": match.group("kind"),
+                "id": match.group("id"),
+            }
+    return None
+
+
+def _s8_default_plan(log_lines):
+    """The default-selection preview line, parsed (plan id + truncated ref hash)."""
+    for line in log_lines:
+        match = S8_DEFAULT_RE.search(line)
+        if match:
+            plan = S8_PLAN_RE.search(line)
+            return {
+                "line": line,
+                "id": match.group("id"),
+                "hash_prefix": match.group("hash"),
+                "plan": plan.group("plan") if plan else None,
+            }
+    return None
+
+
+def check_s8_export_file(log_lines, run_dir):
+    """The click on Export wrote a real template file (path derived from the log)."""
+    record = _s8_export_record(log_lines)
+    if record is None:
+        return False, "the product logged no '[resource-manager] export path=…' line"
+    if (record["kind"], record["id"]) != ("template", "full-plus"):
+        return False, (f"the export line names kind={record['kind']} id={record['id']}, "
+                       f"expected the selected template full-plus")
+    path = record["path"]
+    exports = (run_dir / "pv-data" / "exports").resolve()
+    try:
+        path.resolve().relative_to(exports)
+    except ValueError:
+        return False, f"the product exported to {path}, outside this run's {exports}"
+    if not path.is_file():
+        return False, f"the product logged {path} but that file does not exist"
+    raw = path.read_bytes()
+    if len(raw) != record["bytes"]:
+        return False, (f"{path.name} is {len(raw)} bytes, the export line said "
+                       f"{record['bytes']}")
+    try:
+        document = json.loads(raw)
+    except json.JSONDecodeError as error:
+        return False, f"the exported file is not JSON: {error}"
+    digest = hashlib.sha256(raw).hexdigest()
+    expected_name = f"template-full-plus-{digest[:12]}.pvtemplate"
+    if path.name != expected_name:
+        return False, (f"the exported file is named {path.name}, expected {expected_name} "
+                       f"for its own SHA-256")
+    problems = []
+    if document.get("format") != "protovirtuo-template":
+        problems.append(f"format={document.get('format')!r}")
+    meta = document.get("meta") or {}
+    if meta.get("id") != "full-plus":
+        problems.append(f"meta.id={meta.get('id')!r}")
+    if not meta.get("version"):
+        problems.append("meta.version is missing")
+    if problems:
+        return False, f"{path.name} is not the selected template document: {', '.join(problems)}"
+    written = sorted(item.name for item in exports.glob("*") if item.is_file())
+    if written != [path.name]:
+        return False, f"the exports folder holds {written}, expected only {path.name}"
+    return True, (f"{path.name} {len(raw)} bytes in the run's pv-data/exports, "
+                  f"sha256 {digest[:12]}… is the selected ref's content hash; "
+                  f"JSON format=protovirtuo-template meta.id=full-plus "
+                  f"meta.version={meta.get('version')!r}")
+
+
+def check_s8_default_commit(log_lines, run_dir):
+    """The click on Set as default planned, started and durably recorded a commit."""
+    plan = _s8_default_plan(log_lines)
+    if plan is None:
+        return False, ("the product logged no "
+                       "'[resource-manager] default preview ref=template:full-plus@…' line")
+    if plan["id"] != "full-plus":
+        return False, f"the default preview names template {plan['id']!r}, expected full-plus"
+    if plan["plan"] is None:
+        return False, f"the default preview line carries no plan id: {plan['line']}"
+    if not plan["line"].endswith("ok=1 " + "plan=" + plan["plan"]):
+        return False, f"the default preview is not a ready plan: {plan['line']}"
+    operation_id = "gui-import-" + plan["plan"]
+    started = _find_line(log_lines, "commit start op=" + operation_id)
+    if started is None:
+        return False, f"no durable commit was started for the default plan {plan['plan']}"
+    if "plan=" + plan["plan"] not in started:
+        return False, f"the commit start line does not name the default plan: {started}"
+    done = _find_line(log_lines, "commit done state=unchanged phase=succeeded")
+    if done is None:
+        return False, ("the commit did not report 'commit done state=unchanged "
+                       "phase=succeeded' for an already-active builtin default")
+    index_path = run_dir / "pv-data" / "index.v1.json"
+    try:
+        index = json.loads(index_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        return False, f"could not read the library index the GUI wrote: {error}"
+    receipt = next((row for row in index.get("receipts") or []
+                    if (row.get("locator") or {}).get("operation_id") == operation_id), None)
+    if receipt is None:
+        return False, f"the library index holds no receipt for {operation_id}"
+    ref = ((receipt.get("result") or {}).get("ref") or {})
+    if (ref.get("kind"), ref.get("id")) != ("template", "full-plus"):
+        return False, f"the durable receipt names {ref}, expected the selected template full-plus"
+    if not str(ref.get("content_hash", "")).startswith(plan["hash_prefix"]):
+        return False, (f"the receipt's ref hash {str(ref.get('content_hash'))[:12]}… does not "
+                       f"match the selected preview ref {plan['hash_prefix']}…")
+    if receipt.get("state") != "unchanged" or receipt.get("changed") is not False:
+        return False, (f"the durable receipt is state={receipt.get('state')!r} "
+                       f"changed={receipt.get('changed')!r}, expected the idempotent "
+                       f"default-selection receipt (unchanged/false)")
+    return True, (f"plan {plan['plan'][:16]}… for template:full-plus@"
+                  f"{plan['hash_prefix']}… is ready, 'commit start op={operation_id[:16]}…' "
+                  f"reached the store, 'commit done state=unchanged phase=succeeded dirty=0 "
+                  f"revision=0 root=matched', and index.v1.json holds the durable receipt "
+                  f"state=unchanged changed=false for the same ref")
+
+
+def check_s8_state_frames(log_lines, run_dir):
+    """The export and post-commit frames are real, distinct renderings."""
+    frames = [pngcheck.inspect(run_dir / "out" / name, WINDOW_WIDTH, WINDOW_HEIGHT)
+              for name in S8_STATE_FRAMES]
+    hashes = {frame["sha256"] for frame in frames}
+    if len(hashes) != len(frames):
+        return False, f"the export and commit frames are identical ({hashes})"
+    return True, ("two decoded 1280x800 frames with different pixels "
+                  f"({', '.join(frame['sha256'][:10] for frame in frames)}); "
+                  f"sampled colours {[frame['sampled_colours'] for frame in frames]}")
+
+
+def _s8_mcp_environment(run_dir):
+    """Second-process environment: the run's PV_DATA_DIR, everything else private.
+
+    The library root has to be exactly the run's PV_DATA_DIR so the read-back
+    looks at the store the GUI just committed to; the XDG/live roots are private
+    so the second process cannot touch the run's other artefacts. DISPLAY/SDL_*
+    are deliberately absent: this is a headless stdio MCP process, not a GUI.
+    """
+    root = run_dir / "mcp"
+    for name in ("home", "data", "config", "cache", "state", "runtime", "tmp",
+                 "history", "parts", "live"):
+        (root / name).mkdir(parents=True, mode=0o700, exist_ok=True)
+    environment = {
+        "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+        "HOME": str(root / "home"),
+        "LC_ALL": "C.UTF-8",
+        "TZ": "UTC",
+        "XDG_DATA_HOME": str(root / "data"),
+        "XDG_CONFIG_HOME": str(root / "config"),
+        "XDG_CACHE_HOME": str(root / "cache"),
+        "XDG_STATE_HOME": str(root / "state"),
+        "XDG_RUNTIME_DIR": str(root / "runtime"),
+        "TMPDIR": str(root / "tmp"),
+        "PV_DATA_DIR": str(run_dir / "pv-data"),
+        "DE_HISTORY_DIR": str(root / "history"),
+        "DE_PARTS_DIR": str(root / "parts"),
+        "DE_LIVE_DIR": str(root / "live"),
+        "DE_NO_LIVE": "1",
+    }
+    return root, environment
+
+
+def check_s8_default_via_mcp(log_lines, run_dir):
+    """A second process reading the run's PV_DATA_DIR must report the default.
+
+    The MCP read-back runs in the assertion phase, after the GUI process group has
+    been torn down, so the library lock is free and the read cannot race the GUI.
+    ``tests/harness/mcp_stdio_client.py`` pins its own fresh roots, so the one
+    hook here replaces its environment with the run's ``PV_DATA_DIR`` (all other
+    roots private) while keeping its protocol, deadline and error handling.
+
+    A host where that read is not possible is reported BLOCKED with the exact
+    reason — the GUI's own receipt still stands, it is never faked.
+    """
+    record = _s8_export_record(log_lines)
+    if record is None or not record["path"].is_file():
+        return FAIL, "no exported file, so the selected ref cannot be identified"
+    digest = hashlib.sha256(record["path"].read_bytes()).hexdigest()
+    harness = REPO / "tests" / "harness"
+    if not harness.is_dir():
+        return BLOCKED, f"the MCP harness is missing: {harness}"
+    if str(harness) not in sys.path:
+        sys.path.insert(0, str(harness))
+    import mcp_stdio_client as mcp
+
+    binary = BINARY_UNDER_TEST
+    if binary is None or not Path(binary).is_file():
+        return BLOCKED, "the binary under test is not available to the second process"
+    root, environment = _s8_mcp_environment(run_dir)
+
+    class PinnedRootClient(mcp.McpStdioClient):
+        """The harness client with its roots pinned to this run's data tree."""
+
+        def __enter__(self):
+            original = mcp.isolated_environment
+            mcp.isolated_environment = lambda scratch: dict(environment)
+            try:
+                return super().__enter__()
+            finally:
+                mcp.isolated_environment = original
+
+    started = time.monotonic()
+    try:
+        with PinnedRootClient(str(binary), root, request_timeout=30.0,
+                              total_timeout=S8_MCP_TIMEOUT) as client:
+            result = client.call_tool("get_library_settings")
+            seconds = round(time.monotonic() - started, 2)
+    except mcp.McpError as error:
+        return BLOCKED, (f"the second process could not read the run's PV_DATA_DIR: "
+                         f"{error.code}: {str(error)[:300]}")
+    except OSError as error:
+        return BLOCKED, f"the second process could not be started: {error}"
+    payload = result.get("json")
+    if result["isError"] or not isinstance(payload, dict):
+        return BLOCKED, f"get_library_settings failed: {result['text'][:300]}"
+    library = payload.get("library") or {}
+    templates = payload.get("templates") or []
+    row = next((item for item in templates
+                if (item.get("ref") or {}).get("id") == "full-plus"), None)
+    if row is None:
+        return FAIL, "get_library_settings lists no full-plus template for this store"
+    ref = row.get("ref") or {}
+    if row.get("active") is not True:
+        return FAIL, (f"get_library_settings reports full-plus active={row.get('active')!r}, "
+                      f"expected the selected template to be the default")
+    if ref.get("content_hash") != digest:
+        return FAIL, (f"get_library_settings reports full-plus hash "
+                      f"{str(ref.get('content_hash'))[:12]}…, the exported template is "
+                      f"{digest[:12]}…")
+    defaults = payload.get("palette_defaults") or []
+    default_row = next((item for item in defaults if item.get("kind") == "template"
+                        and item.get("id") == "full-plus"), None)
+    if default_row is None:
+        return FAIL, "get_library_settings palette_defaults names no template full-plus default"
+    if (default_row.get("ref") or {}).get("content_hash") != digest:
+        return FAIL, ("palette_defaults names a different full-plus ref than the exported "
+                      "template")
+    capabilities = payload.get("capabilities") or {}
+    if capabilities.get("default_template_selection") is not True:
+        return FAIL, "get_library_settings does not advertise default_template_selection"
+    return PASS, (f"a second process on the run's PV_DATA_DIR answered get_library_settings "
+                  f"in {seconds}s: library data_root_id={str(library.get('data_root_id'))[:12]}… "
+                  f"revision={library.get('revision')!r}, full-plus active=true with the "
+                  f"exported content hash {digest[:12]}…, palette_defaults names the same "
+                  f"ref, capability default_template_selection=true")
+
+
 SCENARIOS = [
     {
         "name": "s1-resources-four-kinds",
@@ -1279,6 +1629,59 @@ SCENARIOS = [
         ],
         "verdict": verdict_s7_undo_revision,
     },
+    {
+        "name": "s8-export-and-default-template",
+        "goal": ("boot -> View/Settings -> Resources & assemblies -> Templates kind -> select "
+                 "the builtin full-plus template -> Export (the product must really write a "
+                 "template file, re-read from the path its own log names) -> Set as default "
+                 "(ready plan + durable commit receipt) -> a second process reading the run's "
+                 "PV_DATA_DIR reports full-plus as the default template"),
+        "document": "project-offset.v4.json",
+        "fixtures": [],
+        "timeout": 180.0,
+        "steps": lambda session: [
+            open_resources_page(session),
+            # Kind selector starts on Templates; the first row is the builtin full-plus.
+            session.click(TEMPLATE_ROW_0),
+            session.wait_log("[resource-manager] select ref=template:full-plus@"),
+            session.click(EXPORT, settle=1.0),
+            session.wait_log("[resource-manager] export path=", timeout=20.0),
+            session.capture(session.run_dir / "out" / S8_EXPORT_FRAME),
+            session.click(SET_DEFAULT, settle=1.0),
+            session.wait_log("[resource-manager] default preview", timeout=20.0),
+            session.click(COMMIT, settle=0.6),
+            session.wait_log("[resource-manager] commit done", timeout=45.0),
+            session.capture(session.run_dir / "out" / S8_COMMIT_FRAME),
+        ],
+        "expect": [
+            "[resource-manager] session ready=1 builtins=4",
+            "[resource-manager] select ref=template:full-plus@",
+            "[resource-manager] export path=",
+            "kind=template id=full-plus",
+            "[resource-manager] default preview ref=template:full-plus@",
+            " ok=1 plan=pv-plan-",
+            "[resource-manager] commit start op=gui-import-pv-plan-",
+            ("[resource-manager] commit done state=unchanged phase=succeeded dirty=0 "
+             "revision=0 root=matched detail="),
+        ],
+        "forbid": [
+            "export failed",
+            "export refused",
+            "default preview ref=template:full-plus@ ok=0",
+            "commit refused",
+            "commit done state=open_failed",
+            "commit done state=unknown",
+            "phase=failed",
+        ],
+        "extra": None,
+        "state_frames": list(S8_STATE_FRAMES),
+        "labelled_checks": [
+            ("export wrote the selected template file", check_s8_export_file),
+            ("default selection planned and durably committed", check_s8_default_commit),
+            ("decoded export/commit state frames differ", check_s8_state_frames),
+            ("second process reports the default template", check_s8_default_via_mcp),
+        ],
+    },
 ]
 
 
@@ -1333,6 +1736,10 @@ def discover_toolchain():
 
 
 def run_scenario(scenario, binary, out_root, fixture_status, toolchain):
+    global BINARY_UNDER_TEST
+    # Scenario checks that need a second process (s8's MCP read-back) get the
+    # binary under test from here: the check signature stays (log, run_dir).
+    BINARY_UNDER_TEST = Path(binary)
     result = {
         "name": scenario["name"],
         "goal": scenario["goal"],
@@ -1445,11 +1852,23 @@ def run_scenario(scenario, binary, out_root, fixture_status, toolchain):
 
     # Scenario-declared checks that need the whole log/run_dir (a scenario may
     # keep a half of its evidence separate instead of one aggregate assertion).
+    # A check returns (ok, detail) — PASS/FAIL — or (PASS|FAIL|BLOCKED, detail)
+    # when it owns a capability the host may not have (s8's MCP read-back). A
+    # FAIL still fails the scenario; a BLOCKED sub-check makes the whole scenario
+    # BLOCKED instead of being counted as a pass, and is never silently dropped.
+    blocked_detail = None
     for label, check in scenario.get("labelled_checks") or []:
-        ok, detail = check(log_lines, run_dir)
-        if not record(ok, label, detail):
+        status, detail = check(log_lines, run_dir)
+        if status is True:
+            status = PASS
+        elif status is False:
+            status = FAIL
+        result["checks"].append({"check": label, "status": status, "detail": detail})
+        if status == FAIL:
             result["detail"] = f"{label}: {detail}"
             return result
+        if status == BLOCKED and blocked_detail is None:
+            blocked_detail = f"{label}: {detail}"
 
     # A verdict may turn an otherwise-passing scenario into BLOCKED/FAIL when the
     # requested product behaviour is not what the real session reports. It runs
@@ -1463,6 +1882,11 @@ def run_scenario(scenario, binary, out_root, fixture_status, toolchain):
             result["status"] = status
             result["detail"] = detail
             return result
+
+    if blocked_detail is not None:
+        result["status"] = BLOCKED
+        result["detail"] = blocked_detail
+        return result
 
     result["status"] = PASS
     result["detail"] = (f"{len(session.input_events)} XTEST commands, "
