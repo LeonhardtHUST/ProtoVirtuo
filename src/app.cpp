@@ -752,6 +752,17 @@ void App::openDialog() {
     });
 }
 
+void App::importFritzingDialog(bool asLook) {
+#ifdef __EMSCRIPTEN__
+    webPickFile(".fzpz,.fzp");
+    return;
+#endif
+    fritzingAsLook = asLook;
+    const SDL_DialogFileFilter f[] = {{tr("filter.partfile").c_str(), "fzpz;fzp"}};
+    auto* ctx = new DialogCtx{this, [this](const std::string& p) { importFritzing(p); }, nullptr};
+    SDL_ShowOpenFileDialog(dialogCallback, ctx, win, f, 1, documentsDir().c_str(), false);
+}
+
 void App::importPartDialog() {
 #ifdef __EMSCRIPTEN__
     webPickFile(".dezpart,.json");

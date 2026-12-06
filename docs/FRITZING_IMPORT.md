@@ -229,3 +229,11 @@
 - 导入对话框：完整署名、来源、许可原文、warning 清单（一次性核对）。
 - 属性面板：常驻摘要 + "使用自身外观"按钮（分享前可查证、可撤销）。
 - 理由：许可是分享时的法律信息，需要常驻可查；导入瞬间则需要完整上下文帮助判断是否接受。两者不重复劳动，共用同一份 `PartSkin` 元数据。
+
+## 14. 实施进展（2026-12-06）
+
+- **P0 MESH**：已合入（`Prim::MESH`，`c3705b6`）。
+- **P0 派生资源 + 门禁修复**：已合入（PR #7 建模；PR #10 修 load/save 门禁、闭包键名、版本写入、compatibility 与 geometry_properties 规则）。
+- **P1 解析器**：已合入（`src/fritzing.*`，PR #9；Windows 的 `M_PI` 问题已修）。
+- **P2 导入器**：本 PR——`src/fritzing_import.*`（pin 匹配、派生描述符、作为新零件）、`File ▸ Import Part (.fzpz)`、`Part ▸ Use a Part Look / Use Own Look`、`--import-fritzing` CLI、en/zh-CN 文案、`pv_fritzing_import_cli` 端到端测试。
+- **仍待做**：用 ≥5 个真实社区 `.fzpz` 做抽样回归（SVG 覆盖度）；"装入用户库"（走 `.dezpart`，需组件版本支持 MESH）；`.dezpart` 的组件版本 4 写入（当前组件仍是 3，MESH 只随工程 v5 出现）。

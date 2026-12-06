@@ -69,6 +69,7 @@ set(DE_SOURCES
   src/sim.cpp
   src/probe.cpp
   src/fritzing.cpp
+  src/fritzing_import.cpp
   src/arduino.cpp
   src/export.cpp
   src/spice_tests.cpp
@@ -94,6 +95,7 @@ set(DE_SOURCES
   src/panels_ai.cpp
   src/partdata.cpp
   src/partmodels.cpp
+  src/app_fritzing.cpp
   src/resources/resource_types.h
   src/commands/command_types.h
   src/image.cpp
@@ -286,6 +288,13 @@ if(NOT CMAKE_CROSSCOMPILING)
     target_include_directories(pv_fritzing_parser_test PRIVATE src)
     add_test(NAME pv_fritzing_parser COMMAND pv_fritzing_parser_test)
     set_tests_properties(pv_fritzing_parser PROPERTIES TIMEOUT 60)
+    find_package(Python3 QUIET COMPONENTS Interpreter)  # the CLI end-to-end test needs it
+    if(Python3_Interpreter_FOUND)
+      add_test(NAME pv_fritzing_import_cli
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/fritzing/import_cli_test.py"
+                $<TARGET_FILE:${DE_TARGET}> "${CMAKE_CURRENT_SOURCE_DIR}")
+      set_tests_properties(pv_fritzing_import_cli PROPERTIES TIMEOUT 180)
+    endif()
 
     add_executable(pv_json_roundtrip_test tests/json/roundtrip.cpp src/json.cpp)
     target_include_directories(pv_json_roundtrip_test PRIVATE src)
