@@ -1592,7 +1592,7 @@ void licenseTests(int& failures) {
               texts["THIRD_PARTY_NOTICES.md"].find("CC0") != std::string::npos &&
               texts["THIRD_PARTY_NOTICES.md"].find("Google") != std::string::npos,
           "embedded notices include font, video and image-library license texts", failures);
-    check(texts["CREDITS.md"].find("https://github.com/LeonhardtHUST/designElectronics") != std::string::npos &&
+    check(texts["CREDITS.md"].find("https://github.com/LeonhardtHUST/ProtoVirtuo") != std::string::npos &&
               texts["CREDITS.md"].find("https://github.com/rORrEtboLt/designElectronics") != std::string::npos,
           "credits identify this fork separately from the upstream project", failures);
     App app;
