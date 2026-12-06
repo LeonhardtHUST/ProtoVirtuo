@@ -35,6 +35,7 @@
 #include "mcp.h"
 #include "ngspice_backend.h"
 #include "partmodels.h"
+#include "resources/resource_validation.h"
 #include "settings.h"
 #include "toml.h"
 
@@ -3629,10 +3630,23 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
         if (a == "--share-fragment") {  // print the "#d=…" link fragment for a .dez (or an example index)
             std::string arg = next();
             App tmp;
-            if (!arg.empty() && std::isdigit((unsigned char)arg[0])) examples()[(size_t)std::atoi(arg.c_str()) % examples().size()].build(tmp.doc);
-            else if (!tmp.doc.deserialize(readTextFile(arg), nullptr)) return SDL_APP_FAILURE;
-            if (i + 1 < argc && std::string(argv[i + 1]) == "--json") printf("%s\n", tmp.doc.compactJson().c_str());
-            else printf("%s\n", tmp.shareFragment().c_str());
+            if (!arg.empty() && std::isdigit((unsigned char)arg[0])) {
+                const size_t index = (size_t)std::atoi(arg.c_str()) % examples().size();
+                examples()[index].build(tmp.doc);
+                // A CLI-generated share link must be reproducible: pin the
+                // example's identity instead of a per-process random uid.
+                tmp.doc.uid = pv::sha256("example:" + std::to_string(index)).substr(0, 32);
+            } else if (!tmp.doc.deserialize(readTextFile(arg), nullptr)) {
+                return SDL_APP_FAILURE;
+            }
+            if (i + 1 < argc && std::string(argv[i + 1]) == "--json") {
+                // The fragment packs the post-normalisation document, so the
+                // comparison JSON must go through the same wire-end sync.
+                tmp.doc.syncWireEnds();
+                printf("%s\n", tmp.doc.compactJson().c_str());
+            } else {
+                printf("%s\n", tmp.shareFragment().c_str());
+            }
             return SDL_APP_SUCCESS;
         }
         if (a == "--export-logo") return exportLogo(next()) == 0 ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
