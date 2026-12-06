@@ -313,7 +313,7 @@ static void compatibility(const Json& comp) {
     expect(parse(R"({"meta":{},"type":"foo"})"),"UNSUPPORTED_FORMAT");
     expect(parse(R"({"block":"raw"})"),"UNSUPPORTED_FORMAT");
     bad = legacy; bad.set("format","unknown"); expect(bad,"UNSUPPORTED_FORMAT");
-    bad = wrapper; bad.set("version",3); expect(bad,"UNSUPPORTED_VERSION");
+    bad = wrapper; bad.set("version",4); expect(bad,"UNSUPPORTED_VERSION");
     expect(snapshot->projection(),"LEGACY_ALIAS_RESERVED");
     opts.allowResolvedLegacy = true;
     CHECK(valid(snapshot->projection(),opts).root->ref() == snapshot->ref());

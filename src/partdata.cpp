@@ -563,6 +563,9 @@ bool isDataType(const std::string& type) {
 std::string padProblem(const PartDef& d) {
     std::set<std::string> ids;
     for (auto& p : d.pins) if (!ids.insert(p.id).second) return "duplicate pin id " + p.id;
+    // A part without a PCB view (imported breadboard-only artwork) has no pads to
+    // compare: every pin would sit at the default PCB position and look overlapped.
+    if (!d.inView(PCB)) return "";
     auto joined = [&](size_t i, size_t j) {
         for (auto& b : d.buses)
             if (std::find(b.begin(), b.end(), (int)i) != b.end() && std::find(b.begin(), b.end(), (int)j) != b.end()) return true;

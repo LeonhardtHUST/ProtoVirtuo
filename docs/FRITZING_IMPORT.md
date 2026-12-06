@@ -236,4 +236,4 @@
 - **P0 派生资源 + 门禁修复**：已合入（PR #7 建模；PR #10 修 load/save 门禁、闭包键名、版本写入、compatibility 与 geometry_properties 规则）。
 - **P1 解析器**：已合入（`src/fritzing.*`，PR #9；Windows 的 `M_PI` 问题已修）。
 - **P2 导入器**：本 PR——`src/fritzing_import.*`（pin 匹配、派生描述符、作为新零件）、`File ▸ Import Part (.fzpz)`、`Part ▸ Use a Part Look / Use Own Look`、`--import-fritzing` CLI、en/zh-CN 文案、`pv_fritzing_import_cli` 端到端测试。
-- **仍待做**：用 ≥5 个真实社区 `.fzpz` 做抽样回归（SVG 覆盖度）；"装入用户库"（走 `.dezpart`，需组件版本支持 MESH）；`.dezpart` 的组件版本 4 写入（当前组件仍是 3，MESH 只随工程 v5 出现）。
+- **2026-12-06 补充**：`.dezpart` 在含 MESH 时写版本 3（读取接受 1–3，旧构建明确拒绝）；导入结果对话框可"加入零件库"，CLI `--install` 同能力；`pv_fritzing_import_cli` 覆盖安装与版本。仍待做：真实社区 `.fzpz` 抽样回归（进行中）。

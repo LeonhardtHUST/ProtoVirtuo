@@ -397,7 +397,7 @@ public:
             else if (discriminator == "assembly") kind = ResourceKind::AssemblyBundle;
             else { c_.require(false,pointerChild(p,"kind"),"BUNDLE_KIND"); return {}; }
         } else if (options_.allowLegacyComponent && !closureRow && format == "designElectronics-part") {
-            kind = ResourceKind::Component; legacy = true; maxVersion = 2;
+            kind = ResourceKind::Component; legacy = true; maxVersion = 3;  // 3: MESH artwork
         } else if (options_.allowLegacyComponent && !closureRow && !source.has("format") && !source.has("version") && barePart(source)) {
             kind = ResourceKind::Component; legacy = bare = true;
         } else { c_.require(false,pointerChild(p,"format"),"UNSUPPORTED_FORMAT"); return {}; }
