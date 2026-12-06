@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic, dependency-free no-model replay runner (T18, benchmark v1.0.0).
+"""Deterministic, dependency-free no-model replay runner (T18, benchmark v1.1.0).
 
 What it does, in order:
 
@@ -48,7 +48,7 @@ DEFAULT_TRANSCRIPTS = HERE / "transcripts"
 DEFAULT_FIXTURES = HERE
 PREREGISTRATION = HERE / "PREREGISTRATION.md"
 PROTOCOL_VERSION = "2025-06-18"
-TASK_SET_VERSION = "1.0.0"
+TASK_SET_VERSION = "1.1.0"
 NOT_RUN_REASON = "NO_MODEL_EXECUTION_AUTHORIZED"
 FORBIDDEN_MODULES = {
     "openai", "anthropic", "google.generativeai", "cohere", "mistralai",
@@ -965,7 +965,7 @@ def main(argv=None):
         "frozen": {
             "preregistration": {
                 "path": "benchmarks/protovirtuo/PREREGISTRATION.md",
-                "version": "1.0.0",
+                "version": "1.1.0",
                 "sha256": prereg_sha,
             },
             "tasks": [{"id": task["id"],

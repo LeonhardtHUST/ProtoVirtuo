@@ -7,8 +7,8 @@
   "frozen": {
     "preregistration": {
       "path": "benchmarks/protovirtuo/PREREGISTRATION.md",
-      "sha256": "c42a7305a87fca476801542c28ea9275a92d3fe70acc2511b90489f7f8b27215",
-      "version": "1.0.0"
+      "sha256": "4a06874c265c2be557ede887217bffa0a2f576284ff11147aa8c387e0fad62c2",
+      "version": "1.1.0"
     },
     "tasks": [
       {
@@ -50,39 +50,39 @@
     ],
     "transcripts": [
       {
-        "sha256": "c27cd7581aaf91f344bff7541e8675afe0ceeac52307efa49a726e1b47df6e8e",
+        "sha256": "2811c09efabb4d75cb45160c4c7d9e07b7ba37f99a0b8824bedc1f92aa42295d",
         "task": "D01-rejected-insert-speculative-ids"
       },
       {
-        "sha256": "71091d52b2d8cd50aaccb1ab30eeefbd10703befd28098132fbc4dfbeb8db4fb",
+        "sha256": "47b7b650140aa37fa10a8e6abf236080195f57cf323ba4337383fe6b8f847c38",
         "task": "D02-durable-uninstall"
       },
       {
-        "sha256": "37f6ec59917364424058919bd7d041663ab62772b88af35fdf628246f9f7e0bd",
+        "sha256": "911f7aa232fbed29038031a2f685034c88c1448cf0b340ff02a0dd8359854462",
         "task": "P01-blink-simulate-save"
       },
       {
-        "sha256": "70e8154b4140c85ab5c62249437521a36187138f0e123c5c8388806a255a4d50",
+        "sha256": "dd05028439e5622ac93908af1c0bddd051f6bc933a1da06a79b9537503cfa094",
         "task": "P02-legacy-named-net-migration"
       },
       {
-        "sha256": "739e61a5e199eda6ae2941a51e2ba98d1b4846a10654dd2e41c2334257ca5287",
+        "sha256": "ce1467c75b16452f5bf5f5a214f26284f414e82702406c0da93abb631bfeeee1",
         "task": "P03-library-import-receipt"
       },
       {
-        "sha256": "83b205470ed4fc63cff293cb5f5b60030aee4b2ac915e49f59491c832c0218aa",
+        "sha256": "0b18551d1996f6ffd25879920c927dec1dea3842a918bd79456df9b96201f35b",
         "task": "P04-stale-operation-retry"
       },
       {
-        "sha256": "e8b752a98d7ae0866ac21ab94c7264f1a495bface90e6ac86a13293aae148a4f",
+        "sha256": "6b08e8575363fb97f6e6514b7fd83ef8b407e852b19cd12a5ff58d3a0b958f7c",
         "task": "P05-assembly-capture-insert-undo"
       },
       {
-        "sha256": "7782c57b82ca61486e7dd4993182be1cac0359d1d5c3aaf8be5b3f207e001433",
+        "sha256": "2715b73f3f00cccd134791bbcf2fcf1b6c945ff75be9992638cabd3e53649e77",
         "task": "P06-bundle-insert-occupied-hole"
       },
       {
-        "sha256": "40519186b87f26207c7da2978bf2310f13e003e5da683fd81d6f426fd0a3c004",
+        "sha256": "34403c7ff105b39388ec41538f40517eac7a1c97a5850bb57180490ada8ba5a2",
         "task": "P07-catalog-deterministic-install"
       }
     ]
@@ -176,14 +176,14 @@
   "run": {
     "binary": "/root/Projects/GitHub/designElectronics/.agents/build/pv-integration/designElectronics",
     "binary_sha256": "493a249f5e989845e5fbc61c1ffee0b3a89de0850322edbb0190472c123d8697",
-    "finished_at": "2026-12-06T09:48:34+0800",
+    "finished_at": "2026-12-06T09:51:41+0800",
     "fixtures_root": "/root/Projects/GitHub/designElectronics/.agents/worktrees/pv-t18/benchmarks/protovirtuo",
     "host": "Linux 6.18.58.1-microsoft-standard-WSL2 x86_64 (Python 3.12.3)",
     "protocol_version": "2025-06-18",
     "repeat": 2,
     "run_id": "run-20261206T0945Z",
-    "runner_sha256": "f94ac3a363cc44fcd6ad6bf1226755e7a86dd64124404202e409e88a9138449b",
-    "started_at": "2026-12-06T09:48:32+0800",
+    "runner_sha256": "812ec8ebf5d3361a69f3746c24ccd0dfa7cdab755e9baa145acbcf1a98b88292",
+    "started_at": "2026-12-06T09:51:39+0800",
     "tasks_dir": "/root/Projects/GitHub/designElectronics/.agents/worktrees/pv-t18/benchmarks/protovirtuo/tasks",
     "transcripts_dir": "/root/Projects/GitHub/designElectronics/.agents/worktrees/pv-t18/benchmarks/protovirtuo/transcripts"
   },
@@ -222,11 +222,11 @@
     "tasks": 9,
     "total_estimated_model_cost_usd": 0.0,
     "total_model_calls": 0,
-    "total_wall_seconds": 0.969666,
+    "total_wall_seconds": 0.876037,
     "unknown": 2,
     "unknown_rate": 0.222222
   },
-  "task_set_version": "1.0.0",
+  "task_set_version": "1.1.0",
   "tasks": [
     {
       "acceptance": {
@@ -322,19 +322,19 @@
           {
             "isError": false,
             "name": "open_design",
-            "seconds": 0.017965,
+            "seconds": 0.017209,
             "step": "s1"
           },
           {
             "isError": false,
             "name": "assembly_bundle_insert",
-            "seconds": 0.004907,
+            "seconds": 0.003772,
             "step": "s2"
           },
           {
             "isError": false,
             "name": "get_design",
-            "seconds": 0.000644,
+            "seconds": 0.000647,
             "step": "s3"
           }
         ],
@@ -347,7 +347,7 @@
       "task": "D01-rejected-insert-speculative-ids",
       "track": "development",
       "unknown_reason": "NO_MODEL_EXECUTION_AUTHORIZED",
-      "wall_seconds": 0.037533
+      "wall_seconds": 0.039474
     },
     {
       "acceptance": {
@@ -516,55 +516,55 @@
           {
             "isError": false,
             "name": "library_validate",
-            "seconds": 0.091286,
+            "seconds": 0.076995,
             "step": "s1"
           },
           {
             "isError": false,
             "name": "library_plan_import",
-            "seconds": 0.000717,
+            "seconds": 0.000707,
             "step": "s2"
           },
           {
             "isError": false,
             "name": "library_commit_import",
-            "seconds": 0.025535,
+            "seconds": 0.018049,
             "step": "s3"
           },
           {
             "isError": false,
             "name": "library_validate",
-            "seconds": 0.00091,
+            "seconds": 0.000521,
             "step": "s4"
           },
           {
             "isError": false,
             "name": "library_plan_import",
-            "seconds": 0.001283,
+            "seconds": 0.00087,
             "step": "s5"
           },
           {
             "isError": false,
             "name": "library_commit_import",
-            "seconds": 0.017858,
+            "seconds": 0.018799,
             "step": "s6"
           },
           {
             "isError": false,
             "name": "library_list",
-            "seconds": 0.000788,
+            "seconds": 0.00057,
             "step": "s7"
           },
           {
             "isError": true,
             "name": "library_remove",
-            "seconds": 0.003449,
+            "seconds": 0.003316,
             "step": "s8"
           },
           {
             "isError": false,
             "name": "library_list",
-            "seconds": 0.001308,
+            "seconds": 0.000652,
             "step": "s9"
           }
         ],
@@ -577,7 +577,7 @@
       "task": "D02-durable-uninstall",
       "track": "development",
       "unknown_reason": "NO_MODEL_EXECUTION_AUTHORIZED",
-      "wall_seconds": 0.170145
+      "wall_seconds": 0.137394
     },
     {
       "acceptance": null,
@@ -771,37 +771,37 @@
           {
             "isError": false,
             "name": "open_design",
-            "seconds": 0.032378,
+            "seconds": 0.022268,
             "step": "s1"
           },
           {
             "isError": false,
             "name": "get_design",
-            "seconds": 0.000874,
+            "seconds": 0.000962,
             "step": "s2"
           },
           {
             "isError": false,
             "name": "simulate",
-            "seconds": 0.00713,
+            "seconds": 0.007124,
             "step": "s3"
           },
           {
             "isError": false,
             "name": "save_design",
-            "seconds": 0.010654,
+            "seconds": 0.006385,
             "step": "s4"
           },
           {
             "isError": false,
             "name": "open_design",
-            "seconds": 0.021138,
+            "seconds": 0.019385,
             "step": "s5"
           },
           {
             "isError": false,
             "name": "get_design",
-            "seconds": 0.000725,
+            "seconds": 0.000681,
             "step": "s6"
           }
         ],
@@ -814,7 +814,7 @@
       "task": "P01-blink-simulate-save",
       "track": "product",
       "unknown_reason": null,
-      "wall_seconds": 0.089971
+      "wall_seconds": 0.069858
     },
     {
       "acceptance": null,
@@ -993,31 +993,31 @@
           {
             "isError": false,
             "name": "open_design",
-            "seconds": 0.005698,
+            "seconds": 0.005007,
             "step": "s1"
           },
           {
             "isError": false,
             "name": "get_design",
-            "seconds": 0.000263,
+            "seconds": 0.000268,
             "step": "s2"
           },
           {
             "isError": false,
             "name": "save_design",
-            "seconds": 0.002037,
+            "seconds": 0.001648,
             "step": "s3"
           },
           {
             "isError": false,
             "name": "open_design",
-            "seconds": 0.002856,
+            "seconds": 0.00317,
             "step": "s4"
           },
           {
             "isError": false,
             "name": "get_design",
-            "seconds": 0.000301,
+            "seconds": 0.00025,
             "step": "s5"
           }
         ],
@@ -1030,7 +1030,7 @@
       "task": "P02-legacy-named-net-migration",
       "track": "product",
       "unknown_reason": null,
-      "wall_seconds": 0.028825
+      "wall_seconds": 0.021418
     },
     {
       "acceptance": null,
@@ -1120,7 +1120,7 @@
           "step": "s3"
         },
         {
-          "actual": "pv-plan-85f52206cf22a957f2efd5f57145a336d68066ed54acb44c55b3013bf01d3a1c",
+          "actual": "pv-plan-41da256dbe43e280c79717014d46a73d79f469903f9edb7d2d9e03f283484b44",
           "description": "the plan id is bound and opaque",
           "expected": "^pv-plan-[0-9a-f]{64}$",
           "id": "plan-id",
@@ -1290,37 +1290,37 @@
           {
             "isError": false,
             "name": "library_validate",
-            "seconds": 0.077382,
+            "seconds": 0.099331,
             "step": "s1"
           },
           {
             "isError": false,
             "name": "get_library_settings",
-            "seconds": 0.000392,
+            "seconds": 0.000574,
             "step": "s2"
           },
           {
             "isError": false,
             "name": "library_plan_import",
-            "seconds": 0.005829,
+            "seconds": 0.00294,
             "step": "s3"
           },
           {
             "isError": false,
             "name": "library_commit_import",
-            "seconds": 0.012084,
+            "seconds": 0.013742,
             "step": "s4"
           },
           {
             "isError": false,
             "name": "library_commit_import",
-            "seconds": 0.004712,
+            "seconds": 0.007341,
             "step": "s5"
           },
           {
             "isError": false,
             "name": "library_list",
-            "seconds": 0.000526,
+            "seconds": 0.00296,
             "step": "s6"
           }
         ],
@@ -1333,7 +1333,7 @@
       "task": "P03-library-import-receipt",
       "track": "product",
       "unknown_reason": null,
-      "wall_seconds": 0.11793
+      "wall_seconds": 0.142191
     },
     {
       "acceptance": null,
@@ -1545,49 +1545,49 @@
           {
             "isError": false,
             "name": "library_validate",
-            "seconds": 0.080864,
+            "seconds": 0.077367,
             "step": "s1"
           },
           {
             "isError": false,
             "name": "library_plan_import",
-            "seconds": 0.000681,
+            "seconds": 0.001095,
             "step": "s2"
           },
           {
             "isError": false,
             "name": "library_commit_import",
-            "seconds": 0.017864,
+            "seconds": 0.018192,
             "step": "s3"
           },
           {
             "isError": false,
             "name": "library_plan_import",
-            "seconds": 0.000735,
+            "seconds": 0.00074,
             "step": "s4"
           },
           {
             "isError": false,
             "name": "library_commit_import",
-            "seconds": 0.002287,
+            "seconds": 0.004184,
             "step": "s5"
           },
           {
             "isError": false,
             "name": "library_list",
-            "seconds": 0.000366,
+            "seconds": 0.000679,
             "step": "s6"
           },
           {
             "isError": false,
             "name": "library_commit_import",
-            "seconds": 0.00047,
+            "seconds": 0.000729,
             "step": "s7"
           },
           {
             "isError": false,
             "name": "library_list",
-            "seconds": 0.000463,
+            "seconds": 0.000353,
             "step": "s8"
           }
         ],
@@ -1600,7 +1600,7 @@
       "task": "P04-stale-operation-retry",
       "track": "product",
       "unknown_reason": null,
-      "wall_seconds": 0.123855
+      "wall_seconds": 0.120626
     },
     {
       "acceptance": null,
@@ -1900,61 +1900,61 @@
           {
             "isError": false,
             "name": "open_design",
-            "seconds": 0.016083,
+            "seconds": 0.015836,
             "step": "s1"
           },
           {
             "isError": false,
             "name": "get_design",
-            "seconds": 0.000466,
+            "seconds": 0.000367,
             "step": "s2"
           },
           {
             "isError": false,
             "name": "assembly_bundle_capture",
-            "seconds": 0.004714,
+            "seconds": 0.003881,
             "step": "s3"
           },
           {
             "isError": false,
             "name": "assembly_bundle_insert",
-            "seconds": 0.012109,
+            "seconds": 0.012234,
             "step": "s4"
           },
           {
             "isError": false,
             "name": "assembly_bundle_insert",
-            "seconds": 0.036583,
+            "seconds": 0.033874,
             "step": "s5"
           },
           {
             "isError": false,
             "name": "get_design",
-            "seconds": 0.000791,
+            "seconds": 0.000699,
             "step": "s6"
           },
           {
             "isError": false,
             "name": "undo_transaction",
-            "seconds": 0.023468,
+            "seconds": 0.019752,
             "step": "s7"
           },
           {
             "isError": false,
             "name": "get_design",
-            "seconds": 0.000708,
+            "seconds": 0.000731,
             "step": "s8"
           },
           {
             "isError": false,
             "name": "redo_transaction",
-            "seconds": 0.026465,
+            "seconds": 0.015631,
             "step": "s9"
           },
           {
             "isError": false,
             "name": "get_design",
-            "seconds": 0.001799,
+            "seconds": 0.000634,
             "step": "s10"
           }
         ],
@@ -1967,7 +1967,7 @@
       "task": "P05-assembly-capture-insert-undo",
       "track": "product",
       "unknown_reason": null,
-      "wall_seconds": 0.139288
+      "wall_seconds": 0.115672
     },
     {
       "acceptance": null,
@@ -2131,37 +2131,37 @@
           {
             "isError": false,
             "name": "open_design",
-            "seconds": 0.032441,
+            "seconds": 0.018156,
             "step": "s1"
           },
           {
             "isError": false,
             "name": "get_design",
-            "seconds": 0.00108,
+            "seconds": 0.000666,
             "step": "s2"
           },
           {
             "isError": false,
             "name": "assembly_bundle_insert",
-            "seconds": 0.011632,
+            "seconds": 0.006265,
             "step": "s3"
           },
           {
             "isError": true,
             "name": "assembly_bundle_insert",
-            "seconds": 0.009191,
+            "seconds": 0.006622,
             "step": "s4"
           },
           {
             "isError": false,
             "name": "assembly_bundle_insert",
-            "seconds": 0.009367,
+            "seconds": 0.006557,
             "step": "s5"
           },
           {
             "isError": false,
             "name": "get_design",
-            "seconds": 0.001053,
+            "seconds": 0.000723,
             "step": "s6"
           }
         ],
@@ -2174,7 +2174,7 @@
       "task": "P06-bundle-insert-occupied-hole",
       "track": "product",
       "unknown_reason": null,
-      "wall_seconds": 0.087675
+      "wall_seconds": 0.051376
     },
     {
       "acceptance": null,
@@ -2404,61 +2404,61 @@
           {
             "isError": false,
             "name": "library_validate",
-            "seconds": 0.091797,
+            "seconds": 0.084098,
             "step": "s1"
           },
           {
             "isError": false,
             "name": "library_plan_import",
-            "seconds": 0.00117,
+            "seconds": 0.000899,
             "step": "s2"
           },
           {
             "isError": false,
             "name": "library_commit_import",
-            "seconds": 0.020168,
+            "seconds": 0.018867,
             "step": "s3"
           },
           {
             "isError": false,
             "name": "library_plan_import",
-            "seconds": 0.001104,
+            "seconds": 0.001052,
             "step": "s4"
           },
           {
             "isError": false,
             "name": "library_commit_import",
-            "seconds": 0.012926,
+            "seconds": 0.018196,
             "step": "s5"
           },
           {
             "isError": false,
             "name": "catalog_bundle_build",
-            "seconds": 0.002246,
+            "seconds": 0.002528,
             "step": "s6"
           },
           {
             "isError": false,
             "name": "catalog_bundle_build",
-            "seconds": 0.003854,
+            "seconds": 0.005899,
             "step": "s7"
           },
           {
             "isError": false,
             "name": "catalog_bundle_analyze",
-            "seconds": 0.001369,
+            "seconds": 0.001738,
             "step": "s8"
           },
           {
             "isError": false,
             "name": "catalog_bundle_install",
-            "seconds": 0.015179,
+            "seconds": 0.020251,
             "step": "s9"
           },
           {
             "isError": false,
             "name": "catalog_bundle_export",
-            "seconds": 0.001541,
+            "seconds": 0.003228,
             "step": "s10"
           }
         ],
@@ -2471,7 +2471,7 @@
       "task": "P07-catalog-deterministic-install",
       "track": "product",
       "unknown_reason": null,
-      "wall_seconds": 0.174444
+      "wall_seconds": 0.178028
     }
   ],
   "validation": {
