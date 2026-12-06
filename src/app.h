@@ -543,6 +543,9 @@ public:
     void drawPartIcon(const PartDefPtr& def, Rect r);
     std::vector<MenuItem> contextMenu(const Hit& h);
     bool renderViewPng(int v, const std::string& path, std::string* msg);
+    // The same drawing, returned as PNG bytes: what `look` hands to an AI client
+    // (no file and no scratch session, so it works on the design the user has open).
+    bool renderViewPngBytes(int v, std::string& png, std::string* msg);
 
     // ---- panels_tools.cpp: the Tools collection (menu, start page) ----
     // Tools are small stand-alone utilities. Each opens as a sheet, so they work from the

@@ -195,7 +195,14 @@ public:
     // kSent: the app answered into `text`; kNoApp: nothing to attach to, so the
     // call runs on this server's own design; kFailed: the app is gone mid-session.
     enum class Forward { kSent, kNoApp, kFailed };
-    std::function<Forward(const std::string& name, const Json& args, std::string& text, bool& isError)> forward;
+    std::function<Forward(const std::string& name, const Json& args, std::string& text, bool& isError,
+                          std::string& image)> forward;
+    // `look`: the app draws the view and returns PNG bytes (base64 for MCP content).
+    // Only the in-app session has a renderer; a standalone server has no window.
+    std::function<bool(int view, std::string& png, std::string& err)> render;
+    // PNG returned by the last tool call, as base64 (the tools/call result carries it
+    // as an image content block). Cleared at the start of every call.
+    std::string imageB64;
     // Is the design behind `forward` live right now? (the initialize instructions)
     std::function<bool()> connected;
     // Ledger methods served by the attached app (operations/query, /cancel, /undo).
@@ -517,6 +524,7 @@ void validateToolCall(const std::string& name, const Json& a) {
 }
 
 Json Server::call(const std::string& name, const Json& a) {
+    imageB64.clear();
     validateToolCall(name, a);
     if (!pv::isDocumentCommandTool(name)) return callImpl(name, a);
     // Every document command carries the explicit target binding (server
@@ -1292,6 +1300,20 @@ Json Server::callImpl(const std::string& name, const Json& a) {
         }
         return j;
     }
+    if (name == "look") {
+        int v = viewFromName(a["view"].str(), BB);
+        if (!render)
+            fail("look needs the open app: it works when this server is attached to a designElectronics window (the AI tab "
+                 "or --mcp while the app is running). Here, use export {format: \"svg\", view} for the drawing.");
+        std::string png, err;
+        if (!render(v, png, err)) fail(err.empty() ? "couldn't draw the view" : err);
+        imageB64 = github::base64Encode(png);
+        Json j = Json::object();
+        j.set("view", v == BB ? "breadboard" : v == SCH ? "schematic" : "pcb");
+        j.set("image", "attached (PNG)");
+        j.set("bytes", (int)png.size());
+        return j;
+    }
     if (name == "autoroute") {
         bool hasBoard = false;
         for (auto& p : doc_.parts) if (p.def->isBoard) hasBoard = true;
@@ -1464,7 +1486,9 @@ Json Server::handle(const Json& msg, bool& reply) {
                 Json structured;
                 if (forward) {
                     validateToolCall(name, args);
-                    Forward f = forward(name, args, out, isErr);
+                    std::string image;
+                    Forward f = forward(name, args, out, isErr, image);
+                    imageB64 = image;
                     answered = f != Forward::kNoApp;
                     if (f == Forward::kFailed) {
                         out = "Error: couldn't reach the designElectronics app (is it still open?)";
@@ -1505,6 +1529,13 @@ Json Server::handle(const Json& msg, bool& reply) {
                 r.set("structuredContent", structured);
             }
             content.push(item);
+            if (!imageB64.empty()) {  // `look`: the picture travels beside the text
+                Json pic = Json::object();
+                pic.set("type", "image");
+                pic.set("data", imageB64);
+                pic.set("mimeType", "image/png");
+                content.push(pic);
+            }
             r.set("content", content);
             res.set("result", r);
             return res;
@@ -1568,12 +1599,14 @@ McpSession::McpSession(Document* live) {
     impl_ = std::make_unique<Impl>(live);
 }
 McpSession::~McpSession() = default;
+const std::string& McpSession::lastImageB64() const { return impl_->server->imageB64; }
 std::string McpSession::callTool(const std::string& name, const Json& args, bool& isError) {
     Server& s = *impl_->server;
     s.beforeEdit = beforeEdit;
     s.afterEdit = afterEdit;
     s.onReplaced = onReplaced;
     s.onCommand = onCommand;
+    s.render = render;
     try {
         Json out = s.call(name, args);
         isError = false;
@@ -1679,7 +1712,7 @@ int runMcpServer(int connectPort, const std::string& token, McpAttach attach) {
     };
 
     auto forwardToApp = [&](const std::string& name, const Json& args, std::string& text, bool& isError,
-                            bool allowAdoption) -> Server::Forward {
+                            std::string& image, bool allowAdoption) -> Server::Forward {
         if (privateDesign) return Server::Forward::kNoApp;
         if (!reattach()) {
             if (everAttached || attach == McpAttach::kRequire || connectPort > 0) return Server::Forward::kFailed;
@@ -1707,6 +1740,7 @@ int runMcpServer(int connectPort, const std::string& token, McpAttach attach) {
             if (ask(req, response)) {
                 text = response["text"].str();
                 isError = response["isError"].boolean();
+                image = response["image"].isString() ? response["image"].str() : std::string();
                 if (response.has("target")) {
                     pv::DocumentTarget next;
                     std::string targetError;
@@ -1729,17 +1763,15 @@ int runMcpServer(int connectPort, const std::string& token, McpAttach attach) {
     if (connectPort > 0) {
         // the AI tab: it names its bridge and hands over the token
         attached = everAttached = true;
-        server.forward = [&](const std::string& name, const Json& args, std::string& text, bool& isError) {
-            return forwardToApp(name, args, text, isError, true);
-        };
+        server.forward = [&](const std::string& name, const Json& args, std::string& text, bool& isError,
+                             std::string& image) { return forwardToApp(name, args, text, isError, image, true); };
     } else if (attach != McpAttach::kStandalone) {
         if (attach == McpAttach::kRequire && !findApp()) {
             fprintf(stderr, "designElectronics: no running app to attach to\n");
             return 1;
         }
-        server.forward = [&](const std::string& name, const Json& args, std::string& text, bool& isError) {
-            return forwardToApp(name, args, text, isError, true);
-        };
+        server.forward = [&](const std::string& name, const Json& args, std::string& text, bool& isError,
+                             std::string& image) { return forwardToApp(name, args, text, isError, image, true); };
         server.onLocalSuccess = [&](const std::string& name, const Json& args) {
             // Pin the session only after a successful call of a potentially changing tool.
             if (!isReadOnlyTool(name) && !(name == "load_example" && !args.has("name"))) privateDesign = true;
