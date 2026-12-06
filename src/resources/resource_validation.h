@@ -46,6 +46,11 @@ struct ResourceValidationOptions {
     // Document codec only. Never enables pinless bundle rows, library imports,
     // legacy .dezpart wrappers, or any type other than PCB substrate.
     bool allowDocumentPcbSubstrate = false;
+    // Document codec only: allow variant.kind="derived" component resources - a part
+    // whose breadboard look is borrowed from imported artwork while its type,
+    // simulation, schematic and PCB stay the base part's. Never for library imports
+    // or bundle rows: those would smuggle document-only geometry into the library.
+    bool allowDocumentDerivedComponent = false;
 };
 
 class ValidatedResource;
@@ -64,13 +69,16 @@ public:
     const std::string& canonicalBytes() const { return canonical_; }
     bool requestsLegacyOverrideReview() const { return legacyOverride_; }
     bool documentOnly() const { return documentOnly_; }
+    // A document-only component whose breadboard look is borrowed (variant.kind).
+    bool derived() const { return derived_; }
 private:
-    ValidatedResource(DefinitionRef, Json, std::string, bool, bool documentOnly);
+    ValidatedResource(DefinitionRef, Json, std::string, bool, bool documentOnly, bool derived);
     DefinitionRef ref_;
     Json projection_;
     std::string canonical_;
     bool legacyOverride_;
     const bool documentOnly_;
+    const bool derived_;
     friend class ResourceValidator;
     friend ResourceSnapshot rewriteResourceIdentity(const ResourceSnapshot&, std::string,
                                                     const std::vector<ResourceSnapshot>&, ResourceIssues&);
@@ -80,6 +88,13 @@ private:
 // For a bundle, replacements must correspond to its validated closure row order.
 ResourceSnapshot rewriteResourceIdentity(const ResourceSnapshot&, std::string newId,
                                          const std::vector<ResourceSnapshot>& replacements, ResourceIssues&);
+
+// Cross-resource rule for a derived component (variant.kind="derived"): the base
+// must exist in the same document closure, and the derived descriptor may differ
+// only in breadboard geometry (part.type, pins, electrical, schematic/PCB stay the
+// base's). Returns false with a stable code and a pointer into the descriptor.
+bool checkDerivedClosure(const Json& derivedDescriptor, const Json& baseDescriptor, std::string* code,
+                         std::string* pointer);
 
 // Structured object boundary for closure rows, already strictly decoded by the
 // caller. Direct external resource sources must go through strict byte decoding.
