@@ -61,7 +61,7 @@ existing download URLs and checksums stay valid until the authorized migration.
 | G1 | PASS | Frozen contract, reviewed configuration, MCP boundary |
 | G2 | PASS (scoped, WSL2) | Resource embed/export/reload with connectivity and electrical preservation |
 | G3 | PASS (scoped, WSL2) | Both bundles: atomic import, exact closure, isolated insertion |
-| G4 | PARTIAL | The committed `tests/gui` suite now drives six resource/bundle scenarios through real XTEST input and real X11 capture (6/6, twice), and the MCP surface is contract-tested, but G4 needs **every** new feature through both layers (settings/placement/undo GUI paths), shared-diagnostic parity for all of them, and a CI run; T15 source rename and the two commit orchestrations also remain |
+| G4 | PARTIAL | The committed `tests/gui` suite drives **eight** scenarios through real XTEST input and real X11 capture (8/8 twice), including resource export/default-template (`s8`), two-insert undo/redo (`s7`), both bundles, failure paths and a GUI/MCP diagnostics parity test; the CI gate runs it ([log](../../../../evidence/protovirtuo/g4-export-ni7P/gui.log), [report](../../../../evidence/protovirtuo/g4-export-ni7P/report.json)). Still open: placement/settings GUI paths beyond the covered ones, the source-level rename (binary/bundle ids/`serverInfo`), and the two commit orchestrations. |
 | G5 | NOT RUN | Needs cross-platform fault/recovery and the full legacy migration; only WSL2 Linux + Web/WASM were executed |
 | G6 | PARTIAL | Released `v0.9.0` with the three platform packages, repository rename, Pages migration (`/ProtoVirtuo/` 200s), release notes and a downloaded-asset self-test; only the Dependabot updater run evidence is pending (weekly schedule, alerts disabled) |
 
