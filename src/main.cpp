@@ -1830,6 +1830,109 @@ void meshPrimTests(int& failures) {
     check(!partDefFromJson(bad, broken, &err), "a mesh with a partial triangle is rejected on load", failures);
 }
 
+// Derived components (imported breadboard look): a document-only resource that must
+// survive save/load, keep its base row, stay version 5, and never change behaviour.
+void derivedResourceTests(int& failures) {
+    printf("Derived components\n");
+    Document d;
+    PartInst& basePart = d.addPart("resistor", {}, {0, 0});
+    pv::ResourceSnapshot base;
+    std::string err;
+    check(d.freezePartResource(basePart, base, &err), ("freeze the base definition: " + err).c_str(), failures);
+    if (!base) return;
+    auto deriveDescriptor = [&]() {
+        Json descriptor = base->projection();
+        descriptor.erase("compatibility");  // a look never carries the legacy alias
+        Json meta = descriptor["meta"];
+        meta.set("id", "fz_selftest_look");
+        meta.set("name", "Selftest look");
+        descriptor.set("meta", meta);
+        Json variant = descriptor["variant"];
+        variant.set("kind", "derived");
+        variant.set("base", pv::definitionRefJson(base->ref()));
+        Json skin = Json::object();
+        skin.set("id", "fz-1");
+        skin.set("title", "Selftest artwork");
+        skin.set("license", "CC0");
+        variant.set("skin", skin);
+        descriptor.set("variant", variant);
+        Json part = descriptor["part"];
+        Json graphics = part["graphics"];
+        Json prims = Json::array();
+        Json mesh = Json::object();
+        mesh.set("k", "mesh");
+        Json pts = Json::array();
+        for (Vec2 point : {Vec2{0, 0}, Vec2{100, 0}, Vec2{0, 100}}) {
+            Json q = Json::array();
+            q.push(Json(point.x));
+            q.push(Json(point.y));
+            pts.push(q);
+        }
+        mesh.set("pts", pts);
+        mesh.set("fill", "#c81e1e");
+        prims.push(mesh);
+        graphics.set("breadboard", prims);
+        part.set("graphics", graphics);
+        descriptor.set("part", part);
+        return descriptor;
+    };
+    pv::ResourceIssues issues;
+    auto derived = pv::validateResource(deriveDescriptor(), issues, documentResourceOptions()).root;
+    check(derived && derived->derived() && derived->documentOnly(),
+          "a derived descriptor validates and is document-only", failures);
+    if (!derived) return;
+    check(basePart.bindSnapshot(derived, &err), ("bind the look: " + err).c_str(), failures);
+    d.storeResource(base);
+    d.storeResource(derived);
+    const std::string saved = d.serialize();
+    Json savedJson = Json::parse(saved);
+    check(savedJson["version"].i() == 5, "a design with a derived look is written as version 5", failures);
+    Document back;
+    check(back.deserialize(saved, &err), ("a design with a derived look loads: " + err).c_str(), failures);
+    check(back.parts.size() == 1 && back.parts[0].definition && back.parts[0].definition->derived(),
+          "the look survives save and load", failures);
+    const auto* storedBase = back.storedResource(base->ref());
+    check(storedBase != nullptr, "the base row is kept even though no part binds it", failures);
+    if (storedBase) {
+        check(back.parts[0].bindSnapshot(*storedBase, &err), "the part can take its own look back", failures);
+        Json plain = Json::parse(back.serialize());
+        check(plain["version"].i() == 4, "without the look the design is version 4 again", failures);
+    }
+    {
+        Json drifted = deriveDescriptor();
+        Json part = drifted["part"];
+        Json props = part["properties"];
+        props.set("resistance", "1M");
+        part.set("properties", props);
+        drifted.set("part", part);
+        pv::ResourceIssues driftIssues;
+        auto drift = pv::validateResource(drifted, driftIssues, documentResourceOptions()).root;
+        check(drift != nullptr, "the drifted descriptor is valid on its own", failures);
+        if (drift) {
+            Json rows = Json::array();
+            Json r1 = pv::definitionRefJson(base->ref());
+            r1.set("document", base->projection());
+            rows.push(r1);
+            Json r2 = pv::definitionRefJson(drift->ref());
+            r2.set("document", drift->projection());
+            rows.push(r2);
+            pv::DocumentResources resources;
+            pv::ResourceIssues closureIssues;
+            check(!resources.load(rows, closureIssues, documentResourceOptions()),
+                  "the closure rejects a look that changes properties", failures);
+        }
+    }
+    {
+        Json aliased = deriveDescriptor();
+        Json compat = Json::object();
+        compat.set("legacy_type", "resistor");
+        aliased.set("compatibility", compat);
+        pv::ResourceIssues aliasIssues;
+        check(!pv::validateResource(aliased, aliasIssues, documentResourceOptions()).root,
+              "a look cannot carry compatibility", failures);
+    }
+}
+
 // Living specs (probe.h): a requirement is checked against a real simulation run, and
 // it has to survive a save/load round trip.
 void specTests(int& failures) {
@@ -2027,6 +2130,7 @@ int selftest() {
     tidyTests(failures);
     videoTests(failures);
     meshPrimTests(failures);
+    derivedResourceTests(failures);
     specTests(failures);
     printf(failures ? "\n%d FAILURE(S)\n" : "\nAll tests passed.\n", failures);
     return failures ? 1 : 0;

@@ -14,7 +14,9 @@ namespace pv {
 
 inline constexpr char kContractVersion[] = "1.0";
 inline constexpr char kProjectFormat[] = "ProtoVirtuo";
-inline constexpr int kProjectVersion = 4;
+inline constexpr int kProjectVersionMin = 4;
+inline constexpr int kProjectVersionMax = 5;  // 5: derived components / imported MESH artwork
+inline constexpr int kProjectVersion = kProjectVersionMax;
 inline constexpr char kLegacyProjectFormat[] = "designElectronics";
 inline constexpr int kLegacyProjectMinVersion = 1;
 inline constexpr int kLegacyProjectMaxVersion = 4; // 0.9.0 adds netLabels.
