@@ -21,6 +21,9 @@ namespace {
 
 uint32_t setAlpha(uint32_t c, int a) { return (c & 0xFFFFFF00u) | (uint32_t)std::clamp(a, 0, 255); }
 
+// M_PI is not defined by MSVC unless _USE_MATH_DEFINES is set; keep the parser portable.
+constexpr double kPi = 3.14159265358979323846;
+
 // ===========================================================================
 // Inflate (RFC 1951), after zlib's "puff" reference decoder.
 // ===========================================================================
@@ -432,7 +435,7 @@ Mat parseTransform(const std::string& t) {
         else if (name == "translate" && !a.empty()) { o.e = a[0]; o.f = a.size() > 1 ? a[1] : 0; }
         else if (name == "scale" && !a.empty()) { o.a = a[0]; o.d = a.size() > 1 ? a[1] : a[0]; }
         else if (name == "rotate" && !a.empty()) {
-            float r = a[0] * (float)M_PI / 180, cs = std::cos(r), sn = std::sin(r);
+            float r = a[0] * (float)kPi / 180, cs = std::cos(r), sn = std::sin(r);
             o.a = cs; o.b = sn; o.c = -sn; o.d = cs;
             if (a.size() >= 3) {
                 Mat t1, t2;
@@ -440,8 +443,8 @@ Mat parseTransform(const std::string& t) {
                 t2.e = -a[1]; t2.f = -a[2];
                 o = t1 * o * t2;
             }
-        } else if (name == "skewX" && !a.empty()) o.c = std::tan(a[0] * (float)M_PI / 180);
-        else if (name == "skewY" && !a.empty()) o.b = std::tan(a[0] * (float)M_PI / 180);
+        } else if (name == "skewX" && !a.empty()) o.c = std::tan(a[0] * (float)kPi / 180);
+        else if (name == "skewY" && !a.empty()) o.b = std::tan(a[0] * (float)kPi / 180);
         m = m * o;
         i = close + 1;
     }
@@ -705,8 +708,8 @@ struct SvgConv {
         };
         float t1 = ang(1, 0, (x1 - cx1) / rx, (y1 - cy1) / ry);
         float dt = ang((x1 - cx1) / rx, (y1 - cy1) / ry, (-x1 - cx1) / rx, (-y1 - cy1) / ry);
-        if (!sweep && dt > 0) dt -= 2 * (float)M_PI;
-        if (sweep && dt < 0) dt += 2 * (float)M_PI;
+        if (!sweep && dt > 0) dt -= 2 * (float)kPi;
+        if (sweep && dt < 0) dt += 2 * (float)kPi;
         int n = curveSteps(std::fabs(dt) * std::max(rx, ry) * sc) + 2;
         for (int i = 1; i <= n; i++) {
             float t = t1 + dt * (float)i / (float)n;
@@ -824,7 +827,7 @@ struct SvgConv {
                 bool large = false, sweep = false;
                 if (!number(a[0]) || !number(a[1]) || !number(a[2]) || !flag(large) || !flag(sweep) || !number(a[3]) || !number(a[4])) break;
                 Vec2 e = base + Vec2(a[3], a[4]);
-                arcTo(cur, p, a[0], a[1], a[2] * (float)M_PI / 180, large, sweep, e, sc);
+                arcTo(cur, p, a[0], a[1], a[2] * (float)kPi / 180, large, sweep, e, sc);
                 p = e;
             } else {
                 break;  // unknown command
@@ -839,7 +842,7 @@ struct SvgConv {
         Ring r;
         int n = std::clamp((int)(std::max(rx, ry) * sc / 6), 16, 64);
         for (int i = 0; i < n; i++) {
-            float t = 2 * (float)M_PI * (float)i / (float)n;
+            float t = 2 * (float)kPi * (float)i / (float)n;
             r.push_back(c + Vec2(rx * std::cos(t), ry * std::sin(t)));
         }
         return r;
@@ -1075,14 +1078,14 @@ struct SvgConv {
                     else {
                         auto corner = [&](Vec2 c, float a0) {
                             for (int k = 0; k <= 6; k++) {
-                                float a = a0 + (float)M_PI / 2 * (float)k / 6;
+                                float a = a0 + (float)kPi / 2 * (float)k / 6;
                                 r.push_back(c + Vec2(rx * std::cos(a), ry * std::sin(a)));
                             }
                         };
-                        corner({x + w - rx, y + ry}, -(float)M_PI / 2);
+                        corner({x + w - rx, y + ry}, -(float)kPi / 2);
                         corner({x + w - rx, y + h - ry}, 0);
-                        corner({x + rx, y + h - ry}, (float)M_PI / 2);
-                        corner({x + rx, y + ry}, (float)M_PI);
+                        corner({x + rx, y + h - ry}, (float)kPi / 2);
+                        corner({x + rx, y + ry}, (float)kPi);
                     }
                     sh.rings.push_back(r);
                     sh.closed.push_back(true);
@@ -1186,7 +1189,7 @@ struct SvgConv {
         Vec2 up(-m.c, -m.d);
         up = normalize(up);
         p.a = at + up * (size * 0.35f);
-        p.a0 = std::atan2(m.b, m.a) * 180 / (float)M_PI;  // turned text stays turned
+        p.a0 = std::atan2(m.b, m.a) * 180 / (float)kPi;  // turned text stays turned
         if (std::fabs(p.a0) < 0.5f) p.a0 = 0;
         p.fill = col;
         out.push_back(p);
