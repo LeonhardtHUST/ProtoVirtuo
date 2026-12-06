@@ -43,11 +43,11 @@ of the merged tree.
 
 | Item | Value |
 | --- | --- |
-| Local Linux package | `designElectronics-Linux-x86_64-local.tar.gz`, SHA-256 `7ea02fd49e59941a0617fd8d1bddd0202c64fddf8ecc4c2c688503347f7d5fe7` |
+| Local Linux package (rebuilt at `edbc946`) | `designElectronics-Linux-x86_64-local.tar.gz`, SHA-256 `0714d70eab0aa26e335391357ec5114513655b75509a1bab8cb5ddfb4188a4ab`; binary SHA-256 `72134a069f4f6fb340e7bcc7ef70b3d1f6c447501a89576e363b7db973a0d9f8` ([hashes](../../../../evidence/protovirtuo/local-release-Dx3t/sha256.txt)) |
 | Package content | binary + `assets/fonts`; the Web loader (`docs/app/loader.js`) is shipped separately with the WASM artifacts |
-| Package self-test | exit 0, `All tests passed.` ([log](../../../../evidence/protovirtuo/local-release-HGRL/pkg-selftest.log)) |
+| Package self-test | exit 0, `All tests passed.` ([log](../../../../evidence/protovirtuo/local-release-Dx3t/pkg-selftest.log)) |
 | Web artifacts | `designElectronics.js` / `.wasm` / `.data`, built locally with Emscripten 7.0.3 ([baseline](../../../../evidence/protovirtuo/web-build-yuSB/)) |
-| MCP startup (packaged binary) | `tools/list` returns 42 tools and `initialize` advertises the frozen protocol `2025-06-18` ([transcript](../../../../evidence/protovirtuo/t19-final-Dx3t/mcp-tools-list.log)) |
+| MCP startup (packaged binary) | `tools/list` returns 42 tools and `initialize` advertises the frozen protocol `2025-06-18` ([transcript](../../../../evidence/protovirtuo/local-release-Dx3t/mcp-tools-list.log)) |
 
 This package is **not published**. Its name deliberately keeps the pre-rename artifact name so
 existing download URLs and checksums stay valid until the authorized migration.
