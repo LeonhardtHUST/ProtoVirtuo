@@ -1,0 +1,176 @@
+{
+  "schema_version": 1,
+  "id": "P04-stale-operation-retry",
+  "track": "product",
+  "split": "heldout",
+  "title": "Adversarial: stale operation-id retry must replay, and a different payload must be refused",
+  "kind": "library",
+  "description": "Adversarial control 1. Import a component with operation id op-p04-main, let the library advance, then (a) retry that operation id with a second, different plan - it must be refused with OPERATION_ID_REUSED and must not write - and (b) retry the original plan with its original bound revision - the recorded receipt must replay and the library must still hold exactly the first component at revision 1.",
+  "controls": [
+    "adversarial"
+  ],
+  "fixtures": [
+    {
+      "path": "fixtures/components/led.dezpart",
+      "provenance": "export_part_model(type=led), recorded by tools/make_fixtures.py"
+    },
+    {
+      "path": "fixtures/components/resistor.dezpart",
+      "provenance": "export_part_model(type=resistor), recorded by tools/make_fixtures.py"
+    }
+  ],
+  "transcript": "P04-stale-operation-retry.jsonl",
+  "budget": {
+    "transcript_steps": 8,
+    "max_wall_seconds": 120,
+    "model_calls": 0
+  },
+  "assertions": [
+    {
+      "id": "first-commit",
+      "step": "s3",
+      "path": "$.json.state",
+      "op": "eq",
+      "description": "the original import commits",
+      "value": "committed"
+    },
+    {
+      "id": "first-revision",
+      "step": "s3",
+      "path": "$.json.receipt.after_revision",
+      "op": "eq",
+      "description": "the original import publishes revision 1",
+      "value": 1
+    },
+    {
+      "id": "second-plan",
+      "step": "s4",
+      "path": "$.json.ready",
+      "op": "eq",
+      "description": "the second component plans cleanly",
+      "value": true
+    },
+    {
+      "id": "reuse-state",
+      "step": "s5",
+      "path": "$.json.state",
+      "op": "eq",
+      "description": "reusing the operation id for a different plan is a failed transaction",
+      "value": "failed"
+    },
+    {
+      "id": "reuse-unchanged",
+      "step": "s5",
+      "path": "$.json.changed",
+      "op": "eq",
+      "description": "the refused reuse changed nothing",
+      "value": false
+    },
+    {
+      "id": "reuse-not-replayed",
+      "step": "s5",
+      "path": "$.json.replayed",
+      "op": "eq",
+      "description": "the refused reuse is not a replay",
+      "value": false
+    },
+    {
+      "id": "reuse-receipt",
+      "step": "s5",
+      "path": "$.json.receipt.state",
+      "op": "eq",
+      "description": "the failed receipt is recorded as failed",
+      "value": "failed"
+    },
+    {
+      "id": "reuse-null-revision",
+      "step": "s5",
+      "path": "$.json.receipt.after_revision",
+      "op": "type",
+      "description": "a failed receipt carries no after revision",
+      "value": "null"
+    },
+    {
+      "id": "reuse-code",
+      "step": "s5",
+      "path": "$.json.issues.issues[0].code",
+      "op": "eq",
+      "description": "the documented OPERATION_ID_REUSED guard fires",
+      "value": "OPERATION_ID_REUSED"
+    },
+    {
+      "id": "library-one-item",
+      "step": "s6",
+      "path": "$.json.total",
+      "op": "eq",
+      "description": "the refused reuse did not install the second component",
+      "value": 1
+    },
+    {
+      "id": "library-revision",
+      "step": "s6",
+      "path": "$.json.library.revision",
+      "op": "eq",
+      "description": "the library revision is still one",
+      "value": 1
+    },
+    {
+      "id": "library-led-only",
+      "step": "s6",
+      "path": "$.json.items[*].ref.content_hash",
+      "op": "contains",
+      "description": "the installed component is the original led",
+      "value": "7734e1dc4e0dab68e7ebc15ab5979076d9c9409df4ea357d9d221e744c945d94"
+    },
+    {
+      "id": "library-no-resistor",
+      "step": "s6",
+      "path": "$.json.items[*].ref.content_hash",
+      "op": "not_contains",
+      "description": "the refused component is absent",
+      "value": "00c1d4e06973ae3e490c12dbc264bb42046adb1e90929bd0eab1bf2edb7b4182"
+    },
+    {
+      "id": "replay-state",
+      "step": "s7",
+      "path": "$.json.state",
+      "op": "eq",
+      "description": "the original operation id still replays as committed",
+      "value": "committed"
+    },
+    {
+      "id": "replay-flag",
+      "step": "s7",
+      "path": "$.json.replayed",
+      "op": "eq",
+      "description": "the original-binding retry is recognised as a replay",
+      "value": true
+    },
+    {
+      "id": "replay-no-write",
+      "step": "s7",
+      "path": "$.json.receipt.after_revision",
+      "op": "equals_step",
+      "description": "the replay does not publish a new revision",
+      "other_step": "s3",
+      "other_path": "$.json.receipt.after_revision"
+    },
+    {
+      "id": "final-total",
+      "step": "s8",
+      "path": "$.json.total",
+      "op": "eq",
+      "description": "exactly one component remains installed",
+      "value": 1
+    },
+    {
+      "id": "final-revision",
+      "step": "s8",
+      "path": "$.json.library.revision",
+      "op": "equals_step",
+      "description": "the library revision never moved past one",
+      "other_step": "s6",
+      "other_path": "$.json.library.revision"
+    }
+  ]
+}

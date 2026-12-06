@@ -1,0 +1,204 @@
+{
+  "schema_version": 1,
+  "id": "P03-library-import-receipt",
+  "track": "product",
+  "split": "dev",
+  "title": "Import a component through a bound plan and prove the durable receipt replays",
+  "kind": "library",
+  "description": "Validate a recorded .dezpart descriptor, plan the import against the current library revision, commit it with an operation id, then repeat the exact same commit. The repeat must return the recorded receipt (replayed=true) instead of writing a second time, and the library must hold exactly the one imported component.",
+  "fixtures": [
+    {
+      "path": "fixtures/components/led.dezpart",
+      "provenance": "export_part_model(type=led), recorded by tools/make_fixtures.py"
+    }
+  ],
+  "transcript": "P03-library-import-receipt.jsonl",
+  "budget": {
+    "transcript_steps": 6,
+    "max_wall_seconds": 120,
+    "model_calls": 0
+  },
+  "assertions": [
+    {
+      "id": "validate-ok",
+      "step": "s1",
+      "path": "$.json.ok",
+      "op": "eq",
+      "description": "the descriptor validates",
+      "value": true
+    },
+    {
+      "id": "validate-issues",
+      "step": "s1",
+      "path": "$.json.issues.error_count",
+      "op": "eq",
+      "description": "no validation errors",
+      "value": 0
+    },
+    {
+      "id": "validate-kind",
+      "step": "s1",
+      "path": "$.json.ref.kind",
+      "op": "eq",
+      "description": "the source is a component",
+      "value": "component"
+    },
+    {
+      "id": "validate-id",
+      "step": "s1",
+      "path": "$.json.ref.id",
+      "op": "eq",
+      "description": "the logical id is preserved",
+      "value": "led"
+    },
+    {
+      "id": "validate-hash",
+      "step": "s1",
+      "path": "$.json.ref.content_hash",
+      "op": "matches",
+      "description": "the normalized reference is a SHA-256",
+      "value": "^[0-9a-f]{64}$"
+    },
+    {
+      "id": "validate-normalized",
+      "step": "s1",
+      "path": "$.json.normalized_digest",
+      "op": "equals_step",
+      "description": "the normalized digest is the content hash",
+      "other_step": "s1",
+      "other_path": "$.json.ref.content_hash"
+    },
+    {
+      "id": "library-empty",
+      "step": "s2",
+      "path": "$.json.library.revision",
+      "op": "eq",
+      "description": "the fresh store starts at revision 0",
+      "value": 0
+    },
+    {
+      "id": "plan-ready",
+      "step": "s3",
+      "path": "$.json.ready",
+      "op": "eq",
+      "description": "the import plan is ready",
+      "value": true
+    },
+    {
+      "id": "plan-id",
+      "step": "s3",
+      "path": "$.json.plan_id",
+      "op": "matches",
+      "description": "the plan id is bound and opaque",
+      "value": "^pv-plan-[0-9a-f]{64}$"
+    },
+    {
+      "id": "plan-conflicts",
+      "step": "s3",
+      "path": "$.json.conflicts.length",
+      "op": "eq",
+      "description": "a new logical id raises no conflict",
+      "value": 0
+    },
+    {
+      "id": "plan-ref",
+      "step": "s3",
+      "path": "$.json.ref.content_hash",
+      "op": "equals_step",
+      "description": "the plan binds the validated reference",
+      "other_step": "s1",
+      "other_path": "$.json.ref.content_hash"
+    },
+    {
+      "id": "commit-state",
+      "step": "s4",
+      "path": "$.json.state",
+      "op": "eq",
+      "description": "the first commit is committed",
+      "value": "committed"
+    },
+    {
+      "id": "commit-replayed-false",
+      "step": "s4",
+      "path": "$.json.replayed",
+      "op": "eq",
+      "description": "the first commit is a fresh execution",
+      "value": false
+    },
+    {
+      "id": "commit-revision",
+      "step": "s4",
+      "path": "$.json.receipt.after_revision",
+      "op": "eq",
+      "description": "the commit advances the library by exactly one revision",
+      "value": 1
+    },
+    {
+      "id": "commit-before",
+      "step": "s4",
+      "path": "$.json.receipt.before_revision",
+      "op": "eq",
+      "description": "the receipt records the bound starting revision",
+      "value": 0
+    },
+    {
+      "id": "commit-ref",
+      "step": "s4",
+      "path": "$.json.ref.content_hash",
+      "op": "equals_step",
+      "description": "the committed reference is the validated one",
+      "other_step": "s1",
+      "other_path": "$.json.ref.content_hash"
+    },
+    {
+      "id": "retry-state",
+      "step": "s5",
+      "path": "$.json.state",
+      "op": "eq",
+      "description": "the same operation id replays as committed",
+      "value": "committed"
+    },
+    {
+      "id": "retry-replayed",
+      "step": "s5",
+      "path": "$.json.replayed",
+      "op": "eq",
+      "description": "the retry is recognised as a replay",
+      "value": true
+    },
+    {
+      "id": "retry-no-second-write",
+      "step": "s5",
+      "path": "$.json.receipt.after_revision",
+      "op": "equals_step",
+      "description": "the replay does not advance the library again",
+      "other_step": "s4",
+      "other_path": "$.json.receipt.after_revision"
+    },
+    {
+      "id": "list-total",
+      "step": "s6",
+      "path": "$.json.total",
+      "op": "eq",
+      "description": "exactly one component is installed",
+      "value": 1
+    },
+    {
+      "id": "list-revision",
+      "step": "s6",
+      "path": "$.json.library.revision",
+      "op": "eq",
+      "description": "the library revision is one",
+      "value": 1
+    },
+    {
+      "id": "list-ref",
+      "step": "s6",
+      "path": "$.json.items[0].ref.content_hash",
+      "op": "equals_step",
+      "description": "the installed reference matches the validated hash",
+      "other_step": "s1",
+      "other_path": "$.json.ref.content_hash"
+    }
+  ]
+}

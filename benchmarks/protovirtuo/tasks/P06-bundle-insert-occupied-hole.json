@@ -1,0 +1,143 @@
+{
+  "schema_version": 1,
+  "id": "P06-bundle-insert-occupied-hole",
+  "track": "product",
+  "split": "heldout",
+  "title": "Adversarial: inserting a bundle onto an occupied host hole must be refused without a write",
+  "kind": "assembly",
+  "description": "Adversarial control 2. Insert the recorded canonical assembly bundle onto a host anchor whose schematic/breadboard geometry is already occupied. The preview must report ASSEMBLY_HOST_HOLE_OCCUPIED with applied=false and no partition match; apply must fail with the typed error; a following preview must still see the document at revision 0, and get_design must show the original three parts, two wires and one net.",
+  "controls": [
+    "adversarial"
+  ],
+  "fixtures": [
+    {
+      "path": "fixtures/projects/blink-on-breadboard.dez",
+      "provenance": "new_design + add_part x3 + place_on_breadboard x2 + connect + save_design, recorded by tools/make_fixtures.py"
+    },
+    {
+      "path": "fixtures/bundles/blink-unit.pvbundle",
+      "provenance": "assembly_bundle_capture on blink-on-breadboard.dez (exact bundle_content), recorded by tools/make_fixtures.py"
+    }
+  ],
+  "transcript": "P06-bundle-insert-occupied-hole.jsonl",
+  "budget": {
+    "transcript_steps": 6,
+    "max_wall_seconds": 120,
+    "model_calls": 0
+  },
+  "assertions": [
+    {
+      "id": "open-parts",
+      "step": "s2",
+      "path": "$.json.parts.length",
+      "op": "eq",
+      "description": "the fixture design holds three parts",
+      "value": 3
+    },
+    {
+      "id": "open-wires",
+      "step": "s2",
+      "path": "$.json.wires.length",
+      "op": "eq",
+      "description": "the fixture design holds two wires",
+      "value": 2
+    },
+    {
+      "id": "preview-rejected",
+      "step": "s3",
+      "path": "$.json.ok",
+      "op": "eq",
+      "description": "the occupied preview is rejected",
+      "value": false
+    },
+    {
+      "id": "preview-code",
+      "step": "s3",
+      "path": "$.json.code",
+      "op": "eq",
+      "description": "the typed occupied-hole code is reported",
+      "value": "ASSEMBLY_HOST_HOLE_OCCUPIED"
+    },
+    {
+      "id": "preview-no-write",
+      "step": "s3",
+      "path": "$.json.revision.applied",
+      "op": "eq",
+      "description": "the preview writes nothing",
+      "value": false
+    },
+    {
+      "id": "preview-revision",
+      "step": "s3",
+      "path": "$.json.revision.before",
+      "op": "eq",
+      "description": "the preview reports the untouched revision",
+      "value": 0
+    },
+    {
+      "id": "preview-after",
+      "step": "s3",
+      "path": "$.json.revision.after",
+      "op": "eq",
+      "description": "the rejected preview publishes no revision",
+      "value": 0
+    },
+    {
+      "id": "preview-partition",
+      "step": "s3",
+      "path": "$.json.partition.matched",
+      "op": "eq",
+      "description": "no conductor partition is accepted",
+      "value": false
+    },
+    {
+      "id": "apply-error",
+      "step": "s4",
+      "path": "$.isError",
+      "op": "eq",
+      "description": "apply fails instead of overlapping the socket",
+      "value": true
+    },
+    {
+      "id": "apply-code",
+      "step": "s4",
+      "path": "$.structured.issues[0].code",
+      "op": "eq",
+      "description": "apply returns the typed occupied-hole error",
+      "value": "ASSEMBLY_HOST_HOLE_OCCUPIED"
+    },
+    {
+      "id": "unchanged-preview",
+      "step": "s5",
+      "path": "$.json.revision.before",
+      "op": "equals_step",
+      "description": "a following preview still sees the same revision",
+      "other_step": "s3",
+      "other_path": "$.json.revision.before"
+    },
+    {
+      "id": "unchanged-parts",
+      "step": "s6",
+      "path": "$.json.parts.length",
+      "op": "eq",
+      "description": "the document still holds three parts",
+      "value": 3
+    },
+    {
+      "id": "unchanged-wires",
+      "step": "s6",
+      "path": "$.json.wires.length",
+      "op": "eq",
+      "description": "the document still holds two wires",
+      "value": 2
+    },
+    {
+      "id": "unchanged-nets",
+      "step": "s6",
+      "path": "$.json.nets.length",
+      "op": "eq",
+      "description": "the document still has one net",
+      "value": 1
+    }
+  ]
+}

@@ -1,0 +1,173 @@
+{
+  "schema_version": 1,
+  "id": "D02-durable-uninstall",
+  "track": "development",
+  "split": "heldout",
+  "title": "Seeded defect: no durable uninstall path for an installed standalone definition",
+  "kind": "design",
+  "description": "Development-team task. Recorded T11/T05 gap: removing an installed, inactive standalone component is refused with UNINSTALL_REQUIRES_STORE_REMOVAL because the index commit has no removal entry point. The fix adds the store-side removal commit so library_remove performs a durable removal. Precondition transcript reproduces the refusal; acceptance assertions define the post-fix behaviour for an authorized model run.",
+  "controls": [
+    "seeded-defect"
+  ],
+  "fixtures": [
+    {
+      "path": "fixtures/components/led.dezpart",
+      "provenance": "export_part_model(type=led), recorded by tools/make_fixtures.py"
+    },
+    {
+      "path": "fixtures/components/led-alt.dezpart",
+      "provenance": "export_part_model(type=led) with meta.name changed, recorded by tools/make_fixtures.py"
+    }
+  ],
+  "transcript": "D02-durable-uninstall.jsonl",
+  "budget": {
+    "transcript_steps": 9,
+    "max_wall_seconds": 120,
+    "model_calls": 0
+  },
+  "preconditions": [
+    {
+      "id": "import-led",
+      "step": "s3",
+      "path": "$.json.state",
+      "op": "eq",
+      "description": "the active led installs",
+      "value": "committed"
+    },
+    {
+      "id": "import-led-hash",
+      "step": "s3",
+      "path": "$.json.ref.content_hash",
+      "op": "eq",
+      "description": "the active led reference is recorded",
+      "value": "7734e1dc4e0dab68e7ebc15ab5979076d9c9409df4ea357d9d221e744c945d94"
+    },
+    {
+      "id": "alt-validate",
+      "step": "s4",
+      "path": "$.json.ref.content_hash",
+      "op": "eq",
+      "description": "the conflicting second descriptor validates",
+      "value": "54a725250e75d8dee2143e0ecc377193fd99a1647a297963cb7d52f8e584f245"
+    },
+    {
+      "id": "inactive-install",
+      "step": "s6",
+      "path": "$.json.state",
+      "op": "eq",
+      "description": "the second descriptor installs inactive",
+      "value": "committed"
+    },
+    {
+      "id": "inactive-revision",
+      "step": "s6",
+      "path": "$.json.receipt.after_revision",
+      "op": "eq",
+      "description": "the inactive install publishes revision 2",
+      "value": 2
+    },
+    {
+      "id": "two-installed",
+      "step": "s7",
+      "path": "$.json.total",
+      "op": "eq",
+      "description": "both variants are installed",
+      "value": 2
+    },
+    {
+      "id": "one-active",
+      "step": "s7",
+      "path": "$.json.items[*].active",
+      "op": "contains",
+      "description": "one variant is active",
+      "value": false
+    },
+    {
+      "id": "remove-refused",
+      "step": "s8",
+      "path": "$.isError",
+      "op": "eq",
+      "description": "DEFECT: removing the inactive definition is refused",
+      "value": true
+    },
+    {
+      "id": "remove-code",
+      "step": "s8",
+      "path": "$.structured.issues[0].code",
+      "op": "eq",
+      "description": "the typed T05 limitation fires",
+      "value": "UNINSTALL_REQUIRES_STORE_REMOVAL"
+    },
+    {
+      "id": "remove-performed",
+      "step": "s8",
+      "path": "$.structured.issues[0].details.performed",
+      "op": "eq",
+      "description": "the refusal performed no removal",
+      "value": false
+    },
+    {
+      "id": "still-installed",
+      "step": "s9",
+      "path": "$.json.total",
+      "op": "eq",
+      "description": "the refused removal leaves both variants installed",
+      "value": 2
+    },
+    {
+      "id": "revision-unchanged",
+      "step": "s9",
+      "path": "$.json.library.revision",
+      "op": "eq",
+      "description": "the refused removal leaves the revision at 2",
+      "value": 2
+    }
+  ],
+  "acceptance": {
+    "requires_model": true,
+    "command": "Add the durable store removal commit (T05/T11) for standalone definitions, rebuild the binary, re-record D02-durable-uninstall.jsonl, then re-run runner.py; the acceptance assertions must pass.",
+    "assertions": [
+      {
+        "id": "accept-remove-ok",
+        "step": "s8",
+        "path": "$.isError",
+        "op": "eq",
+        "description": "removing the inactive definition no longer fails",
+        "value": false
+      },
+      {
+        "id": "accept-one-left",
+        "step": "s9",
+        "path": "$.json.total",
+        "op": "eq",
+        "description": "the durable removal leaves one installed variant",
+        "value": 1
+      },
+      {
+        "id": "accept-revision",
+        "step": "s9",
+        "path": "$.json.library.revision",
+        "op": "gt",
+        "description": "the removal publishes a new library revision",
+        "value": 2
+      },
+      {
+        "id": "accept-alt-gone",
+        "step": "s9",
+        "path": "$.json.items[*].ref.content_hash",
+        "op": "not_contains",
+        "description": "the removed variant is no longer registered",
+        "value": "54a725250e75d8dee2143e0ecc377193fd99a1647a297963cb7d52f8e584f245"
+      },
+      {
+        "id": "accept-led-kept",
+        "step": "s9",
+        "path": "$.json.items[*].ref.content_hash",
+        "op": "contains",
+        "description": "the remaining active variant is untouched",
+        "value": "7734e1dc4e0dab68e7ebc15ab5979076d9c9409df4ea357d9d221e744c945d94"
+      }
+    ]
+  },
+  "not_run_reason": "NO_MODEL_EXECUTION_AUTHORIZED"
+}

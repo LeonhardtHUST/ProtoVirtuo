@@ -1,0 +1,337 @@
+{
+ "format": "designElectronics-part",
+ "version": 2,
+ "meta": {
+  "id": "led",
+  "name": "Red LED alt",
+  "category": "Core",
+  "source": "builtin"
+ },
+ "part": {
+  "type": "led",
+  "title": "Red LED",
+  "category": "Core",
+  "description": "Light-emitting diode. The longer leg (anode, +) goes to the positive side; always use a series resistor.",
+  "labelPrefix": "LED",
+  "valueProp": "color",
+  "sim": "led",
+  "views": [
+   "breadboard",
+   "schematic",
+   "pcb"
+  ],
+  "properties": {
+   "color": "Red",
+   "package": "5 mm [THT]"
+  },
+  "propertyDefs": [
+   {
+    "key": "color",
+    "label": "Color",
+    "options": [
+     "Red",
+     "Green",
+     "Blue",
+     "Yellow",
+     "White",
+     "Orange"
+    ]
+   },
+   {
+    "key": "package",
+    "label": "Package",
+    "options": [
+     "5 mm [THT]",
+     "3 mm [THT]",
+     "0603 [SMD]",
+     "0805 [SMD]",
+     "1206 [SMD]"
+    ]
+   }
+  ],
+  "pins": [
+   {
+    "id": "cathode",
+    "name": "cathode (−)",
+    "breadboard": [
+     0,
+     0
+    ],
+    "schematic": [
+     300,
+     0
+    ],
+    "pcb": [
+     0,
+     0
+    ],
+    "pad": 70,
+    "drill": 38,
+    "square": true
+   },
+   {
+    "id": "anode",
+    "name": "anode (+)",
+    "breadboard": [
+     100,
+     0
+    ],
+    "schematic": [
+     0,
+     0
+    ],
+    "pcb": [
+     100,
+     0
+    ],
+    "pad": 70,
+    "drill": 38
+   }
+  ],
+  "buses": [],
+  "holes": [],
+  "graphics": {
+   "breadboard": [
+    {
+     "k": "line",
+     "a": [
+      0,
+      -150
+     ],
+     "b": [
+      0,
+      0
+     ],
+     "w": 16,
+     "stroke": "#a0a0a5"
+    },
+    {
+     "k": "poly",
+     "pts": [
+      [
+       100,
+       -150
+      ],
+      [
+       100,
+       -90
+      ],
+      [
+       135,
+       -60
+      ],
+      [
+       100,
+       -30
+      ],
+      [
+       100,
+       0
+      ]
+     ],
+     "w": 16,
+     "stroke": "#a0a0a5"
+    },
+    {
+     "k": "rect",
+     "a": [
+      -50,
+      -320
+     ],
+     "b": [
+      150,
+      -150
+     ],
+     "fill": "#eb2828d8",
+     "tag": 1
+    },
+    {
+     "k": "circle",
+     "c": [
+      50,
+      -320
+     ],
+     "r": 100,
+     "fill": "#eb2828d8",
+     "tag": 1
+    },
+    {
+     "k": "rect",
+     "a": [
+      -68,
+      -175
+     ],
+     "b": [
+      168,
+      -149
+     ],
+     "r": 6,
+     "fill": "#a41c1c"
+    },
+    {
+     "k": "rect",
+     "a": [
+      -5,
+      -360
+     ],
+     "b": [
+      20,
+      -240
+     ],
+     "r": 10,
+     "fill": "#ffffff5a"
+    }
+   ],
+   "schematic": [
+    {
+     "k": "line",
+     "a": [
+      0,
+      0
+     ],
+     "b": [
+      100,
+      0
+     ],
+     "w": 10,
+     "stroke": "#1e1e1e"
+    },
+    {
+     "k": "line",
+     "a": [
+      200,
+      0
+     ],
+     "b": [
+      300,
+      0
+     ],
+     "w": 10,
+     "stroke": "#1e1e1e"
+    },
+    {
+     "k": "poly",
+     "pts": [
+      [
+       100,
+       -60
+      ],
+      [
+       100,
+       60
+      ],
+      [
+       200,
+       0
+      ]
+     ],
+     "w": 10,
+     "stroke": "#1e1e1e",
+     "fill": "#ffffff"
+    },
+    {
+     "k": "line",
+     "a": [
+      200,
+      -60
+     ],
+     "b": [
+      200,
+      60
+     ],
+     "w": 10,
+     "stroke": "#1e1e1e"
+    },
+    {
+     "k": "line",
+     "a": [
+      130,
+      -80
+     ],
+     "b": [
+      180,
+      -130
+     ],
+     "w": 8,
+     "stroke": "#1e1e1e"
+    },
+    {
+     "k": "line",
+     "a": [
+      170,
+      -70
+     ],
+     "b": [
+      220,
+      -120
+     ],
+     "w": 8,
+     "stroke": "#1e1e1e"
+    },
+    {
+     "k": "poly",
+     "pts": [
+      [
+       185,
+       -135
+      ],
+      [
+       173.33274841308594,
+       -104.24085235595703
+      ],
+      [
+       154.24085998535156,
+       -123.3327407836914
+      ]
+     ],
+     "fill": "#1e1e1e"
+    },
+    {
+     "k": "poly",
+     "pts": [
+      [
+       225,
+       -125
+      ],
+      [
+       213.33274841308594,
+       -94.24085235595703
+      ],
+      [
+       194.24085998535156,
+       -113.3327407836914
+      ]
+     ],
+     "fill": "#1e1e1e"
+    }
+   ],
+   "pcb": [
+    {
+     "k": "arc",
+     "c": [
+      50,
+      0
+     ],
+     "r": 120,
+     "a0": 30,
+     "a1": 330,
+     "w": 10,
+     "stroke": "#ffffff"
+    },
+    {
+     "k": "line",
+     "a": [
+      153.9199981689453,
+      -60
+     ],
+     "b": [
+      153.9199981689453,
+      60
+     ],
+     "w": 10,
+     "stroke": "#ffffff"
+    }
+   ]
+  }
+ }
+}
