@@ -91,7 +91,7 @@ No **P0** (data loss, silent corruption, protocol incompatibility, crash) was fo
 | Item | Reason |
 | --- | --- |
 | Windows, macOS, Android, iOS builds and UI | No runner, toolchain or device in this environment |
-| Linux CI and Pages/Web CI artifacts | Workflow committed ([`build.yml`](../../../../.github/workflows/build.yml)) but never executed; Pages pins Emscripten 5.0.7, local evidence used 7.0.3 |
+| Linux CI and Pages/Web CI artifacts | Workflow committed ([`build.yml`](../../.github/workflows/build.yml)) but never executed; Pages pins Emscripten 5.0.7, local evidence used 7.0.3 |
 | Firefox/Safari and true private mode | Headless Chromium only; private mode simulated with a storage failpoint |
 | `--spice-xcheck` | No `libngspice` on the host; the backend reports `error` and circuits are skipped |
 | Web/cross-platform live bridge | No path executed |
