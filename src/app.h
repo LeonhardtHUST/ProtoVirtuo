@@ -333,6 +333,13 @@ public:
     void openDialog();
     void exportFile(const std::string& kind);
     void importPartDialog();
+    // ---- app_fritzing.cpp: Fritzing parts (.fzpz) ----
+    void importFritzingDialog(bool asLook);   // asLook: lend the artwork to the selected parts
+    void importFritzing(const std::string& path);
+    void removeLookFromSelection();
+    bool selectionCanTakeLook() const;
+    bool selectionHasLook() const;
+    bool fritzingAsLook = false;
     void showPartModelInfo(const std::string& type);
     void exportPartModelDialog(const std::string& type);
     void deletePartModelConfirm(const std::string& type);

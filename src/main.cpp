@@ -27,6 +27,8 @@
 #include <cstdlib>
 
 #include "app.h"
+#include "fritzing.h"
+#include "fritzing_import.h"
 #include "colorcode.h"
 #include "history.h"
 #include "i18n.h"
@@ -3819,6 +3821,72 @@ int g_frame = 0;
 
 }  // namespace
 
+// --import-fritzing FILE [--as-look] [--select R1,LED1] [--in design.dez] [--out out.dez]
+// Headless import for scripts and CI: the same code paths the GUI uses.
+bool fritzingCli(const std::string& partFile, const std::string& inFile, std::string& outFile, bool asLook,
+                 const std::vector<std::string>& selects) {
+    Document doc;
+    std::string err;
+    if (!inFile.empty()) {
+        const std::string text = readTextFile(inFile);
+        if (text.empty() || !doc.deserialize(text, &err)) {
+            fprintf(stderr, "cannot read %s: %s\n", inFile.c_str(), err.c_str());
+            return false;
+        }
+    } else {
+        doc.title = "Imported part";
+    }
+    FzPart fz;
+    if (!loadFritzingPart(partFile, fz, &err)) {
+        fprintf(stderr, "%s\n", err.c_str());
+        return false;
+    }
+    if (asLook) {
+        std::set<int> targets;
+        for (auto& token : selects) {
+            size_t start = 0;
+            while (start <= token.size()) {
+                size_t comma = token.find(',', start);
+                if (comma == std::string::npos) comma = token.size();
+                std::string want = token.substr(start, comma - start);
+                start = comma + 1;
+                if (want.empty()) continue;
+                for (auto& p : doc.parts) {
+                    if (p.label == want || std::to_string(p.id) == want) { targets.insert(p.id); break; }
+                }
+            }
+        }
+        if (targets.empty()) {
+            fprintf(stderr, "no part matched --select (use labels such as R1,LED1)\n");
+            return false;
+        }
+        std::string report;
+        if (!applyFritzingLook(doc, fz, targets, &report)) {
+            fprintf(stderr, "%s\n", report.c_str());
+            return false;
+        }
+        printf("%s\n", report.c_str());
+    } else {
+        if (!addFritzingPart(doc, fz, {0, 0}, &err)) {
+            fprintf(stderr, "%s\n", err.c_str());
+            return false;
+        }
+        printf("added %s\n", fz.title.c_str());
+    }
+    if (outFile.empty()) {
+        outFile = partFile;
+        size_t dot = outFile.find_last_of('.');
+        if (dot != std::string::npos) outFile = outFile.substr(0, dot);
+        outFile += ".dez";
+    }
+    if (!writeTextFile(outFile, doc.serialize())) {
+        fprintf(stderr, "cannot write %s\n", outFile.c_str());
+        return false;
+    }
+    printf("wrote %s\n", outFile.c_str());
+    return true;
+}
+
 SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
     std::vector<char*> rest;
     rest.push_back(argv[0]);
@@ -3846,6 +3914,20 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
                 printf("%s\n", tmp.shareFragment().c_str());
             }
             return SDL_APP_SUCCESS;
+        }
+        if (a == "--import-fritzing") {
+            const std::string partFile = next();
+            std::string inFile, outFile;
+            bool asLook = false;
+            std::vector<std::string> selects;
+            for (int k = i + 1; k < argc; k++) {
+                std::string opt = argv[k];
+                if (opt == "--as-look") asLook = true;
+                else if (opt == "--in" && k + 1 < argc) inFile = argv[++k];
+                else if (opt == "--out" && k + 1 < argc) outFile = argv[++k];
+                else if (opt == "--select" && k + 1 < argc) selects.push_back(argv[++k]);
+            }
+            return fritzingCli(partFile, inFile, outFile, asLook, selects) ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
         }
         if (a == "--export-logo") return exportLogo(next()) == 0 ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
         if (a == "--github-selftest") return githubSelftest() == 0 ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
