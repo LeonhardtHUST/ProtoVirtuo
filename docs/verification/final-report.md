@@ -6,7 +6,7 @@ Pages now serves the new path, and the GitHub Release `v0.9.0` publishes the thr
 packages. Release evidence: [release.json](../../../../evidence/protovirtuo/t19-release-Azhi/release.json), [URL checks](../../../../evidence/protovirtuo/t19-release-Azhi/urls.txt),
 [asset SHA-256 + package self-test](../../../../evidence/protovirtuo/t19-release-Azhi/sha256.txt), [Pages](https://leonhardthust.github.io/ProtoVirtuo/).
 
-- Integrated branch: `feat-protovirtuo`; product tree under test is `edbc946` (the `bind()` reset) plus this report.
+- Integrated branch: `main` after PR #1 (upstream mobile CI, drone/LGA parts, MCP measure) merged on top of the release tree; the product tree under test for the release was `e1d9aea` plus the release workflow fix, and this report records the follow-up undo fix (`bdff36b`) and the Windows-host evidence.
 - Product tree under test: same branch; helper commits in `docs/implementation/execution.md`.
 - Per-item evidence: [acceptance-matrix](acceptance-matrix.md); per-task status:
   [execution ledger](../implementation/execution.md); A-row status:
@@ -85,6 +85,10 @@ No **P0** (data loss, silent corruption, protocol incompatibility, crash) was fo
   `installCatalog`; the primitive layer is shared, but the paths should converge.
 - **P3 — live attach "not authorised" race** observed once in a merged-tree live run and passing on
   rerun; flaky, not lossy.
+- **Fixed during the release round:** the GUI `undo`/`redo` rewound `Document::liveRevision`
+  because it restored through `deserialize`; it now uses the document CAS (`Document::restoreSnapshot`),
+  so revisions stay monotonic and the committed XTEST `s7-two-inserts-undo` scenario passes
+  (two inserts 0→1→2, content removal/restore, distinct state frames).
 - **Known product limitation, not a regression:** durable uninstall is refused
   (`UNINSTALL_REQUIRES_STORE_REMOVAL`) until T05 gains a store removal commit.
 

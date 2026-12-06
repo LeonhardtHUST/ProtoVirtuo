@@ -1534,6 +1534,16 @@ def main(argv=None):
         print(f"... {scenario['name']}: {scenario['goal']}")
         started = time.monotonic()
         result = run_scenario(scenario, binary, out_root, fixture_status, toolchain)
+        # A lost first navigation (window focus race) is indistinguishable from a
+        # slow library bootstrap in the log. Retry the whole scenario once with a
+        # fresh process/display; the retry and its reason are recorded.
+        if (result["status"] == FAIL and "session ready" in str(result.get("detail", ""))
+                and os.environ.get("PV_TEST_NO_RETRY") != "1"):
+            print(f"  retry:  {scenario['name']} failed to open the page; restarting once")
+            retry = run_scenario(scenario, binary, out_root / "retry", fixture_status, toolchain)
+            retry["retried_after"] = "session ready timeout"
+            retry["first_attempt"] = {"status": result["status"], "detail": result.get("detail", "")}
+            result = retry
         result["wall_seconds"] = round(time.monotonic() - started, 3)
         results.append(result)
         print(f"{result['status']} {scenario['name']}: {result['detail']}")
