@@ -186,6 +186,113 @@ static void validation(const Json& comp) {
     CHECK(pages.report().issues.size() == 2 && pages.report().issues[size_t{0}].jsonPointer == "/1" && pages.report().totalIssues == 6 && pages.report().nextCursor == "3");
 }
 
+// A derived component (borrowed breadboard look): document-only, same behaviour and
+// schematic/PCB as its base, free to change breadboard graphics and pin positions.
+static void derived(const Json& comp) {
+    const auto base = valid(comp).root;
+    auto make = [&]() {
+        Json j = comp;
+        j.findMember("meta")->set("id","fz_derived_demo");
+        auto* variant = j.findMember("variant");
+        variant->set("kind","derived");
+        Json baseRef = definitionRefJson(base->ref());
+        variant->set("base", baseRef);
+        Json skin = Json::object();
+        skin.set("id","fz-0001");
+        skin.set("title","Demo artwork");
+        skin.set("author","Someone");
+        skin.set("source","demo.fzpz");
+        skin.set("license","CC BY-SA 4.0");
+        variant->set("skin", skin);
+        // breadboard geometry is the only thing a skin may change
+        auto* part = j.findMember("part");
+        auto* bb = part->findMember("graphics")->findMember("breadboard");
+        Json mesh = Json::object();
+        mesh.set("k","mesh");
+        mesh.set("pts", parse("[[0,0],[100,0],[0,100]]"));
+        mesh.set("fill","#c81e1e");
+        Json arr = Json::array();
+        arr.push(mesh);
+        *bb = arr;  // the skin replaces the breadboard drawing
+        auto* pins = part->findMember("pins");
+        auto* first = pins->findItem(size_t{0});
+        first->set("breadboard", parse("[200,0]"));
+        return j;
+    };
+    ResourceValidationOptions opts;
+    opts.allowDocumentDerivedComponent = true;
+    const auto accepted = valid(make(), opts).root;
+    CHECK(accepted && accepted->derived() && accepted->documentOnly());
+    {
+        ResourceIssues issues;
+        CHECK(!validateResource(make(), issues).root);
+        CHECK(has(issues.report(), "DERIVED_COMPONENT_DOCUMENT_ONLY", "/variant/kind"));
+    }
+    {
+        auto j = make();
+        j.findMember("variant")->erase("base");
+        ResourceIssues issues;
+        CHECK(!validateResource(j, issues, opts).root);
+        CHECK(has(issues.report(), "DERIVED_BASE_REQUIRED", "/variant/base"));
+    }
+    {
+        auto j = make();
+        j.findMember("variant")->erase("skin");
+        ResourceIssues issues;
+        CHECK(!validateResource(j, issues, opts).root);
+        CHECK(has(issues.report(), "DERIVED_SKIN_REQUIRED", "/variant/skin"));
+    }
+    // The base must be in the same closure and differ only in breadboard geometry.
+    auto derivedDescriptor = comp;
+    {
+        auto* part = derivedDescriptor.findMember("part");
+        Json arr = Json::array();
+        Json mesh = Json::object();
+        mesh.set("k","mesh");
+        mesh.set("pts", parse("[[0,0],[100,0],[0,100]]"));
+        mesh.set("fill","#c81e1e");
+        arr.push(mesh);
+        part->findMember("graphics")->set("breadboard", arr);
+        part->findMember("pins")->findItem(size_t{0})->set("breadboard", parse("[200,0]"));
+    }
+    std::string code, pointer;
+    CHECK(checkDerivedClosure(derivedDescriptor, comp, &code, &pointer));
+    {
+        auto j = derivedDescriptor;
+        j.findMember("part")->findMember("pins")->findItem(size_t{0})->set("pcb", parse("[1,1]"));
+        CHECK(!checkDerivedClosure(j, comp, &code, &pointer) && code == "DERIVED_PIN_MISMATCH" &&
+              pointer == "/part/pins/0/pcb");
+    }
+    {
+        auto j = derivedDescriptor;
+        j.findMember("part")->set("type","other");
+        CHECK(!checkDerivedClosure(j, comp, &code, &pointer) && code == "DERIVED_TYPE_MISMATCH" &&
+              pointer == "/part/type");
+    }
+    {
+        auto j = derivedDescriptor;
+        j.findMember("part")->set("sim","different");
+        CHECK(!checkDerivedClosure(j, comp, &code, &pointer) && code == "DERIVED_BEHAVIOR_MISMATCH" &&
+              pointer == "/part/sim");
+    }
+    {
+        auto j = derivedDescriptor;
+        j.set("electrical", parse("{\"model\":\"other\"}"));
+        CHECK(!checkDerivedClosure(j, comp, &code, &pointer) && code == "DERIVED_BEHAVIOR_MISMATCH" &&
+              pointer == "/electrical");
+    }
+    {
+        auto j = derivedDescriptor;
+        Json arr = Json::array();
+        Json line = Json::object();
+        line.set("k","line"); line.set("a", parse("[0,0]")); line.set("b", parse("[10,0]"));
+        arr.push(line);
+        j.findMember("part")->findMember("graphics")->set("schematic", arr);  // must stay the base's
+        CHECK(!checkDerivedClosure(j, comp, &code, &pointer) && code == "DERIVED_GRAPHICS_MISMATCH" &&
+              pointer == "/part/graphics/schematic");
+    }
+}
+
 static void compatibility(const Json& comp) {
     ResourceValidationOptions opts; opts.allowLegacyComponent = true;
     auto legacy = comp["part"];
@@ -384,6 +491,7 @@ int main(int argc,char** argv) try {
     const auto assembly = parse(read(fixtures/"assembly.v1.json"));
     const auto& component = catalog["resources"][size_t{0}]["document"];
     validation(component);
+    derived(component);
     compatibility(component);
     bundles(catalog,assembly);
     registryAndService(component,catalog,scratch);

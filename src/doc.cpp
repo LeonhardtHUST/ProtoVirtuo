@@ -718,6 +718,7 @@ pv::ResourceValidationOptions documentOptions() {
     auto options = pv::classicPartResourceOptions();
     options.allowResolvedLegacy = true;
     options.allowDocumentPcbSubstrate = true;
+    options.allowDocumentDerivedComponent = true;
     options.normalizeTemplate = normalizeDocumentTemplate;
     return options;
 }
