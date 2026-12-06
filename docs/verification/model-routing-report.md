@@ -8,7 +8,7 @@ Every model claim below is labelled `NOT_RUN`; the reason is recorded exactly.
 | | |
 | --- | --- |
 | Worktree | `.agents/worktrees/pv-t18` |
-| Branch / commits | `work/pv-t18`; product tree `393b918`, preregistration freeze `08504a2`, benchmark `9d21e39`, this packet's evidence `24d6c82` plus this report |
+| Branch / commits | `work/pv-t18`; product tree `393b918`, preregistration v1.0.0 freeze `08504a2`, benchmark `9d21e39`, first evidence `24d6c82`, this report `85fe47b`, and the v1.1.0 correction + final evidence `e347754` |
 | Task card | T18 in `.agents/docs/ProtoVirtuo-work-plan-2026-12-03/team/tasks.json` (plan package outside this repository) |
 | Product binary under test | `/root/Projects/GitHub/designElectronics/.agents/build/pv-integration/designElectronics` |
 | Binary SHA-256 | `493a249f5e989845e5fbc61c1ffee0b3a89de0850322edbb0190472c123d8697` |
@@ -38,10 +38,14 @@ reproducible by re-running `run.sh`).
 
 ## 1. Frozen preregistration (v1.0.0)
 
-The design was frozen and committed (`08504a2`) **before** fixture generation,
-transcript recording and every scored replay:
-[PREREGISTRATION.md](../../benchmarks/protovirtuo/PREREGISTRATION.md), SHA-256
-`c42a7305a87fca476801542c28ea9275a92d3fe70acc2511b90489f7f8b27215`.
+The design was frozen and committed (`08504a2`, v1.0.0) **before** fixture
+generation, transcript recording and every scored replay. A provenance-only
+correction was then issued as v1.1.0 (`e347754`) and the fixtures, transcripts and
+final evidence were regenerated under it; the task set, controls, metrics, split,
+budget and pass criteria are unchanged (revision table in
+[PREREGISTRATION.md §10](../../benchmarks/protovirtuo/PREREGISTRATION.md)). Final frozen artifact:
+[PREREGISTRATION.md](../../benchmarks/protovirtuo/PREREGISTRATION.md) v1.1.0, SHA-256
+`4a06874c265c2be557ede887217bffa0a2f576284ff11147aa8c387e0fad62c2`.
 Every result JSON re-records that hash and the SHA-256 of each task manifest and
 transcript (`result.frozen`).
 
@@ -93,22 +97,22 @@ benchmarks/protovirtuo/run.sh
 ```
 
 Result (`run.sh` exit 0): **7 PASS / 0 FAIL / 2 UNKNOWN**, pass rate 1.0,
-control failures none, total wall **0.97 s**, `model_calls = 0`,
+control failures none, total wall **0.88 s**, `model_calls = 0`,
 `estimated_model_cost_usd = 0.00`. The runner replayed 63 recorded tool calls
 across 9 fresh `--mcp --standalone` processes per repetition, each in an isolated
 data root.
 
 | Task | Steps | Wall s | Score |
 | --- | --- | --- | --- |
-| P01-blink-simulate-save | 6 | 0.063 | PASS |
-| P02-legacy-named-net-migration | 5 | 0.020 | PASS |
-| P03-library-import-receipt | 6 | 0.094 | PASS |
-| P04-stale-operation-retry | 8 | 0.099 | PASS |
-| P05-assembly-capture-insert-undo | 10 | 0.100 | PASS |
-| P06-bundle-insert-occupied-hole | 6 | 0.043 | PASS |
-| P07-catalog-deterministic-install | 10 | 0.129 | PASS |
-| D01-rejected-insert-speculative-ids | 3 | 0.032 | UNKNOWN (precondition PASS) |
-| D02-durable-uninstall | 9 | 0.119 | UNKNOWN (precondition PASS) |
+| P01-blink-simulate-save | 6 | 0.070 | PASS |
+| P02-legacy-named-net-migration | 5 | 0.021 | PASS |
+| P03-library-import-receipt | 6 | 0.142 | PASS |
+| P04-stale-operation-retry | 8 | 0.121 | PASS |
+| P05-assembly-capture-insert-undo | 10 | 0.116 | PASS |
+| P06-bundle-insert-occupied-hole | 6 | 0.051 | PASS |
+| P07-catalog-deterministic-install | 10 | 0.178 | PASS |
+| D01-rejected-insert-speculative-ids | 3 | 0.039 | UNKNOWN (precondition PASS) |
+| D02-durable-uninstall | 9 | 0.137 | UNKNOWN (precondition PASS) |
 
 **Determinism (H5).** `run.sh` defaults to `--repeat 2`; both repetitions
 produced fingerprint `04ffaef7a457340d85248df32fc2df7267cc28f90f85111e04c0e05810309989`.
@@ -288,7 +292,7 @@ search) and the typo is not carried into any path.
 | 旧工具只比较共同功能 (legacy tools compare common features only) | §3.2: P02 compares documented named-net/connectivity migration; no GUI-only or cross-version visual claim |
 | 全流水线费用/返工计入 (whole-pipeline cost/rework counted) | §7: cost fields defined and reported; model values explicitly absent, not zero-filled |
 | 未运行实验准确标注 (unrun experiments accurately labelled) | §5: all model comparisons `NOT_RUN` with the exact budget/host reason; development acceptance `UNKNOWN` with reason |
-| 任务/对照/预算预登记 (tasks/controls/budget preregistered) | §1 + [PREREGISTRATION.md](../../benchmarks/protovirtuo/PREREGISTRATION.md) frozen at `08504a2` |
+| 任务/对照/预算预登记 (tasks/controls/budget preregistered) | §1 + [PREREGISTRATION.md](../../benchmarks/protovirtuo/PREREGISTRATION.md) frozen at `08504a2`, provenance-corrected as v1.1.0 at `e347754` |
 | dev/held-out 分层 | §2 split column; preregistration §6 leakage rules |
 | 产品 Agent 与开发 Team 双轨 | §2: 7 product tasks + 2 development tasks, one harness |
 | 指标与 unknown 成本字段 | §7 and `result.json` |
