@@ -4,6 +4,15 @@
 
 📖 **中文站点：** https://leonhardthust.github.io/ProtoVirtuo/ · 🌐 **网页编辑器：** https://leonhardthust.github.io/ProtoVirtuo/app/
 
+## 0.9.1 更新
+
+- **Fritzing 导入。** 新增 `--import-fritzing` 与菜单入口：`.fzpz`（zip + SVG）解析为原生零件，缺少面包板外观时可借用现有面包板外观；可把导入结果加入零件库，`.dezpart` 含 MESH 时写版本 3（旧构建明确拒绝），CLI 会打印解析 warning。
+- **派生组件资源。** 文档可携带 `variant.kind="derived"` 的文档专用组件（借用外观），闭包校验 base 必须同闭包、type/pins/行为一致；含派生/ MESH 的工程写文件版本 5，普通工程仍写 4。
+- **MESH 图元。** 资源与画布支持三角网格图元（SVG/丝印导入基础），导出时 SVG 输出 mesh、Gerber 丝印跳过；现有设计与导出路径行为不变。
+- **MCP 图像与测量。** `look` 返回面包板/原理图/PCB 三视图 PNG；`measure` 随时间采集信号；`list_parts` 支持同义词检索。
+- **活规格（living specs）。** 设计可保存可复检的要求（`check_specs`/`add_spec`/`remove_spec`），AI 面板显示 ✓✗ 并自动复检。
+- **修复。** GUI 撤销/重做改走文档 CAS，版本保持单调；仓库自带 `examples/*.dez` 重新导出，修复 0.9 加载器的 `AMBIGUOUS_LEGACY_OVERRIDE`；MCP 回放握手加固，降低高负载下的偶发超时。
+
 ## 0.9.0 更新
 
 - **网络可以命名了。** 右侧新增 **网络** 页签：点 **选择引脚** 在画布上依次点选引脚，输入名称并 **建立网络**，这些引脚即使没有导线也逻辑相连；已有网络可重命名、清除名称或整体选中。名称大小写不敏感，与 GND/VCC/网络标签符号同名时自动合并——把引脚命名为 `gnd` 就真的接到地上。网络名会进入检查器、网表和 SPICE 导出，并随 `.dez` 保存：文件格式升到版本 4 新增可选的 `netLabels`；不使用命名的设计仍写版本 3，旧版本程序照常打开。删除元件会一并清理它的标签。
