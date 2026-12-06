@@ -1787,6 +1787,55 @@ static int spiceCli(int argc, char** argv, int at) {
     std::fprintf(f,"scale"); for(auto& n:r.vecNames) std::fprintf(f,",%s",n.c_str()); std::fprintf(f,"\n"); for(size_t row=0;row<r.scale.size();row++){std::fprintf(f,"%.12g",r.scale[row]); for(auto& col:r.data) std::fprintf(f,",%.12g",row<col.size()?col[row]:0.0); std::fprintf(f,"\n");} if(f!=stdout)std::fclose(f); return 0;
 }
 #endif
+// Living specs (probe.h): a requirement is checked against a real simulation run, and
+// it has to survive a save/load round trip.
+void specTests(int& failures) {
+    printf("Living specs\n");
+    Document d;
+    const Example* blinker = nullptr;
+    for (auto& ex : examples()) if (ex.title.find("555") != std::string::npos) blinker = &ex;
+    if (!blinker) { printf("  [FAIL] the 555 example is missing\n"); failures++; return; }
+    blinker->build(d);
+    Connectivity c;
+    c.build(d);
+    Spec freq;
+    freq.signal = "LED1";
+    freq.check = "frequency";
+    freq.lo = 5;
+    freq.hi = 9;
+    Spec never;
+    never.signal = "LED1";
+    never.check = "frequency";
+    never.lo = 100;  // a 555 blinker cannot reach this: the spec has to fail
+    Spec damage;
+    damage.signal = "circuit";
+    damage.check = "no_damage";
+    d.specs = {freq, never, damage};
+    const auto res = checkSpecs(d, c);
+    check(res.size() == 3, "one result per spec", failures);
+    check(!res[0].error && res[0].pass && res[0].value > 5 && res[0].unit == " Hz",
+          "a frequency spec on a blinking LED passes and reports Hz", failures);
+    check(!res[1].pass, "a frequency spec the circuit cannot meet fails", failures);
+    check(res[2].pass, "no_damage passes on a healthy circuit", failures);
+    check(!res[0].wave.empty(), "a checked spec carries a waveform", failures);
+
+    std::string err;
+    const std::string saved = d.serialize();
+    Document back;
+    const bool roundTrip = back.deserialize(saved, &err) && back.specs.size() == 3 && back.specs[0].signal == "LED1" &&
+                           back.specs[1].hi == 0 && back.specs[2].check == "no_damage";
+    check(roundTrip, ("specs survive a save/load round trip: " + err).c_str(), failures);
+    Json j = Json::parse(saved);
+    Json bad = Json::object();
+    bad.set("signal", "LED1");
+    bad.set("check", "bogus");
+    Json badSpecs = Json::array();
+    badSpecs.push(bad);
+    j.set("specs", badSpecs);
+    Document broken;
+    check(!broken.deserialize(j.dump(), &err), "an unknown spec check is rejected on load", failures);
+}
+
 int selftest() {
     int failures = 0;
     SDL_Environment* env = SDL_GetEnvironment();
@@ -1934,6 +1983,7 @@ int selftest() {
     keyTests(failures);
     tidyTests(failures);
     videoTests(failures);
+    specTests(failures);
     printf(failures ? "\n%d FAILURE(S)\n" : "\nAll tests passed.\n", failures);
     return failures ? 1 : 0;
 }

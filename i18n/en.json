@@ -437,6 +437,8 @@
   "acct.token_note": "The token is stored only on this device, readable only by you. Disconnect removes it.",
   "acct.checking": "Checking…",
   "acct.connect": "Connect",
+  "ai.specs.title": "Specs · {0}/{1} pass",
+  "ai.specs.more": "+{0} more",
   "ai.title": "AI assistant",
   "ai.agent.custom": "Custom",
   "ai.tip.not_installed": "{0} isn't installed",
