@@ -283,6 +283,28 @@ async function main() {
     check('boot: no user part installed yet', (bootInfo.library.parts || []).length === 0, bootInfo.library.parts);
     await page.screenshot(path.join(shots, '01-boot.png'));
 
+    // 1a. a boot-only session publishes its durable root identity: no user write
+    // happens before the reload, so a regenerated id would prove the root file
+    // was never committed.
+    {
+      const bootStorage = await page.waitFor(
+        `(() => {
+           const i = JSON.parse(Module.ccall('de_web_storage_info','string',[],[]));
+           const r = i.storage.lastReceipt;
+           return i.storage.generation >= 1 && r && r.state === 'committed' ? i.storage : false;
+         })()`,
+        { timeoutMs: 30000, description: 'the boot flush that publishes the durable root id' },
+      );
+      await page.reload();
+      const reloaded = await page.waitForAppReady({ timeoutMs: 90000 });
+      check(
+        'boot: the durable root id survives a reload with no user writes',
+        reloaded.storage.rootId === bootStorage.rootId,
+        { before: bootStorage.rootId, after: reloaded.storage.rootId, generation: reloaded.storage.generation,
+          receipt: reloaded.storage.lastReceipt || null },
+      );
+    }
+
     // ------------------------------------- 1b. the embed viewer stays read-only
     const embedPage = await openPage();
     await embedPage.navigate(`${server.origin}/embed/#example=0`, { waitUntil: 'load' });

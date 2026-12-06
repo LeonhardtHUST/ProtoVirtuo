@@ -51,7 +51,21 @@ emcmake cmake -S . -B .agents/build/pv-t16-web -DDE_VENDOR_SDL=ON -DCMAKE_BUILD_
 cmake --build .agents/build/pv-t16-web --parallel 3
 ```
 
-## What is asserted (42 checks in the browser run, 9 in the unit run)
+## Guarantees added by the review fixes
+
+* **Single-writer CAS:** the commit transaction reads the snapshot head in the
+  same readwrite transaction and aborts with `STALE_GENERATION` when another tab
+  committed first, so no tab can clear another tab's committed tree. The next
+  flush in the stale tab re-mounts the newer generation instead of retrying
+  blindly.
+* **Fail-closed digest:** a snapshot written with a digest algorithm this page
+  cannot recompute (an `http` library reopened over `https`) is refused with
+  `DIGEST_UNSUPPORTED`; it is never materialised unverified.
+* **Durable root identity at boot:** a fresh store publishes its root file with
+  one boot flush (generation 0 -> 1), and the real browser check reloads without
+  any user write and asserts the same root id.
+
+## What is asserted (43 checks in the browser run, 12 in the unit run)
 
 Browser (`run.mjs`), one isolated profile, one ephemeral HTTP port, one browser
 process, a fresh scratch copy of the built site:

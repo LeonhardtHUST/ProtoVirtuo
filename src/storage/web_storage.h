@@ -240,6 +240,9 @@ private:
     CacheState state_ = CacheState::Mounting;
     MountReport report_;
     bool flushing_ = false;
+    // A root identity file created during this mount is not user content, so the
+    // fingerprint deliberately ignores it; publish it once explicitly.
+    bool root_pending_ = false;
     std::uint64_t target_generation_ = 0;
     std::string flush_reason_;
     FlushDone flush_done_;
@@ -663,7 +666,12 @@ inline bool WebLibraryStore::mount(std::string* failure) {
     // it is a real change that the first flush must publish, otherwise a
     // boot-only session would regenerate the root id on every reload.
     persisted_fingerprint_ = fingerprint();
-    refreshRootId();
+    {
+        std::string existing;
+        const bool hadRoot = readFile(joinPath(report_.root, "library-root.v1.json"), existing);
+        refreshRootId();
+        root_pending_ = !hadRoot;
+    }
     // The persisted index is the app's view of what the last committed
     // generation contains; a missing index is a fresh (generation 0) library.
     std::string index_text;
@@ -894,6 +902,14 @@ inline void WebLibraryStore::tick() {
     using namespace detail;
     if (state_ == CacheState::Closed || state_ == CacheState::Disabled || state_ == CacheState::Refused) return;
     const std::uint64_t now = nowMs();
+    if (root_pending_ && !flushing_ && state_ == CacheState::Ready) {
+        // A fresh store created its durable root id in this mount; publish it
+        // (generation 0 -> 1) so a boot-only session does not regenerate it on
+        // the next reload.
+        root_pending_ = false;
+        requestFlush("root", {});
+        return;
+    }
     if (flushing_) {
         if (options_.flush_timeout_ms && flush_started_ms_ && now - flush_started_ms_ > options_.flush_timeout_ms) {
             // "Transport timeout does not imply failure or cancellation": report
