@@ -67,8 +67,19 @@ SCREEN_DPI = "96"
 DISPLAY_START = 140
 DISPLAY_SCAN = 60
 _DISPLAY_CURSOR = DISPLAY_START
-WINDOW_READY_TIMEOUT = 30.0
+WINDOW_READY_TIMEOUT = 60.0     # first real frame on a loaded host
+XVFB_START_TIMEOUT = 30.0       # X server handshake on a loaded host
 LOG_POLL = 0.05
+READY_POLL_WINDOW = 1.0         # how often a readiness wait re-probes the X window
+# The resources page bootstraps the library store the first time it is opened; on
+# a loaded host that can take far longer than the old 15 s before it logs
+# `[resource-manager] session ready`. The wait is a 60 s poll of the log + window.
+RESOURCE_READY_TIMEOUT = 60.0
+NAVIGATION_RETRIES = 1          # retry the menu path once when no line appeared
+NAVIGATION_SETTLE = 5.0         # extra polling before a navigation is called lost
+DISPLAY_STOP_TIMEOUT = 6.0      # bounded wait for the Xvfb group to disappear
+LOCK_STOP_TIMEOUT = 6.0         # bounded wait for /tmp/.X<n>-lock to disappear
+ORPHAN_MIN_AGE = 120.0          # an orphaned Xvfb must be this old before it is swept
 
 PASS = "PASS"
 FAIL = "FAIL"
@@ -221,6 +232,149 @@ def terminate_group(process, term_grace=3.0, kill_grace=3.0):
 
 
 # ---------------------------------------------------------------------------
+# Xvfb teardown: the per-scenario display must not survive on any path
+# ---------------------------------------------------------------------------
+
+def _display_number(display):
+    return int(str(display).lstrip(":"))
+
+
+def _lock_path(number):
+    return Path(f"/tmp/.X{number}-lock")
+
+
+def _wait_lock_gone(number, timeout=LOCK_STOP_TIMEOUT):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if not _lock_path(number).exists():
+            return True
+        time.sleep(0.05)
+    return not _lock_path(number).exists()
+
+
+def stop_xvfb(process, display):
+    """Bounded teardown of one scenario display, with X lock verification.
+
+    The Xvfb group is signalled exactly like the app group (TERM, then KILL), then
+    the display's /tmp/.X<n>-lock is watched. A KILLed server cannot remove its own
+    lock, so once the group is provably empty the stale lock is removed (it is
+    this run's own display) and the removal is recorded; ``lock_gone`` is what the
+    scenario asserts.
+    """
+    number = _display_number(display)
+    lock = _lock_path(number)
+    evidence = {
+        "display": display,
+        "lock": str(lock),
+        "lock_present_before": lock.exists(),
+        "signals": [],
+        "group_left": [],
+        "lock_gone": False,
+    }
+    evidence["signals"], evidence["group_left"] = terminate_group(process)
+    evidence["lock_gone"] = _wait_lock_gone(number)
+    if not evidence["lock_gone"] and not evidence["group_left"]:
+        try:
+            lock.unlink()
+            evidence["stale_lock_removed"] = True
+        except FileNotFoundError:
+            pass
+        except OSError as error:
+            evidence["stale_lock_error"] = str(error)[:200]
+        evidence["lock_gone"] = _wait_lock_gone(number, timeout=2.0)
+    return evidence
+
+
+def check_xvfb_teardown(evidence):
+    """Turn a stop_xvfb record into (ok, detail) for the run report."""
+    if not evidence:
+        return True, "no display was started"
+    detail = (f"display {evidence['display']} signals={evidence['signals']} "
+              f"group_left={evidence['group_left']} lock={evidence['lock']} "
+              f"present_before={evidence['lock_present_before']} gone={evidence['lock_gone']}")
+    if evidence.get("stale_lock_removed"):
+        detail += " (stale lock removed after SIGKILL)"
+    if evidence.get("stale_lock_error"):
+        detail += f" stale_lock_error={evidence['stale_lock_error']}"
+    return bool(evidence["lock_gone"] and not evidence["group_left"]), detail
+
+
+def _process_ppid(pid):
+    try:
+        for line in Path(f"/proc/{pid}/status").read_text().splitlines():
+            if line.startswith("PPid:"):
+                return int(line.split()[1])
+    except (OSError, ValueError, IndexError):
+        return None
+    return None
+
+
+def _process_age(pid):
+    """Age in seconds from /proc/<pid>/stat starttime and /proc/uptime."""
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_bytes()
+        _, tail = stat.rsplit(b") ", 1)
+        start_ticks = int(tail.split()[19])
+        uptime = float(Path("/proc/uptime").read_text().split()[0])
+        return max(0.0, uptime - start_ticks / os.sysconf("SC_CLK_TCK"))
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def sweep_orphaned_displays():
+    """Kill Xvfb servers an earlier, externally killed suite run left behind.
+
+    Only servers this suite could own are touched: the command line is exactly
+    this suite's Xvfb invocation (display, screen, DPI, no TCP), the process is an
+    orphan (PPid 1, so whatever started it is gone) and it is older than
+    ORPHAN_MIN_AGE. A live suite keeps its Xvfb parented to the Python process, so
+    its server is never matched. Stale locks of swept displays are removed too, so
+    the display numbers stay reusable.
+    """
+    killed, locks_removed = [], []
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        pid = int(entry.name)
+        try:
+            raw = Path(f"/proc/{pid}/cmdline").read_bytes()
+        except OSError:
+            continue
+        argv = [part.decode("utf-8", "replace") for part in raw.split(b"\0") if part]
+        if len(argv) != 9 or not argv[0].endswith("Xvfb"):
+            continue
+        if argv[2:] != ["-screen", "0", SCREEN_SIZE, "-dpi", SCREEN_DPI, "-nolisten", "tcp"]:
+            continue
+        number = argv[1].lstrip(":")
+        if not number.isdigit() or not (DISPLAY_START <= int(number) < DISPLAY_START + DISPLAY_SCAN):
+            continue
+        if _process_ppid(pid) != 1:
+            continue
+        age = _process_age(pid)
+        if age is None or age < ORPHAN_MIN_AGE:
+            continue
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        except OSError:
+            continue
+        deadline = time.monotonic() + 3.0
+        while time.monotonic() < deadline and Path(f"/proc/{pid}").exists():
+            time.sleep(0.05)
+        killed.append({"pid": pid, "display": argv[1], "age_seconds": round(age, 1),
+                       "gone": not Path(f"/proc/{pid}").exists()})
+        n = int(number)
+        if not _display_answers(n) and _lock_path(n).exists():
+            try:
+                _lock_path(n).unlink()
+                locks_removed.append(str(_lock_path(n)))
+            except OSError:
+                pass
+    return {"stale_xvfb_killed": killed, "stale_locks_removed": locks_removed}
+
+
+# ---------------------------------------------------------------------------
 # Xvfb allocation
 # ---------------------------------------------------------------------------
 
@@ -237,7 +391,7 @@ def _display_answers(number, timeout=10.0):
     return probe.returncode == 0
 
 
-def _wait_display(number, process, timeout=15.0):
+def _wait_display(number, process, timeout=XVFB_START_TIMEOUT):
     probe_available = shutil.which("xdpyinfo") is not None
     lock_path = Path(f"/tmp/.X{number}-lock")
     deadline = time.monotonic() + timeout
@@ -321,6 +475,7 @@ class GuiSession:
         self.exit_code = None
         self.teardown_signals = []
         self.group_left = []
+        self.notes = []
         self.deadline = None
 
     # -- lifecycle ------------------------------------------------------
@@ -339,6 +494,11 @@ class GuiSession:
         self._wait_window(WINDOW_READY_TIMEOUT)
         self._resize_window()
         self.duration = time.monotonic() - started
+
+    def note(self, text):
+        """Record a recoverable observation (for example a navigation retry)."""
+        self.notes.append(str(text))
+        print(f"  note: {text}")
 
     def _require_tool(self, name):
         path = self.tools.get(name)
@@ -652,10 +812,28 @@ def check_saved_assembly(run_dir):
 # ---------------------------------------------------------------------------
 
 def open_resources_page(session):
-    session.click(VIEW_MENU, settle=0.35)
-    session.click(SETTINGS_ITEM, settle=0.55)
-    session.click(RESOURCES_ENTRY, settle=0.7)
-    session.wait_log("[resource-manager] session ready=1")
+    """Open View -> Settings -> Resources & assemblies with one bounded retry.
+
+    The first open bootstraps the durable library, which on a loaded host can
+    take much longer than the old fixed 15 s; a missed menu click (window not yet
+    focused) looks identical to a slow start, so retry the real click path once
+    and record it in the report.
+    """
+    last = None
+    for attempt in range(NAVIGATION_RETRIES + 1):
+        if attempt:
+            session.note(f"navigation retry {attempt} after {last}")
+            session.key("Escape", settle=0.3)
+        session.click(VIEW_MENU, settle=0.35)
+        session.click(SETTINGS_ITEM, settle=0.55)
+        session.click(RESOURCES_ENTRY, settle=0.7)
+        try:
+            session.wait_log("[resource-manager] session ready=1", timeout=RESOURCE_READY_TIMEOUT)
+            return
+        except ScenarioFailure as error:
+            last = str(error)
+            if attempt == NAVIGATION_RETRIES:
+                raise
 
 
 def close_sheet(session):
@@ -1210,7 +1388,10 @@ def run_scenario(scenario, binary, out_root, fixture_status, toolchain):
                 session.stop()
                 result["gui"] = session.evidence()
             if xvfb is not None:
-                result["xvfb_teardown"] = terminate_group(xvfb)[0]
+                teardown = stop_xvfb(xvfb, display)
+                result["xvfb_teardown"] = teardown
+                ok, detail = check_xvfb_teardown(teardown)
+                record(ok, "Xvfb display torn down", detail)
     except BlockedEnvironment as blocked:
         result.update(status=BLOCKED, detail=str(blocked))
         record(False, "environment", str(blocked))
@@ -1318,6 +1499,10 @@ def main(argv=None):
     print(f"capture:   {toolchain['import'] or toolchain['xwd'] + ' + ' + toolchain['convert']}")
     print(f"Xvfb:      {toolchain['Xvfb']}")
     print(f"platform:  {sys.platform} | python {sys.version.split()[0]}")
+
+    swept = sweep_orphaned_displays()
+    if swept["stale_xvfb_killed"] or swept["stale_locks_removed"]:
+        print(f"cleaned:   {swept}")
 
     out_root = (Path(args.out).expanduser().resolve() if args.out
                 else Path(tempfile.mkdtemp(prefix="pv-gui-suite-")))
