@@ -287,12 +287,16 @@ void App::endEdit() {
 }
 
 static void restoreSnapshot(Document& doc, const std::string& s) {
-    int rev = doc.revision;
-    std::string title = doc.title;
-    std::string err;
-    // Snapshots carry no picture bytes (Document::toJson leaves them out): the store
-    // is content addressed and immutable, so deserialize() keeps what is in memory.
-    doc.deserialize(s, &err);
+    // The GUI history must obey the same identity contract as the MCP undo:
+    // restore the content, keep the document uid/epoch and publish a *new*
+    // live revision instead of rewinding. Document::restoreSnapshot does that
+    // through the CAS commit; the legacy branch only covers pre-v4 snapshots.
+    std::string error;
+    if (doc.restoreSnapshot(s, &error)) return;
+    const int rev = doc.revision;
+    // Snapshot carries no picture bytes (Document::toJson leaves them out): the
+    // store is content addressed and immutable, so deserialize keeps memory.
+    doc.deserialize(s, &error);
     doc.revision = rev + 1;
 }
 
