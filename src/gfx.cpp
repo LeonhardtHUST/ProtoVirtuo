@@ -402,6 +402,10 @@ void Gfx::fillConvex(const std::vector<Vec2>& pts, uint32_t col) {
     }
 }
 
+void Gfx::fillTris(const std::vector<Vec2>& p, uint32_t col) {
+    for (size_t i = 0; i + 2 < p.size(); i += 3) tri(p[i], p[i + 1], p[i + 2], col, col, col);
+}
+
 void Gfx::fillPoly(const std::vector<Vec2>& in, uint32_t col) {
     if (in.size() < 3) return;
     // ear clipping

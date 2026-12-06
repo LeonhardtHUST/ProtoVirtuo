@@ -236,6 +236,8 @@ void silkPrim(Gerber& g, const Prim& p, const Xform& xf) {
             }
             break;
         }
+        case Prim::MESH:
+            break;  // imported artwork fill: not silkscreen
         case Prim::POLY:
             for (size_t i = 0; i + 1 < p.pts.size(); i++) g.line(T(p.pts[i]), T(p.pts[i + 1]), w);
             if (p.fill & 0xFF && p.pts.size() > 2) g.line(T(p.pts.back()), T(p.pts.front()), w);
@@ -416,6 +418,18 @@ static void svgPrim(std::string& o, const Prim& p, const Xform& xf, bool mono = 
             std::string pts;
             for (auto& q : p.pts) { Vec2 t = T(q); snprintf(b, sizeof b, "%.1f,%.1f ", t.x, t.y); pts += b; }
             o += std::string((p.fill & 0xFF) ? "<polygon" : "<polyline") + " points=\"" + pts + "\" " + fill + " " + stroke + "/>\n";
+            break;
+        }
+        case Prim::MESH: {
+            // One path with a subpath per triangle: a filled triangle soup.
+            if (!(p.fill & 0xFF)) break;
+            std::string d;
+            for (size_t i = 0; i + 2 < p.pts.size(); i += 3) {
+                Vec2 a = T(p.pts[i]), c = T(p.pts[i + 1]), e = T(p.pts[i + 2]);
+                snprintf(b, sizeof b, "M%.1f,%.1fL%.1f,%.1fL%.1f,%.1fZ", a.x, a.y, c.x, c.y, e.x, e.y);
+                d += b;
+            }
+            o += "<path d=\"" + d + "\" fill=\"" + svgColor(p.fill) + "\" stroke=\"none\"/>\n";
             break;
         }
         case Prim::TEXT: {

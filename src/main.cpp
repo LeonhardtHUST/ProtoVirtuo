@@ -1787,6 +1787,49 @@ static int spiceCli(int argc, char** argv, int at) {
     std::fprintf(f,"scale"); for(auto& n:r.vecNames) std::fprintf(f,",%s",n.c_str()); std::fprintf(f,"\n"); for(size_t row=0;row<r.scale.size();row++){std::fprintf(f,"%.12g",r.scale[row]); for(auto& col:r.data) std::fprintf(f,",%.12g",row<col.size()?col[row]:0.0); std::fprintf(f,"\n");} if(f!=stdout)std::fclose(f); return 0;
 }
 #endif
+// The MESH primitive (Prim::Kind): filled triangle soup, used by imported artwork.
+// JSON round trip, bounds, and the triangle-count guard.
+void meshPrimTests(int& failures) {
+    printf("MESH primitive\n");
+    PartDef d;
+    d.type = "mesh_test";
+    d.views = 1u << BB;
+    Prim t;
+    t.kind = Prim::MESH;
+    t.fill = rgba(200, 30, 30);
+    t.pts = {{0, 0}, {100, 0}, {0, 100}, {100, 0}, {100, 100}, {0, 100}};
+    d.gfx[BB].push_back(t);
+    d.computeBounds();
+    check(d.bounds[BB].w >= 100 && d.bounds[BB].h >= 100, "mesh points grow the bounding box", failures);
+
+    PartDef back;
+    std::string err;
+    const bool roundTrip = partDefFromJson(partDefToJson(d), back, &err) && back.gfx[BB].size() == 1 &&
+                           back.gfx[BB][0].kind == Prim::MESH && back.gfx[BB][0].pts.size() == 6 &&
+                           back.gfx[BB][0].fill == t.fill;
+    check(roundTrip, ("a mesh primitive survives a JSON round trip: " + err).c_str(), failures);
+
+    Json bad = partDefToJson(d);
+    Json prim = Json::object();
+    prim.set("k", "mesh");
+    Json pts = Json::array();
+    for (int i = 0; i < 5; i++) {  // 5 points: not whole triangles
+        Json q = Json::array();
+        q.push(Json((double)i * 10.0));
+        q.push(Json(0.0));
+        pts.push(q);
+    }
+    prim.set("pts", pts);
+    prim.set("fill", "#c81e1e");
+    Json meshRow = Json::array();
+    meshRow.push(prim);
+    Json graphics = Json::object();
+    for (int v = 0; v < NUM_VIEWS; v++) graphics.set(viewKey(v), v == BB ? meshRow : Json::array());
+    bad.set("graphics", graphics);
+    PartDef broken;
+    check(!partDefFromJson(bad, broken, &err), "a mesh with a partial triangle is rejected on load", failures);
+}
+
 // Living specs (probe.h): a requirement is checked against a real simulation run, and
 // it has to survive a save/load round trip.
 void specTests(int& failures) {
@@ -1983,6 +2026,7 @@ int selftest() {
     keyTests(failures);
     tidyTests(failures);
     videoTests(failures);
+    meshPrimTests(failures);
     specTests(failures);
     printf(failures ? "\n%d FAILURE(S)\n" : "\nAll tests passed.\n", failures);
     return failures ? 1 : 0;
