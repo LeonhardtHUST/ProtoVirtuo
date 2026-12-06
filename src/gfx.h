@@ -40,7 +40,9 @@ public:
     void strokeCircle(Vec2 c, float r, float w, uint32_t col);
     void arc(Vec2 c, float r, float a0deg, float a1deg, float w, uint32_t col);
     void fillConvex(const std::vector<Vec2>& pts, uint32_t col);
-    void fillPoly(const std::vector<Vec2>& pts, uint32_t col);  // ear clipping, any simple polygon
+    void fillPoly(const std::vector<Vec2>& pts, uint32_t col);
+    // Filled triangle soup: every 3 points make one triangle (Prim::MESH).
+    void fillTris(const std::vector<Vec2>& pts, uint32_t col);  // ear clipping, any simple polygon
     void radialGlow(Vec2 c, float r, uint32_t col);
 
     // A picture (see ImageCache in image.h). Drawn at `dst`, rotated by angleDeg

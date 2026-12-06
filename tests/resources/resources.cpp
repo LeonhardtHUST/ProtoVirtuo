@@ -154,6 +154,21 @@ static void validation(const Json& comp) {
     auto* prim = j.findMember("part")->findMember("graphics")->findMember("breadboard")->findItem(0);
     prim->set("k","script"); error("PRIMITIVE_KIND","/part/graphics/breadboard/0/k");
     j = comp;
+    {
+        auto* mesh = j.findMember("part")->findMember("graphics")->findMember("breadboard")->findItem(0);
+        mesh->set("k","mesh");
+        mesh->set("pts",parse("[[0,0],[100,0],[0,100]]"));
+        mesh->set("fill","#c81e1e");
+        CHECK(valid(j).root);  // a whole-triangle mesh is accepted
+    }
+    j = comp;
+    {
+        auto* mesh = j.findMember("part")->findMember("graphics")->findMember("breadboard")->findItem(0);
+        mesh->set("k","mesh");
+        mesh->set("pts",parse("[[0,0],[100,0],[0,100],[10,10]]"));
+        error("PRIMITIVE_POINTS","/part/graphics/breadboard/0/pts");
+    }
+    j = comp;
     j.findMember("meta")->set("id","legacy-74hc00"); error("LEGACY_ALIAS_RESERVED","/meta/id");
     j = comp; j.findMember("variant")->set("id","other-v1");
     CHECK(valid(j).root->ref().variant == "other-v1");

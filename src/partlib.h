@@ -25,7 +25,9 @@ uint32_t parseColor(const std::string& s, uint32_t def = rgba(0, 0, 0));
 std::string colorToHex(uint32_t c);
 
 struct Prim {
-    enum Kind { LINE, RECT, CIRCLE, TEXT, POLY, ARC };
+    // MESH is a filled triangle soup (3 points per triangle). Imported artwork (Fritzing
+    // SVG) needs it: a filled path with holes cannot be expressed as a single POLY ring.
+    enum Kind { LINE, RECT, CIRCLE, TEXT, POLY, ARC, MESH };
     Kind kind = LINE;
     Vec2 a, b;                  // line ends | rect min/max | circle/arc center (a) | text anchor (a)
     float r = 0;                // circle/arc radius, rect corner radius
@@ -34,7 +36,7 @@ struct Prim {
     std::string text;
     float size = 60;            // text height
     int align = 1;              // 0 left, 1 center, 2 right
-    std::vector<Vec2> pts;      // polygon (filled/closed) or polyline (stroke only)
+    std::vector<Vec2> pts;      // polygon (filled/closed) or polyline (stroke only); MESH: triangles, 3 points each
     float a0 = 0, a1 = 0;       // arc start/end in degrees (0 = +x, clockwise on screen)
     int tag = 0;                // 1 = LED lens (glows in simulation), 2 = meter display text
 };
