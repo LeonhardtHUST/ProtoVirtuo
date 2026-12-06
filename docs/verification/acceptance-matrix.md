@@ -11,7 +11,7 @@ below means "the acceptance sentence is met by the cited evidence on the stated 
 | | |
 | --- | --- |
 | Worktree | `.agents/worktrees/pv-t17-final` |
-| Branch / commit | `work/pv-t17-final` at `66db154177442f177fc1f8b6c07a004505ae3dee` |
+| Branch / commit | `work/pv-t17-final`; product tree `66db154177442f177fc1f8b6c07a004505ae3dee`, this packet adds `dba8d32` plus wording corrections |
 | Product binary under test | `/root/Projects/GitHub/designElectronics/.agents/build/pv-integration/designElectronics`, SHA-256 `493a249f5e989845e5fbc61c1ffee0b3a89de0850322edbb0190472c123d8697` (built from the merged `feat-protovirtuo` tree that contains `66db154`) |
 | Host | WSL2, Ubuntu 24.04.5 LTS, kernel `6.18.58.1-microsoft-standard-WSL2`, x86-64 |
 | Evidence roots | `.agents/evidence/protovirtuo/**` (this packet's own run: `t17-final-7K2mQ/`), plus the checked-in tree |
