@@ -129,6 +129,11 @@ void graphics(const Json& arr, const std::string& p, const Check& c) {
             const auto& pts = g["pts"];
             c.require(pts.isArray() && pts.size() >= 2,pointerChild(q,"pts"),"PRIMITIVE_POINTS");
             for (size_t k = 0; k < pts.items().size(); ++k) c.point(pts[k],pointerChild(pointerChild(q,"pts"),k));
+        } else if (kind == "mesh") {
+            // Filled triangle soup (imported artwork): whole triangles only.
+            const auto& pts = g["pts"];
+            c.require(pts.isArray() && pts.size() >= 3 && pts.size() % 3 == 0,pointerChild(q,"pts"),"PRIMITIVE_POINTS");
+            for (size_t k = 0; k < pts.items().size(); ++k) c.point(pts[k],pointerChild(pointerChild(q,"pts"),k));
         } else c.require(false,pointerChild(q,"k"),"PRIMITIVE_KIND");
         c.boundedNumber(g,"w",q,0,coordLimit);
         if (g.has("tag")) c.require(integer(g["tag"],std::numeric_limits<int>::min(),std::numeric_limits<int>::max()),pointerChild(q,"tag"),"INTEGER_RANGE");

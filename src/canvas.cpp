@@ -1238,6 +1238,14 @@ void App::drawPrims(const PartInst& p, int v, const Camera& c, bool forIcon) {
                 g.arc(S(pr.a), pr.r * z, a0, a1, w, stroke);
                 break;
             }
+            case Prim::MESH: {
+                if (!(fill & 0xFF)) break;
+                std::vector<Vec2> pts;
+                pts.reserve(pr.pts.size());
+                for (auto& q : pr.pts) pts.push_back(S(q));
+                g.fillTris(pts, fill);
+                break;
+            }
             case Prim::POLY: {
                 std::vector<Vec2> pts;
                 pts.reserve(pr.pts.size());

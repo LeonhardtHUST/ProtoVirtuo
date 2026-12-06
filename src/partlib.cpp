@@ -100,6 +100,7 @@ void PartDef::computeBounds() {
                     break;
                 }
                 case Prim::POLY: for (auto& q : p.pts) add(q); break;
+                case Prim::MESH: for (auto& q : p.pts) add(q); break;
             }
         }
         if (inView(v)) {
@@ -1736,6 +1737,7 @@ static const char* kindName(Prim::Kind k) {
         case Prim::TEXT: return "text";
         case Prim::POLY: return "poly";
         case Prim::ARC: return "arc";
+        case Prim::MESH: return "mesh";
     }
     return "line";
 }
@@ -1809,6 +1811,7 @@ Json partDefToJson(const PartDef& d) {
                 case Prim::ARC: o.set("c", vec(p.a)); o.set("r", p.r); o.set("a0", p.a0); o.set("a1", p.a1); break;
                 case Prim::TEXT: o.set("at", vec(p.a)); o.set("text", p.text); o.set("size", p.size); o.set("align", p.align); break;
                 case Prim::POLY: { Json pts = Json::array(); for (auto& q : p.pts) pts.push(vec(q)); o.set("pts", pts); break; }
+                case Prim::MESH: { Json pts = Json::array(); for (auto& q : p.pts) pts.push(vec(q)); o.set("pts", pts); break; }
             }
             if (p.w > 0) o.set("w", p.w);
             if (p.stroke & 0xFF) o.set("stroke", colorToHex(p.stroke));
@@ -1888,6 +1891,11 @@ bool partDefFromJson(const Json& j, PartDef& d, std::string* err) {
             else if (k == "arc") { p.kind = Prim::ARC; p.a = vecOf(o["c"]); p.r = o["r"].f(); p.a0 = o["a0"].f(); p.a1 = o["a1"].f(); }
             else if (k == "text") { p.kind = Prim::TEXT; p.a = vecOf(o["at"]); p.text = o["text"].str(); p.size = o["size"].f(60); p.align = o["align"].i(1); }
             else if (k == "poly") { p.kind = Prim::POLY; for (auto& q : o["pts"].items()) p.pts.push_back(vecOf(q)); }
+            else if (k == "mesh") {
+                p.kind = Prim::MESH;
+                for (auto& q : o["pts"].items()) p.pts.push_back(vecOf(q));
+                if (p.pts.size() < 3 || p.pts.size() % 3) { if (err) *err = "mesh graphics need 3 points per triangle"; return false; }
+            }
             else continue;
             p.w = o["w"].f();
             p.stroke = o.has("stroke") ? parseColor(o["stroke"].str()) : 0;
