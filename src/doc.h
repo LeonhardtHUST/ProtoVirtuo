@@ -14,6 +14,9 @@
 
 constexpr const char* kFileFormat = pv::kProjectFormat;
 constexpr int kFileVersion = pv::kProjectVersion;
+// Validation options of the document codec (used by the importer to validate a
+// resource it is about to bind into a design).
+pv::ResourceValidationOptions documentResourceOptions();
 constexpr const char* kFileExt = ".dez";
 constexpr const char* kAppVersion = "0.9.0";
 
@@ -48,6 +51,9 @@ struct PartInst {
     Props effectiveProps() const;
     std::string prop(const std::string& k) const;
     bool bindDefinition(const pv::DocumentDefinition& exact);
+    // Bind a validated document resource directly (imported part / borrowed look).
+    // The definition carries its own PartDef projection, so no generator is involved.
+    bool bindSnapshot(const pv::ResourceSnapshot& snapshot, std::string* err = nullptr);
     // What is printed next to the part on the PCB silkscreen: reference + value, so
     // changing the value in the Inspector changes the ink too.
     std::string silkLabel() const {
@@ -171,6 +177,10 @@ public:
     // Immutable in a session: importing the same picture twice stores it once.
     // Full, compact, and undo payloads carry the entries their annotations reference.
     std::map<std::string, ImageBlob> images;
+    // Exact definitions that cannot be regenerated from type+props: imported artwork and
+    // derived looks. Built-ins stay out. A derived row's base lives here too, so removing
+    // the look still works and the base row is saved with the design.
+    std::map<pv::DefinitionRef, pv::ResourceSnapshot> storedResources;
     DesignRules rules;
     int revision = 0;        // bumped on every change, used for caches
     int nextGroup = 1;       // hierarchy group ids (0 = not grouped)
@@ -228,6 +238,14 @@ public:
     int levelCount(int view) const;
 
     PartInst& addPart(const std::string& type, const Props& props, Vec2 posAllViews);
+    // Add a part bound to a validated resource (the Fritzing importer): the type is
+    // unknown to the built-in library, so the definition comes with the snapshot.
+    PartInst& addBoundPart(const pv::ResourceSnapshot& snapshot, Vec2 posAllViews);
+    const pv::ResourceSnapshot* storedResource(const pv::DefinitionRef& ref) const;
+    // Freeze this part's current definition into a validated resource. The importer
+    // needs a base snapshot for parts that were added in this session and not saved yet.
+    bool freezePartResource(const PartInst& part, pv::ResourceSnapshot& out, std::string* err) const;
+    void storeResource(const pv::ResourceSnapshot& snapshot);
     void removePart(int id);
     void removeWire(int id);
     void removeNote(int id);

@@ -480,6 +480,7 @@ public:
             for (auto field : {"id","title","author","source","license"})
                 c_.optional(variant["skin"], field, Json::String, pointerChild(vp,"skin"));
             c_.require(variant["geometry_properties"].isObject(), pointerChild(vp,"geometry_properties"), "DERIVED_VARIANT");
+            c_.require(!descriptor.has("compatibility"), cp, "DERIVED_COMPONENT_COMPATIBILITY");
         }
         const bool substrate = kind == ResourceKind::Component && !legacy && documentSubstrate(descriptor);
         std::vector<ResourceSnapshot> dependencies;
@@ -716,11 +717,17 @@ bool checkDerivedClosure(const Json& derivedDescriptor, const Json& baseDescript
     };
     for (auto key : {"electrical","block"})
         if (!sameJson(derivedDescriptor[key], baseDescriptor[key])) return fail("DERIVED_BEHAVIOR_MISMATCH", std::string("/") + key);
+    // The geometry knobs decide what an instance may override; a look must not change them.
+    for (auto key : {"geometry_properties","editable_properties"})
+        if (!sameJson(derivedDescriptor["variant"][key], baseDescriptor["variant"][key]))
+            return fail("DERIVED_VARIANT_MISMATCH", std::string("/variant/") + key);
     const Json& derivedPart = derivedDescriptor["part"];
     const Json& basePart = baseDescriptor["part"];
     if (derivedPart["type"].str() != basePart["type"].str()) return fail("DERIVED_TYPE_MISMATCH", "/part/type");
     // Behaviour and the non-breadboard geometry belong to the base part.
-    for (auto key : {"views","sim","simParams","holes","buses","propDefs","defaults","labelPrefix","isBreadboard",
+    // Wire-format names, not C++ member names: propertyDefs / properties are what the
+    // descriptor carries, and they decide electrical values (defaults) and the editor.
+    for (auto key : {"views","sim","simParams","holes","buses","propertyDefs","properties","labelPrefix","isBreadboard",
                      "isBoard","netProp","valueProp","silkscreen","tags"})
         if (!sameJson(derivedPart[key], basePart[key]))
             return fail("DERIVED_BEHAVIOR_MISMATCH", std::string("/part/") + key);

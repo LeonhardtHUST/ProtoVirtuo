@@ -85,14 +85,15 @@
 
 1. 只有设置了该选项、且**不是** bundle/closure 行的资源可以是 `variant.kind = "derived"`；否则报 `DERIVED_COMPONENT_DOCUMENT_ONLY`（与 PCB substrate 的 `PCB_SUBSTRATE_DOCUMENT_ONLY` 同构）。
 2. `base` 必须是合法的 `DefinitionRef`，且**必须在同一文档的资源闭包里**（导入时基础定义一定存在；这条让"引脚集合一致"可校验）。
-3. `part.type` 必须等于基础定义的 `part.type`；`pins[].id` 集合必须与基础定义完全一致；`views`、`sim`、`simParams`、`holes`、`buses`、`propDefs`、`defaults` 必须与基础一致（只允许 BB 几何不同）。
-4. `meta.id` 必须是新逻辑 id（`fz_<hash>`），不得占用内建/保留 id；派生资源**禁止** `compatibility` 块（保留给 legacy alias）。
-5. 派生资源不携带 `electrical` 块（行为来自 `part.sim*` 与基础定义），避免与基础定义冲突。
+3. `part.type` 必须等于基础定义的 `part.type`；`pins[].id` 集合、引脚顺序与引脚的 `name`/`schematic`/`pcb`/`pad`/`drill`/`padH`/`square` 必须与基础一致；`views`、`sim`、`simParams`、`holes`、`buses`、`propertyDefs`（线格式，不是 C++ 成员名 `propDefs`）、`properties`（线格式，对应 `defaults`）、`labelPrefix`、`isBreadboard`、`isBoard`、`netProp`、`valueProp`、`silkscreen`、`tags`，以及 `schematic`/`pcb` 的 graphics 必须与基础一致（只允许 BB 几何不同）。
+4. `meta.id` 必须是新逻辑 id（`fz_<hash>`），不得占用内建/保留 id；派生资源**禁止** `compatibility` 块（基础内建描述符通常带 `compatibility.legacy_type`，生成派生时要**剥掉**它）。
+5. `electrical`/`block` 必须与基础定义**完全一致**（派生可以携带它们，但不能改变行为）；`variant.geometry_properties` 与 `variant.editable_properties` 也必须与基础一致——它们是实例允许覆盖几何的唯一依据。
 
 ### 4.3 实例绑定
 
 - `PartInst.type` 保持基础类型（`esp32_devkit`），`definition` 指向派生资源；`props`、`net_scope`、`code`、`placement` 全部不变。
-- 保存时 `freezeClassic()` 看到 `part.definition` 已绑定即直接返回（`doc.cpp:788-792`），因此派生实例按原样写入闭包行，不需要新代码路径。
+- 保存时 `freezeClassic()` 对派生实例直接返回已绑定的定义；`encode()` 以"实例引用 + 派生行的 base 引用"为闭包，基础行即使没有实例直接引用也会写出（`Document::storedResources`），否则重开会 `DERIVED_BASE_UNRESOLVED`。
+- 含派生（或 MESH 图稿）的工程写 `version: 5`；否则仍写 4（见 §7）。
 - 撤销"借用外观" = 把实例重绑回基础定义（同样是一次文档命令）。
 
 ### 4.4 "作为新零件"导入

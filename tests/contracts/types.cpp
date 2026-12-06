@@ -4,7 +4,8 @@
 
 int main() {
     using namespace pv;
-    static_assert(kProjectVersion == 4 && kLegacyProjectMaxVersion == 4);
+    static_assert(kProjectVersionMin == 4 && kProjectVersionMax == 5 && kProjectVersion == 5 &&
+                  kLegacyProjectMaxVersion == 4);
     static_assert(kDefaultIssueLimit > 0 && kMaxTemplatePins >= 2800);
     const DefinitionRef base{ResourceKind::Component, "resistor", std::string(64, '0')};
     auto variant = base;
