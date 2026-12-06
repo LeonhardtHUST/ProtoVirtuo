@@ -1,22 +1,24 @@
-<p align="center"><img src="docs/assets/video/555-blinker.gif" width="720" alt="designElectronics 仿真器中的 555 定时器闪烁 LED"></p>
+<p align="center"><img src="docs/assets/video/555-blinker.gif" width="720" alt="ProtoVirtuo 仿真器中的 555 定时器闪烁 LED"></p>
 
-# designElectronics
+# ProtoVirtuo
 
 **免费、离线的面包板 / 原理图 / PCB 设计与仿真工具。** 支持桌面端、手机和平板浏览器。
 
-> 本仓库是 [LeonhardtHUST/designElectronics](https://github.com/LeonhardtHUST/designElectronics)，fork 自[上游/原始项目](https://github.com/rORrEtboLt/designElectronics)。上游作者为 Nesara Hippla；代码遵循 MIT 许可，详见 [CREDITS.md](CREDITS.md) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+> 本仓库是 [LeonhardtHUST/ProtoVirtuo](https://github.com/LeonhardtHUST/ProtoVirtuo)，fork 自[上游/原始项目](https://github.com/rORrEtboLt/designElectronics)。上游作者为 Nesara Hippla；代码遵循 MIT 许可，详见 [CREDITS.md](CREDITS.md) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+> 产品显示名、仓库路径与 GitHub Pages 地址已迁移为 **ProtoVirtuo**（`https://LeonhardtHUST.github.io/ProtoVirtuo/`）。下载资产仍沿用 `designElectronics-*` 文件名以保持旧链接可用；兼容边界与迁移记录见 [docs/BRAND_RENAME.md](docs/BRAND_RENAME.md)。
 
 - **面包板 → 原理图 → PCB**：三视图联动，可导出 Gerber。
 - **实时仿真**：555、LED、逻辑器件、仪表以及 Arduino / ESP32 草图。
 - **免费、离线、无需账号**：项目保存为可分享的 `.dez` 文件。
 
-**[▶ 浏览器试用](https://LeonhardtHUST.github.io/designElectronics/app/)** · [项目文档与截图](https://LeonhardtHUST.github.io/designElectronics/) · [中文介绍](https://LeonhardtHUST.github.io/designElectronics/zh/)
+**[▶ 浏览器试用](https://LeonhardtHUST.github.io/ProtoVirtuo/app/)** · [项目文档与截图](https://LeonhardtHUST.github.io/ProtoVirtuo/) · [中文介绍](https://LeonhardtHUST.github.io/ProtoVirtuo/zh/)
 
 英文说明：[README.en.md](README.en.md)
 
 ## 下载
 
-桌面构建可从本仓库下载： [macOS](https://github.com/LeonhardtHUST/designElectronics/releases/latest/download/designElectronics-macOS.zip) · [Windows x64](https://github.com/LeonhardtHUST/designElectronics/releases/latest/download/designElectronics-Windows-x64.zip) · [Linux x86_64](https://github.com/LeonhardtHUST/designElectronics/releases/latest/download/designElectronics-Linux-x86_64.tar.gz)。完整版本与校验信息见 [Releases](https://github.com/LeonhardtHUST/designElectronics/releases)。未签名构建在 macOS 首次打开需右键选择“打开”，Windows 需选择“更多信息 → 仍要运行”。网页版与移动端构建状态见 [docs/PAGES.md](docs/PAGES.md)（Pages 部署指南）。
+桌面构建可从本仓库下载： [macOS](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/designElectronics-macOS.zip) · [Windows x64](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/designElectronics-Windows-x64.zip) · [Linux x86_64](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/designElectronics-Linux-x86_64.tar.gz)。完整版本与校验信息见 [Releases](https://github.com/LeonhardtHUST/ProtoVirtuo/releases)。未签名构建在 macOS 首次打开需右键选择“打开”，Windows 需选择“更多信息 → 仍要运行”。网页版与移动端构建状态见 [docs/PAGES.md](docs/PAGES.md)（Pages 部署指南）。
 
 ## 构建与运行（桌面）
 
@@ -68,9 +70,24 @@ Claude Code、Codex、Gemini CLI、Cursor 等客户端可通过 MCP 搜索元件
 
 在 **视图 ▸ 设置 ▸ 外观 ▸ 界面字号** 选择 12、14（默认）、16、18 或 20，立即生效并保存为 `config.toml` 的 `appearance.font_size`；控件随文字调整，不改变电路尺寸。色环计算器保持字号，内容放不下时滚动。元件型号、阻值、容值等丝印使用等宽字体并随元件值同步更新。快捷键和鼠标按键可在设置中修改，面板会显示可用引脚与连接状态。
 
-原理图中按 `Alt+W` 进入走线模式，依次单击起点和终点，引脚会自动吸附；右键或 `Esc` 退出。选中元件后轻按 `Space` 旋转，`Shift+Space` 反向旋转；按住 `Space` 加拖拽仍用于平移。自定义快捷键优先，`R` 旋转保留。
+原理图中按 `W` 进入走线模式，依次单击起点和终点，引脚会自动吸附；右键或 `Esc` 退出。选中元件后轻按 `Space` 旋转，`Shift+Space` 反向旋转，`R` 也可以旋转；按住 `Space` 加拖拽仍用于平移。常用快捷键按嘉立创EDA专业版对齐：`X` 水平翻转、`Y` 垂直翻转、`Ctrl+Y` 重做（`Ctrl+Shift+Z` 仍可用），所有键位都可在设置中修改。
 
 顶部 **工具 ▸ 仿真** 集中提供启动/停止、重新开始和仿真详情；底部仿真按钮仍可使用。
+
+### 选择与批量操作
+
+- **列表**（层级面板）：普通单击只选中该行；**Ctrl 单击**任意多选或取消；**Shift 单击**从上次单击的位置连续选择。元件、导线、便签和标注都适用。
+- **画布**：默认 **Ctrl+单击选元件、Shift+单击选引脚**，可在 **工具 ▸ 设置 ▸ 选择** 中互换。按住修饰键时画布底部会提示当前模式（**元件选择** / **引脚选择**）；单击对象加入或移出选择，选中引脚时点元件会选中其父元件，反之亦然。
+- **提示条快捷操作**（按钮旁标注快捷键；窄屏自动缩小或省略标注）：
+  - 元件：**删除**（Del）、**成组**（Ctrl+G）、**解除成组**（Ctrl+Shift+G）。成组会把来自不同分组的选中元件合并成一个新组：旧组留下的成员自动整理，少于两个成员时自动解散。
+  - 引脚：**新建网络**（N，跳到网络面板并命名）、**加入网络**（J，选择已有命名网络）、**清除名称**（Del，移除所选引脚的逻辑网络名）。
+
+### 网络、回流与带电操作
+
+- **网络命名**：右侧 **网络** 页签列出设计中的网络。点 **选择引脚** 后在画布上点选引脚，输入名称并 **建立网络**，这些引脚即使没有导线也逻辑相连；已有网络可重命名或清除名称。名称大小写不敏感，与 GND/VCC 符号同名时自动合并，并随 `.dez` 保存（文件格式版本 4）。
+- **面包板自动布线**：面包板视图工具栏 **自动布线**（或 **布线 ▸ 面包板自动布线**）为所有尚未连通的连接生成 90° 跳线，按网络着色并绕开元件、引脚和已有导线；手工画的导线保留，上一次自动生成的导线会重新排布。
+- **回流分析**：仿真时在 **网络** 页签选中网络并打开 **回流分析**（或工具栏 **回流**），画布用发光导线和流动圆点标出电流流向 GND 的支路，最大支路加粗并标注电流值；状态条给出总回流电流和最大支路。网络内部按导线长度分流，并联路径不会“全有全无”。
+- **带电操作**：工具栏 **带电**（或 **工具 ▸ 仿真 ▸ 带电操作**）让仿真在编辑时保持运行——接线、移动元件或按开关时电压、发光和回流高亮持续更新（约每秒 5 次），短路和过载仍会在状态条中提示。
 
 ## 仿真边界
 
@@ -78,7 +95,13 @@ Claude Code、Codex、Gemini CLI、Cursor 等客户端可通过 MCP 搜索元件
 
 ## 参与贡献
 
-欢迎提交本仓库的 [Issues](https://github.com/LeonhardtHUST/designElectronics/issues) 与 [Pull Requests](https://github.com/LeonhardtHUST/designElectronics/pulls)，见 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [CLA.md](CLA.md)。
+欢迎提交本仓库的 [Issues](https://github.com/LeonhardtHUST/ProtoVirtuo/issues) 与 [Pull Requests](https://github.com/LeonhardtHUST/ProtoVirtuo/pulls)，见 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [CLA.md](CLA.md)。
+
+## 品牌与兼容状态
+
+- 用户可见名称：**ProtoVirtuo**（本地界面、平台启动器与文档使用该名称）。
+- 保留不改：`.dez` / `.dezpart` 扩展名、旧工程 `format: designElectronics` 读取兼容、MCP 工具名、`DE_*` / `PV_*` 环境变量、用户数据目录、桥接协议字段。
+- 待授权远端迁移：GitHub 仓库名、Pages 与分享 URL、Releases 资产文件名。详见 [docs/BRAND_RENAME.md](docs/BRAND_RENAME.md) 与 [docs/BUILDING.md](docs/BUILDING.md)。
 
 ## 许可与致谢
 

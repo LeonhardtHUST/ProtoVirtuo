@@ -1,0 +1,149 @@
+{
+ "format": "designElectronics",
+ "version": 4,
+ "app": "designElectronics 0.9.0",
+ "title": "Legacy named net",
+ "rules": {
+  "traceWidth": 24,
+  "clearance": 12,
+  "viaPad": 40,
+  "viaDrill": 20
+ },
+ "nextId": 20,
+ "parts": [
+  {
+   "id": 1,
+   "type": "oracle_resistor",
+   "label": "R1",
+   "props": {
+    "resistance": "1k\u03a9"
+   },
+   "views": {
+    "schematic": {
+     "at": [
+      0,
+      0
+     ]
+    }
+   }
+  },
+  {
+   "id": 2,
+   "type": "oracle_resistor",
+   "label": "R2",
+   "props": {
+    "resistance": "1k\u03a9"
+   },
+   "views": {
+    "schematic": {
+     "at": [
+      300,
+      0
+     ]
+    }
+   }
+  }
+ ],
+ "wires": [
+  {
+   "id": 3,
+   "view": "schematic",
+   "points": [
+    [
+     100,
+     0
+    ],
+    [
+     300,
+     0
+    ]
+   ],
+   "from": {
+    "part": 1,
+    "pin": "pin2"
+   },
+   "to": {
+    "part": 2,
+    "pin": "pin2"
+   }
+  }
+ ],
+ "netLabels": [
+  {
+   "part": 1,
+   "pin": 0,
+   "name": "  gnd  "
+  },
+  {
+   "part": 1,
+   "pin": 0,
+   "name": "Signal"
+  },
+  {
+   "part": 2,
+   "pin": 0,
+   "name": "SIGNAL"
+  },
+  {
+   "part": 2,
+   "pin": 1,
+   "name": ""
+  }
+ ],
+ "library": [
+  {
+   "type": "oracle_resistor",
+   "title": "Resistor",
+   "category": "Core",
+   "labelPrefix": "R",
+   "views": [
+    "schematic"
+   ],
+   "properties": {
+    "resistance": "220\u03a9"
+   },
+   "propertyDefs": [],
+   "pins": [
+    {
+     "id": "pin1",
+     "name": "pin1",
+     "breadboard": [
+      0,
+      0
+     ],
+     "schematic": [
+      0,
+      0
+     ],
+     "pcb": [
+      0,
+      0
+     ],
+     "pad": 70,
+     "drill": 38
+    },
+    {
+     "id": "pin2",
+     "name": "pin2",
+     "breadboard": [
+      100,
+      0
+     ],
+     "schematic": [
+      100,
+      0
+     ],
+     "pcb": [
+      100,
+      0
+     ],
+     "pad": 70,
+     "drill": 38
+    }
+   ],
+   "buses": [],
+   "holes": [],
+   "graphics": {}
+  }
+ ]
+}

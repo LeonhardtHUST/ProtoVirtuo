@@ -10,8 +10,8 @@
 void App::drawRightTabs(Rect r, float y) {
     float s = ui.s, pad = 10 * s;
     // Ids are positional: the labels change with the interface language.
-    static const char* keys[] = {"tb.parts", "tb.layers", "tb.ai"};
-    int n = agentsSupported() ? 3 : 2;
+    static const char* keys[] = {"tb.parts", "tb.layers", "tb.nets", "tb.ai"};
+    int n = agentsSupported() ? 4 : 3;
     float x = r.x + pad - 6 * s;
     for (int i = 0; i < n; i++) {
         const std::string& label = tr(keys[i]);

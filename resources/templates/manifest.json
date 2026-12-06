@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "templates": [
+    {"id":"mini", "file":"mini.pvtemplate", "legacy_type":"breadboard", "legacy_size":"mini"},
+    {"id":"half-plus", "file":"half-plus.pvtemplate", "legacy_type":"breadboard", "legacy_size":"half+"},
+    {"id":"full-plus", "file":"full-plus.pvtemplate", "legacy_type":"breadboard", "legacy_size":"full+"},
+    {"id":"hust-eic-lesson", "file":"hust-eic-lesson.pvtemplate", "legacy_type":"breadboard", "legacy_size":"HUST EIC Lesson"}
+  ]
+}

@@ -5,14 +5,19 @@
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
+#include <locale>
 #include <map>
 #include <mutex>
 #include <set>
+#include <sstream>
+#include <string_view>
 
 #include <SDL3/SDL.h>
 
 #include "doc.h"
+#include "packages.h"
 #include "partlib_internal.h"
+#include "resources/electrical_model.h"
 
 namespace {
 
@@ -57,7 +62,16 @@ std::string partModelSlug(const std::string& s) {
 
 std::string partModelDir() {
     static const std::string dir = [] {
-        if (const char* env = std::getenv("DE_PARTS_DIR")) return std::string(env);  // tests / portable installs
+        if (const char* env = std::getenv("DE_PARTS_DIR")) return std::string(env);  // explicit legacy input
+#ifdef PV_NATIVE_STORAGE
+        // An explicit data root may not fall back to the real legacy library.
+        // Keep this policy for reloads and for the standalone CLI as well.
+#ifdef _WIN32
+        if (_wgetenv(L"PV_DATA_DIR")) return std::string();
+#else
+        if (std::getenv("PV_DATA_DIR")) return std::string();
+#endif
+#endif
         std::string p = prefDir();
         if (p.empty()) return std::string();
         while (!p.empty() && (p.back() == '/' || p.back() == '\\')) p.pop_back();
@@ -68,6 +82,9 @@ std::string partModelDir() {
 
 std::string partModelPathFor(const std::string& type) {
     std::string dir = partModelDir();
+#ifdef PV_NATIVE_STORAGE
+    if (dir.empty()) return {}; // no implicit write to the process working directory
+#endif
     std::string name = partModelSlug(type);
     if (name.empty()) name = "part";
     return dir.empty() ? name + ".dezpart" : dir + "/" + name + ".dezpart";
@@ -250,6 +267,19 @@ bool checkPartModel(const PartModel& m, std::vector<std::string>& errs, std::vec
         if (!bad.empty()) errs.push_back(bad);
     }
     if (d.sim.empty()) warnings.push_back("no simulator model: the part can be wired, routed and exported, but not simulated");
+    // T09: the electrical description is validated against the controlled model
+    // table (pin roles, parameter units/ranges, item grammar, internal buses).
+    // A model the table does not know, or an unrepresentable value, is refused
+    // instead of being silently treated as unconnected.
+    {
+        pv::ValidationReport report;
+        pv::validateElectricalDefinition(m.def, report, "/part", true);
+        for (const auto& issue : report.issues) {
+            const std::string text = issue.code + ": " + issue.message;
+            if (issue.severity == pv::Severity::Error) errs.push_back(text);
+            else warnings.push_back(text);
+        }
+    }
     if (d.inView(BB) && d.gfx[BB].empty()) warnings.push_back("no breadboard drawing: it will look like a plain box on the breadboard");
     if (d.inView(SCH) && d.gfx[SCH].empty()) warnings.push_back("no schematic symbol: pins will be drawn in a bare rectangle");
     return errs.empty();
@@ -272,6 +302,10 @@ bool installPartModel(const PartModel& m, bool overwrite, std::string* err, std:
     }
     PartModel stored = m;
     stored.path = partModelPathFor(type);
+    if (stored.path.empty()) {
+        if (err) *err = "legacy part installation requires an explicit parts directory in this session";
+        return false;
+    }
     if (stored.meta.id.empty()) stored.meta.id = type;
     if (stored.meta.name.empty()) stored.meta.name = m.def.title;
     if (!writePartModelFile(stored.path, stored, err)) return false;
@@ -376,3 +410,249 @@ bool userPartModel(const std::string& type, PartModel& out) {
     out = it->second;
     return true;
 }
+
+namespace pv {
+namespace {
+// The legacy package builder sizes loops and allocates pads from the package
+// spec, not from the supplied number of pin names. Bound the block and its
+// expansion inputs before any call into that builder.
+constexpr unsigned kMaxLegacyBlockPins = 4096;
+constexpr size_t kMaxLegacyPinTokenBytes = 256;
+constexpr size_t kMaxLegacyBlockBytes = 128 * 1024;
+constexpr double kMaxLegacyDimensionMm = 1000;
+
+std::string_view trimBlock(std::string_view s) {
+    const auto start = s.find_first_not_of(" \t\r");
+    return start == s.npos ? std::string_view{} : s.substr(start,s.find_last_not_of(" \t\r")-start+1);
+}
+
+bool blockDigit(char c) { return c >= '0' && c <= '9'; }
+unsigned boundedCount(std::string_view text, unsigned max) {
+    unsigned value = 0;
+    for (char c : text) {
+        if (!blockDigit(c)) return 0;
+        value = value*10 + static_cast<unsigned>(c-'0');
+        if (value > max) return 0;
+    }
+    return value;
+}
+
+bool legacyDimension(std::string_view text) {
+    if (text.empty() || text.find_first_not_of("0123456789.eE+-") != text.npos) return false;
+    std::istringstream in{std::string(text)};
+    in.imbue(std::locale::classic());
+    double n = 0;
+    return (in >> n) && in.eof() && n >= 0.001 && n <= kMaxLegacyDimensionMm;
+}
+
+bool legacyDimensionPair(std::string_view text, bool requirePair) {
+    const auto x = text.find_first_of("xX");
+    if (x == text.npos) return !requirePair && legacyDimension(text);
+    return legacyDimension(text.substr(0,x)) && legacyDimension(text.substr(x+1));
+}
+
+bool boundedLegacyPackage(std::string_view spec) {
+    const auto headEnd = spec.find_first_of(" \t");
+    std::string head(spec.substr(0,headEnd));
+    for (char& c : head) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    const auto& families = plib::packageFamilies();
+    const bool exact = head == "CHIP" || std::find(families.begin(),families.end(),head) != families.end();
+    if (head == "HDR") return false; // a bare HDR has no rows in the legacy parser
+    if (!exact) {
+        const auto dash = head.rfind('-');
+        if (dash == head.npos) return false;
+        const auto family = head.substr(0,dash);
+        if (family != "CHIP" && std::find(families.begin(),families.end(),family) == families.end()) return false;
+        auto count = std::string_view(head).substr(dash+1);
+        if (family == "HDR") {
+            const auto x = count.find('X');
+            if (x == count.npos) return false;
+            const auto rows = boundedCount(count.substr(0,x),2);
+            // Bound each positive operand before the old signed multiplication.
+            if (!rows || !boundedCount(count.substr(x+1),kMaxLegacyBlockPins/rows)) return false;
+        } else {
+            if (!count.empty() && count.back() == 'W') count.remove_suffix(1);
+            if (!boundedCount(count,kMaxLegacyBlockPins)) return false;
+        }
+    }
+    auto options = headEnd == spec.npos ? std::string_view{} : trimBlock(spec.substr(headEnd));
+    while (!options.empty()) {
+        const auto end = options.find_first_of(" \t");
+        auto token = options.substr(0,end);
+        std::string upper(token);
+        for (char& c : upper) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        if (upper == "W" || upper == "EP" || upper == "STAGGERED" || upper == "TAB") {}
+        else if (upper.compare(0,2,"EP") == 0) { if (!legacyDimensionPair(token.substr(2),false)) return false; }
+        else if (upper.front() == 'P' || upper.front() == 'D') {
+            // Match the old numeric branch, without its trailing-junk or
+            // unbounded atof behavior.
+            if (token.size() == 1 || !(blockDigit(token[1]) || (upper.front() == 'P' && token[1] == '.')) ||
+                !legacyDimension(token.substr(1))) return false;
+        } else if (!blockDigit(token.front()) || !legacyDimensionPair(token,true)) return false;
+        options = end == options.npos ? std::string_view{} : trimBlock(options.substr(end));
+    }
+    // The legacy package parser also checks family-specific semantics. It is
+    // now safe to run, but must not lay out or allocate pads at preflight.
+    plib::Package pkg;
+    return plib::parsePackage(std::string(spec),pkg) && pkg.n > 0 &&
+           static_cast<unsigned>(pkg.n) <= kMaxLegacyBlockPins;
+}
+
+bool preflightLegacyBlock(std::string_view block, std::string& error) {
+    auto fail = [&](const char* why) { error = why; return false; };
+    if (block.size() > kMaxLegacyBlockBytes) return fail("legacy block exceeds the expansion byte limit");
+    for (unsigned char c : block) if (c < 32 && c != '\n' && c != '\r' && c != '\t')
+        return fail("legacy block contains a control character");
+    enum class Continuation { Other, Pins, Schematic };
+    Continuation field = Continuation::Other;
+    size_t words = 0;
+    while (!block.empty()) {
+        const auto nl = block.find('\n');
+        const auto raw = block.substr(0,nl);
+        block = nl == block.npos ? std::string_view{} : block.substr(nl+1);
+        auto line = trimBlock(raw);
+        if (line.empty() || line.front() == '#') continue;
+        if (raw.front() != ' ' && raw.front() != '\t') {
+            field = Continuation::Other;
+            if (line.front() == '[' || raw.substr(0,6) == "@file ") continue;
+            const auto eq = line.find('=');
+            if (eq == line.npos) continue; // reported by the classic block parser
+            const auto key = trimBlock(line.substr(0,eq));
+            line = trimBlock(line.substr(eq+1));
+            if (key == "package") {
+                while (!line.empty()) {
+                    const auto comma = line.find(',');
+                    const auto spec = trimBlock(line.substr(0,comma));
+                    if (!spec.empty() && !boundedLegacyPackage(spec)) return fail("legacy package count, dimensions or syntax are unsafe");
+                    line = comma == line.npos ? std::string_view{} : line.substr(comma+1);
+                }
+                continue;
+            }
+            if (key == "pins" || key.substr(0,5) == "pins.") field = Continuation::Pins;
+            if (key == "sch") field = Continuation::Schematic;
+        }
+        if (field == Continuation::Other) continue;
+        // Schematic tokens are pin names first, with a checked number fallback
+        // in the classic builder. Here only bound their count and length.
+        const auto delimiters = field == Continuation::Pins ? " \t" : " \t:;";
+        while (!line.empty()) {
+            const auto end = line.find_first_of(delimiters);
+            auto word = line.substr(0,end);
+            line = end == line.npos ? std::string_view{} : line.substr(end+1);
+            if (word.empty()) continue;
+            if (++words > kMaxLegacyBlockPins || word.size() > kMaxLegacyPinTokenBytes)
+                return fail("legacy block exceeds the pin and schematic token limit");
+            if (field == Continuation::Pins) {
+                const auto colon = word.find(':');
+                if (colon == word.npos) continue;
+                auto pad = word.substr(0,colon);
+                size_t row = 0;
+                while (row < pad.size() && std::isalpha(static_cast<unsigned char>(pad[row]))) ++row;
+                if (row == 0 || row > 2 || row == pad.size()) continue;
+                const auto col = trimBlock(pad.substr(row));
+                if (!col.empty() && (blockDigit(col.front()) || col.front() == '+' || col.front() == '-') &&
+                    !boundedCount(col,kMaxLegacyBlockPins)) return fail("legacy BGA column exceeds the expansion limit");
+            }
+        }
+    }
+    return true;
+}
+} // namespace
+
+ResourceValidationOptions classicPartResourceOptions() {
+    ResourceValidationOptions options;
+    options.allowLegacyComponent = true;
+    options.knownBuiltinLegacyType = [](std::string_view type) { return isBuiltinPartType(std::string(type)); };
+    options.resolveLegacyBlock = [](const Json& wrapper, Json& part, std::string& error) {
+        // Only the recognized v1/v2 block-only path gets here. In particular no
+        // markerless data may be guessed as a block, and stray top-level `type`
+        // cannot redirect the classic parser away from the entrusted block.
+        const auto& text = wrapper["block"].str();
+        if (!preflightLegacyBlock(text,error)) return false;
+        Json block = wrapper;
+        block.erase("type");
+        // The classic line walker advances past each newline unconditionally.
+        if (!text.empty() && text.back() != '\n') block.set("block",text + '\n');
+        PartModel resolved;
+        if (!partModelFromJson(block,resolved,&error)) return false;
+        part = partDefToJson(resolved.def);
+        return true;
+    };
+    return options;
+}
+
+bool partModelFromSnapshot(const ResourceSnapshot& snapshot, PartModel& out, std::string* error) {
+    if (!snapshot || snapshot->ref().kind != ResourceKind::Component) {
+        if (error) *error = "COMPONENT_SNAPSHOT_REQUIRED";
+        return false;
+    }
+    PartModel candidate;
+    const auto& descriptor = snapshot->projection();
+    if (!partDefFromJson(descriptor["part"],candidate.def,error)) return false;
+    const auto& meta = descriptor["meta"];
+    candidate.meta.id = snapshot->ref().id;
+    candidate.meta.name = meta["name"].str(candidate.def.title);
+    candidate.meta.category = meta["category"].str(candidate.def.category);
+    candidate.meta.datasheet = meta["datasheet"].str(candidate.def.datasheet);
+    candidate.meta.author = meta["author"].str();
+    candidate.meta.created = meta["created"].str();
+    candidate.meta.source = meta["source"].str();
+    candidate.meta.notes = meta["notes"].str();
+    for (const auto& tag : meta["tags"].items()) if (tag.isString()) candidate.meta.tags.push_back(tag.str());
+    // Reading a snapshot does not authorize an override or register it by type.
+    candidate.block = descriptor["block"].str();
+    out = std::move(candidate);
+    return true;
+}
+
+bool legacyPartDescriptor(const ResourceSnapshot& snapshot, Json& out, std::string* error) {
+    auto fail = [&](const std::string& code) { if (error) *error = code; return false; };
+    if (!snapshot || snapshot->ref().kind != ResourceKind::Component) return fail("COMPONENT_SNAPSHOT_REQUIRED");
+    const auto& doc = snapshot->projection();
+    const std::string legacyType = doc["compatibility"]["legacy_type"].str();
+    // A legacy descriptor without a recognized legacy identity cannot claim one.
+    if (legacyType.empty()) return fail(pv::kLegacyBehaviorUnrepresentable);
+    PartModel frozen;
+    if (!partModelFromSnapshot(snapshot,frozen,error)) return fail(pv::kLegacyBehaviorUnrepresentable);
+    // T09 behavior-aware adapter. The `electrical` block is authoritative: it is
+    // decoded into the frozen definition (model + resolved pin mapping + frozen
+    // defaults) and must be representable by the legacy sim/simParams string form.
+    // A disagreement, an unknown model, or a changed pin mapping is refused
+    // (LEGACY_BEHAVIOR_UNREPRESENTABLE) instead of silently degrading, and no
+    // misleading v2 descriptor is produced.
+    PartDef expected = frozen.def;
+    if (doc.has(pv::kElectricalDescriptorKey)) {
+        pv::ValidationReport report;
+        if (!pv::applyElectricalDescriptor(doc[pv::kElectricalDescriptorKey], expected, report, "/electrical") ||
+            !report.ok())
+            return fail(pv::kLegacyBehaviorUnrepresentable);
+        const pv::ElectricalModelSpec* spec = pv::electricalModelSpec(expected.sim);
+        if (!spec || spec->legacyAlias) return fail(pv::kLegacyBehaviorUnrepresentable);
+        const auto selfCheck = pv::classifyLegacyTypeChange(legacyType, expected, {}, frozen.def, {});
+        if (!selfCheck.representable) {
+            if (error) *error = selfCheck.code + ": " + selfCheck.detail;
+            return false;
+        }
+    }
+    // The v2 descriptor carries a resolved part, so old readers need neither
+    // the mutable global registry nor the original datasheet block to load it.
+    Json candidate = Json::object();
+    candidate.set("format","designElectronics-part");
+    candidate.set("version",2);
+    candidate.set("part",partDefToJson(expected));
+    PartModel replay;
+    std::string before, after;
+    if (!partModelFromJson(candidate,replay,error) ||
+        !partDefToJson(expected).canonicalize(before) || !partDefToJson(replay.def).canonicalize(after) || before != after)
+        return fail(pv::kLegacyBehaviorUnrepresentable);
+    // The legacy representation must carry the same electrical behaviour, not
+    // merely the same JSON shape.
+    const auto decision = pv::classifyLegacyTypeChange(legacyType, expected, {}, replay.def, {});
+    if (!decision.representable) {
+        if (error) *error = decision.code + ": " + decision.detail;
+        return false;
+    }
+    out = std::move(candidate);
+    return true;
+}
+} // namespace pv

@@ -1,8 +1,13 @@
-# Building designElectronics
+# Building ProtoVirtuo
 
 The same source builds for macOS, Windows, Linux, iOS and Android through
 SDL3. Desktop builds can use system packages. Mobile builds compile SDL3 and
 SDL3_ttf from source next to the app.
+
+The product display name is **ProtoVirtuo**. The executable, app bundle, repository
+and download filenames still carry `designElectronics` in this slice; renaming
+them is tracked in [BRAND_RENAME.md](BRAND_RENAME.md). Build commands below use
+the current binary and bundle paths.
 
 ## Desktop
 
@@ -47,7 +52,7 @@ whenever you want a clean slate — nothing in it is needed by the repo.
 The downloads are built in CI, not on your machine:
 
 ```sh
-git tag -a v0.3.0 -m "designElectronics 0.3.0"
+git tag -a v0.3.0 -m "ProtoVirtuo 0.3.0"
 git push origin v0.3.0
 ```
 
@@ -77,9 +82,9 @@ open build-ios/designElectronics.xcodeproj
 Pick your signing team in Xcode and run on a device or simulator.
 
 * `platform/apple/Info.plist.in` turns on **File Sharing** and *open in place*,
-  so saved `.dez` files show up in the Files app under *designElectronics*. From
+  so saved `.dez` files show up in the Files app under *ProtoVirtuo*. From
   there you can share them through AirDrop, Messages, Mail and so on.
-* Opening a `.dez` attachment from another app launches designElectronics. SDL
+* Opening a `.dez` attachment from another app launches ProtoVirtuo. SDL
   delivers the file as a drop event and the app loads it.
 
 ## Android
@@ -108,6 +113,34 @@ On Android the system file picker handles **Save / Share** and **Open**
 (SDL3 dialogs return `content://` URIs, which the app reads and writes
 directly). Saving to Google Drive, sending through a messenger and so on work
 from there.
+
+## Compatibility and migration status
+
+This section records what is intentionally *not* renamed yet. It is updated in
+lockstep with [BRAND_RENAME.md](BRAND_RENAME.md); treat that file as the
+evidence-backed inventory.
+
+- **Display only, changed here:** `platform/apple/Info.plist.in`
+  (`CFBundleDisplayName`, `CFBundleTypeName`, `UTTypeDescription`), the Linux
+  `.desktop` `Name`/`Comment`, the MIME XML `<comment>` elements and the
+  `platform/android` comment. No build step changes.
+- **Kept for compatibility:** the executable and bundle name
+  (`designElectronics`), `org.designelectronics.app`, the Gradle
+  `applicationId`, `org.designelectronics.project|part` UTI identifiers,
+  `application/x-designelectronics*` MIME types, `.dez`/`.dezpart`, legacy
+  `format: designElectronics` projects, `DE_*`/`PV_*` environment variables,
+  the user data directory and the MCP bridge identity.
+- **Needs a separately authorized remote migration:** GitHub repository name,
+  Pages/share URLs under `https://LeonhardtHUST.github.io/ProtoVirtuo/`,
+  release asset filenames (`designElectronics-macOS.zip`, …), web artifacts
+  (`designElectronics.js/.wasm/.data`) and the app/MCP `serverInfo` name. Those
+  live in `CMakeLists.txt`, `src/` and repository settings, outside this
+  documentation/platform lease.
+- **Legacy projects:** the legacy export writes version 3 with
+  `"format": "designElectronics"` and `"app": "designElectronics …"`; the
+  current format writes version 4 with `"format": "ProtoVirtuo"`. Readers
+  accept both, so old files keep opening and old builds refuse v4 instead of
+  silently misreading it.
 
 ## Command-line options
 

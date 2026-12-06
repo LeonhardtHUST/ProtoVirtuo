@@ -18,6 +18,9 @@
 #include "tools.h"
 #include "ui.h"
 #include "wiregrid.h"
+#ifdef PV_NATIVE_STORAGE
+#include "storage/app_paths.h"
+#endif
 
 // Per-view drawing layers (toggled in the Layers panel; visual only, not saved).
 enum CanvasLayer { LY_PARTS, LY_WIRES, LY_LABELS, LY_NOTES, LY_ANNO, LY_RATSNEST, LY_BOARD, LY_COPPER_BOTTOM, LY_COPPER_TOP, LY_PADS, LY_SILK, LY_COUNT };
@@ -93,6 +96,22 @@ public:
     int view = BB;
     Camera cam[NUM_VIEWS];
     std::set<int> selParts, selWires, selNotes, selAnnos;
+    // Pins are a separate selection class: the canvas can multi-select components
+    // (parts, wires, notes, annotations) or pins, never both at once.
+    std::set<PinRef> selPins;
+    bool preferCtrlForParts = true;  // setting selection.modifier: Ctrl=parts/Shift=pins
+    Rect selBarRect;                 // last drawn selection bar (the canvas ignores clicks there)
+    int layerAnchorRow = -1;         // Layers list range-select anchor
+    int layerAnchorView = -1;
+    std::string layerAnchorFilter;
+    void clearSelection();
+    void clearPinSelection();
+    int selectionModifierMode() const;   // 0 none, 1 components, 2 pins
+    void togglePinSelection(int part, int pin);
+    void toggleObjectSelection(const Hit& h);
+    void groupSelectedParts();           // selected parts become one group (mixed groups ok)
+    void ungroupSelectedParts();         // dissolve every group the selection touches
+    void drawSelectionBar();             // mode hint + quick actions above the toolbar
     CanvasTool tool = TOOL_SELECT;
     int inlineAnnoEdit = -1;
     Anno inlineAnnoOriginal;
@@ -185,6 +204,51 @@ public:
     std::set<int> simPressedLast;
     std::vector<DrcIssue> drcIssues;
     int drcRev = -1;
+
+    // ---- named nets (nets.cpp) ----
+    // Pins collected in "make a net from pins" mode; a click on a pin toggles it.
+    std::vector<NetLabel> netPick;
+    bool netPickMode = false;
+    std::string netDraftName;      // name being typed for the net under construction
+    std::string netFilter;         // Nets panel: filter text
+    std::string netRenameDraft;    // name being edited for the selected net
+    int netRenameFor = -1;         // net netRenameDraft belongs to
+    bool showNetNames = true;      // draw net names on the canvas
+    int netSel = -1;               // net selected in the Nets panel (return-path target)
+    int netAnchorPart = -1, netAnchorPin = -1;  // pin that keeps netSel stable when net ids shift
+    void startNetPick();
+    void startNetFromPins();          // pin selection -> the Nets panel's naming flow
+    void openJoinNetMenu();           // pin selection -> label with an existing net name
+    void clearPinNames();             // pin selection -> remove its net names
+    void cancelNetPick();
+    void toggleNetPickPin(int part, int pin);
+    void finishNetPick(const std::string& name);   // creates the logical net from netPick
+    // Names a whole net: labels its pins, so the name survives editing and reaches the
+    // inspector, netlist and SPICE export. A net named by a GND/VCC symbol refuses a
+    // different name — that symbol is the name's owner (see netSymbolName).
+    bool setNetName(int net, const std::string& name);
+    bool clearNetName(int net);                    // drops the user labels (symbol names stay)
+    void selectNet(int net);                       // selects the net's pins and wires
+    void rememberNetAnchor();                      // remembers a pin of netSel for rebuilds
+    void drawNetManager(Rect r);                   // nets.cpp (right panel tab / drawer)
+    void drawNetBadges(int v, const Camera& c, float zoom);   // labels/selection, canvas.cpp
+
+    // ---- return-path analysis (returnpath.cpp) ----
+    bool returnPathOn = false;     // show the current flow from the selected net to GND
+    ReturnPath returnPath;         // last analysis, drawn on the canvas
+    int returnPathRev = -1;        // document revision the analysis belongs to
+    int returnPathNet = -1;        // net it was computed for
+    double returnPathTime = -1;    // simulated time it was computed for
+    Uint64 returnPathTicks = 0;    // wall clock of the last computation (live update throttle)
+    void toggleReturnPath();       // toolbar/menu: show or hide the flow from netSel to GND
+    void refreshReturnPath();      // recompute when the design/simulation moved on
+    void drawReturnPathOverlay(int v, const Camera& c, float zoom);  // wires + arrows
+    void drawReturnPathLegend(Rect c, float& y);                     // status pill lines
+
+    // ---- powered (live) wiring: simulate while editing ----
+    bool liveWiring = false;
+    void toggleLiveWiring();
+    void resetCircuitUiState();   // new/loaded design: no simulation, net or flow state
     int activeLayer = TOP;
     bool showGrid = true;
     bool snapToGrid = true;
@@ -203,8 +267,9 @@ public:
         return layerShown(w.view, LY_WIRES);
     }
     // layers panel (panels_layers.cpp)
-    int rightTab = 0;            // 0 parts bin, 1 layers
+    int rightTab = 0;            // 0 parts bin, 1 layers, 2 nets, 3 AI
     bool drawerLayers = false;   // compact layout
+    bool drawerNets = false;     // compact layout: the Nets panel slides over the canvas
     std::string layerFilter;
     std::set<int> layerCollapsed;  // collapsed group ids (breadboard part ids; -1 wires, -2 notes)
     Uint64 lastLayerClick = 0;
@@ -229,6 +294,10 @@ public:
     bool quitNow = false;
     std::function<void(SDL_Surface*)> frameTap;
     bool scratchSession = false;
+    bool startupCompleted = false;
+#ifdef PV_NATIVE_STORAGE
+    std::optional<pv::AppStorage> storage; // editable desktop session; root frozen at startup
+#endif
     bool startScreen = false;        // first launch: pick Open or New before anything else
     bool autosaveAvailable = false;  // an unsaved session can be restored from the welcome screen
     std::function<void(double t)> videoAnimate;
@@ -277,6 +346,7 @@ public:
     void deleteSelection();
     void rotateSelection(int dir);
     void flipSelection();
+    void flipSelectionVertical();
     void copySelection(bool cut);
     void paste();
     void duplicate();
@@ -303,6 +373,7 @@ public:
     void setPartProps(int partId, const Props& values);  // several properties, one undo step
     void bringToFront(bool front);
     void runAutoroute();
+    void runBreadboardAutoroute();
     void tidyCommand();
     void retidyAround(const std::set<int>& parts, const std::set<int>& skipWires = {});
     void runDrc();

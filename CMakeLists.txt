@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(designElectronics VERSION 0.8.7 LANGUAGES C CXX)
+project(designElectronics VERSION 0.9.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -20,7 +20,28 @@ else()
   find_package(SDL3_ttf REQUIRED CONFIG)
 endif()
 
+set(DE_PV_RESOURCE_SOURCES
+  src/resources/resource_validation.cpp
+  src/resources/resource_registry.cpp
+  src/resources/resource_service.cpp)
+
+set(DE_PV_GEOMETRY_SOURCES
+  src/geometry/placement.cpp
+  src/resources/template_model.cpp)
+
+# Store-facing T11 catalog layer; its storage APIs compile out unless the native
+# backend is built, so the Web/Android targets keep linking unchanged.
+set(DE_PV_CATALOG_SOURCES src/resources/catalog_bundle.cpp)
+set(DE_PV_ASSEMBLY_SOURCES
+  src/resources/assembly_bundle.cpp
+  src/commands/assembly_commands.cpp)
+
 set(DE_SOURCES
+  ${DE_PV_RESOURCE_SOURCES}
+  ${DE_PV_GEOMETRY_SOURCES}
+  ${DE_PV_CATALOG_SOURCES}
+  ${DE_PV_ASSEMBLY_SOURCES}
+  src/resources/builtin_templates.cpp
   src/main.cpp
   src/app.cpp
   src/canvas.cpp
@@ -41,6 +62,9 @@ set(DE_SOURCES
   src/anno.cpp
   src/router.cpp
   src/tidy.cpp
+  src/nets.cpp
+  src/bbrouter.cpp
+  src/returnpath.cpp
   src/drc.cpp
   src/sim.cpp
   src/arduino.cpp
@@ -68,6 +92,8 @@ set(DE_SOURCES
   src/panels_ai.cpp
   src/partdata.cpp
   src/partmodels.cpp
+  src/resources/resource_types.h
+  src/commands/command_types.h
   src/image.cpp
   src/image_impl.cpp
 )
@@ -85,7 +111,6 @@ add_custom_command(
   DEPENDS ${DE_PART_DATA} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_parts.cmake
   COMMENT "Embedding parts library"
   VERBATIM)
-list(APPEND DE_SOURCES ${DE_PART_BLOB})
 
 # Translation packs (i18n/*.json), compiled in for the same reason: the web and
 # mobile builds then carry every language without extra packaging. A copy in
@@ -100,7 +125,25 @@ add_custom_command(
   DEPENDS ${DE_I18N} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_parts.cmake
   COMMENT "Embedding translations"
   VERBATIM)
-list(APPEND DE_SOURCES ${DE_I18N_BLOB})
+# The manifest is immutable application data, not a source of user aliases.
+set(DE_TEMPLATE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/resources/templates")
+set(DE_TEMPLATE_DATA
+  "${DE_TEMPLATE_DIR}/manifest.json"
+  "${DE_TEMPLATE_DIR}/mini.pvtemplate"
+  "${DE_TEMPLATE_DIR}/half-plus.pvtemplate"
+  "${DE_TEMPLATE_DIR}/full-plus.pvtemplate"
+  "${DE_TEMPLATE_DIR}/hust-eic-lesson.pvtemplate")
+set(DE_TEMPLATE_BLOB "${CMAKE_CURRENT_BINARY_DIR}/template_blob.c")
+add_custom_command(
+  OUTPUT ${DE_TEMPLATE_BLOB}
+  COMMAND ${CMAKE_COMMAND} "-DOUT=${DE_TEMPLATE_BLOB}" "-DIN=${DE_TEMPLATE_DATA}" "-DSYMBOL=pv_templates"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_parts.cmake
+  DEPENDS ${DE_TEMPLATE_DATA} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_parts.cmake
+  COMMENT "Embedding builtin board templates"
+  VERBATIM)
+# Share one set of generated tables between the product and model tests.
+add_library(de_model_blobs OBJECT ${DE_PART_BLOB} ${DE_I18N_BLOB} ${DE_TEMPLATE_BLOB})
+set_target_properties(de_model_blobs PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 set(DE_NOTICE_FILES
   ${CMAKE_CURRENT_SOURCE_DIR}/LICENSE
@@ -211,9 +254,133 @@ if(NOT ANDROID AND NOT IOS AND NOT EMSCRIPTEN)
     message(STATUS "libcurl not found: GitHub sync disabled (local history still works)")
   endif()
 endif()
-target_link_libraries(${DE_TARGET} PRIVATE SDL3_ttf::SDL3_ttf SDL3::SDL3 de_webp)
+target_link_libraries(${DE_TARGET} PRIVATE SDL3_ttf::SDL3_ttf SDL3::SDL3 de_webp de_model_blobs)
 if(NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
-  target_link_libraries(${DE_TARGET} PRIVATE ${CMAKE_DL_LIBS})
+  target_compile_definitions(${DE_TARGET} PRIVATE PV_NATIVE_STORAGE=1)
+  find_package(Threads REQUIRED)
+  add_library(pv_native_storage OBJECT
+    src/storage/app_paths.cpp
+    src/storage/library_store.cpp
+    src/storage/migration.cpp)
+  target_include_directories(pv_native_storage PRIVATE src)
+  target_link_libraries(pv_native_storage PUBLIC Threads::Threads)
+  if(MSVC)
+    target_compile_options(pv_native_storage PRIVATE /W3 /utf-8)
+  else()
+    target_compile_options(pv_native_storage PRIVATE -Wall -Wextra)
+  endif()
+  target_link_libraries(${DE_TARGET} PRIVATE ${CMAKE_DL_LIBS} pv_native_storage)
+endif()
+
+# Native contract and isolated MCP regression tests.
+if(NOT CMAKE_CROSSCOMPILING)
+  include(CTest)
+  if(BUILD_TESTING)
+    add_executable(pv_contract_types_test tests/contracts/types.cpp)
+    target_include_directories(pv_contract_types_test PRIVATE src)
+    add_test(NAME pv_contract_types COMMAND pv_contract_types_test)
+
+    add_executable(pv_json_roundtrip_test tests/json/roundtrip.cpp src/json.cpp)
+    target_include_directories(pv_json_roundtrip_test PRIVATE src)
+    add_test(NAME pv_json_roundtrip COMMAND pv_json_roundtrip_test)
+
+    find_package(Threads REQUIRED)
+    add_executable(pv_resource_test tests/resources/resources.cpp src/json.cpp ${DE_PV_RESOURCE_SOURCES})
+    target_include_directories(pv_resource_test PRIVATE src)
+    target_link_libraries(pv_resource_test PRIVATE Threads::Threads)
+    add_test(NAME pv_resource_unit COMMAND "${CMAKE_COMMAND}"
+      "-DTEST_EXE=$<TARGET_FILE:pv_resource_test>"
+      "-DTEST_FIXTURES=${CMAKE_CURRENT_SOURCE_DIR}/docs/contracts/examples"
+      "-DSCRATCH_ROOT=${CMAKE_CURRENT_BINARY_DIR}/Testing/pv-resource"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/run_resource_test.cmake")
+
+    add_executable(pv_resource_adapter_test
+      tests/resources/classic_adapter.cpp tests/resources/classic_adapter_no_io.cpp
+      src/partmodels.cpp src/partlib.cpp src/partdata.cpp src/catalog.cpp src/packages.cpp
+      src/i18n.cpp src/colorcode.cpp src/toml.cpp src/json.cpp src/resources/resource_validation.cpp)
+    target_include_directories(pv_resource_adapter_test PRIVATE src)
+    # partmodels.cpp reaches gfx.h, which includes SDL3_ttf; with a vendored SDL
+    # build that header is not on the SDL3 include path.
+    target_link_libraries(pv_resource_adapter_test PRIVATE SDL3::SDL3 SDL3_ttf::SDL3_ttf
+      Threads::Threads de_model_blobs)
+    if(MSVC)
+      target_compile_options(pv_resource_test PRIVATE /utf-8)
+      target_compile_options(pv_resource_adapter_test PRIVATE /utf-8)
+      target_compile_definitions(pv_resource_adapter_test PRIVATE _USE_MATH_DEFINES)
+    endif()
+    add_test(NAME pv_resource_classic_adapter COMMAND pv_resource_adapter_test)
+    set_tests_properties(pv_resource_unit pv_resource_classic_adapter PROPERTIES TIMEOUT 40)
+
+    add_executable(pv_template_test tests/geometry/template_model.cpp src/json.cpp
+      ${DE_PV_RESOURCE_SOURCES} src/resources/template_model.cpp)
+    add_executable(pv_placement_test tests/geometry/placement.cpp src/json.cpp src/geometry/placement.cpp)
+    target_include_directories(pv_template_test PRIVATE src)
+    target_include_directories(pv_placement_test PRIVATE src)
+    target_link_libraries(pv_template_test PRIVATE Threads::Threads)
+    if(MSVC)
+      target_compile_options(pv_template_test PRIVATE /utf-8)
+      target_compile_options(pv_placement_test PRIVATE /utf-8)
+    endif()
+    add_test(NAME pv_template COMMAND pv_template_test
+      "${CMAKE_CURRENT_SOURCE_DIR}/docs/contracts/examples/template-normalization.json"
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/baseline/templates")
+    add_test(NAME pv_placement COMMAND pv_placement_test "${CMAKE_CURRENT_SOURCE_DIR}/tests/baseline/templates")
+    set_tests_properties(pv_template pv_placement PROPERTIES TIMEOUT 30)
+
+    add_executable(pv_builtin_templates_test tests/resources/builtin_templates.cpp src/json.cpp
+      ${DE_PV_RESOURCE_SOURCES} src/resources/template_model.cpp src/resources/builtin_templates.cpp)
+    target_include_directories(pv_builtin_templates_test PRIVATE src)
+    target_link_libraries(pv_builtin_templates_test PRIVATE Threads::Threads de_model_blobs)
+    if(MSVC)
+      target_compile_options(pv_builtin_templates_test PRIVATE /utf-8)
+    endif()
+    add_test(NAME pv_builtin_templates COMMAND pv_builtin_templates_test)
+    set_tests_properties(pv_builtin_templates PROPERTIES TIMEOUT 30)
+
+    if(TARGET pv_native_storage)
+      add_executable(pv_storage_test tests/storage/storage.cpp src/json.cpp ${DE_PV_RESOURCE_SOURCES})
+      target_include_directories(pv_storage_test PRIVATE src)
+      target_link_libraries(pv_storage_test PRIVATE pv_native_storage)
+      if(MSVC)
+        target_compile_options(pv_storage_test PRIVATE /utf-8)
+      endif()
+      add_test(NAME pv_storage COMMAND pv_storage_test "${CMAKE_CURRENT_SOURCE_DIR}/docs/contracts/examples")
+      set_tests_properties(pv_storage PROPERTIES TIMEOUT 60)
+    endif()
+
+    find_package(Python3 QUIET COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+      add_test(NAME pv_contract_examples
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/contracts/check_examples.py")
+      add_test(NAME pv_mcp_standalone_regression
+        COMMAND "${Python3_EXECUTABLE}" -B
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/mcp_regression_cases/standalone.py" "$<TARGET_FILE:${DE_TARGET}>")
+      set_tests_properties(pv_mcp_standalone_regression PROPERTIES TIMEOUT 45)
+      add_test(NAME pv_mcp_contract
+        COMMAND "${Python3_EXECUTABLE}" -B
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/mcp_contract/contract.py" "$<TARGET_FILE:${DE_TARGET}>")
+      set_tests_properties(pv_mcp_contract PROPERTIES TIMEOUT 180)
+      # T09 standalone electrical regression; it needs an SDL prefix to build the
+      # isolated probe, so register it only for a configured prefix build.
+      add_test(NAME pv_assembly
+        COMMAND "${CMAKE_COMMAND}" -E env "PV_TEST_SDL_PREFIX=${CMAKE_PREFIX_PATH}"
+          bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/assembly/run.sh")
+      set_tests_properties(pv_assembly PROPERTIES TIMEOUT 420)
+      if(TARGET pv_native_storage)
+        add_test(NAME pv_catalog_bundle
+          COMMAND "${CMAKE_COMMAND}" -E env "PV_TEST_SDL_PREFIX=${CMAKE_PREFIX_PATH}"
+            "PV_NATIVE_STORAGE=1"
+            bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/catalog_bundle/run.sh")
+        set_tests_properties(pv_catalog_bundle PROPERTIES TIMEOUT 300)
+      endif()
+      if(CMAKE_PREFIX_PATH)
+        add_test(NAME pv_electrical
+          COMMAND "${CMAKE_COMMAND}" -E env "PV_TEST_SDL_PREFIX=${CMAKE_PREFIX_PATH}"
+            bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/electrical/run.sh")
+        set_tests_properties(pv_electrical PROPERTIES TIMEOUT 420)
+      endif()
+    endif()
+  endif()
 endif()
 
 # Windows: SDL is linked as a DLL, so copy the runtime next to the executable.

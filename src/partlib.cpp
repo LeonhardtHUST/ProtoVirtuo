@@ -1482,7 +1482,9 @@ const std::map<std::string, Gen>& generators() {
 }
 
 std::mutex g_mutex;
-std::map<std::string, PartDefPtr> g_cache;
+// Property keys and values may contain separators, so compare their structure.
+using PartCacheKey = std::pair<std::string, Props>;
+std::map<PartCacheKey, PartDefPtr> g_cache;
 std::map<std::string, PartDef> g_custom;
 
 }  // namespace plib
@@ -1629,6 +1631,10 @@ bool isKnownType(const std::string& type) {
     return generators().count(type) || g_custom.count(type);
 }
 
+bool isBuiltinPartType(const std::string& type) {
+    return generators().count(type) != 0;
+}
+
 bool isCustomType(const std::string& type) {
     std::lock_guard<std::mutex> lk(g_mutex);
     return g_custom.count(type) > 0;
@@ -1656,9 +1662,7 @@ Props mergedProps(const std::string& type, const Props& props) {
 }
 
 PartDefPtr getPartDef(const std::string& type, const Props& props) {
-    Props merged = mergedProps(type, props);
-    std::string key = type;
-    for (auto& kv : merged) { key += '\x1f'; key += kv.first; key += '='; key += kv.second; }
+    PartCacheKey key{type, mergedProps(type, props)};
     std::lock_guard<std::mutex> lk(g_mutex);
     auto hit = g_cache.find(key);
     if (hit != g_cache.end()) return hit->second;
@@ -1671,15 +1675,14 @@ PartDefPtr getPartDef(const std::string& type, const Props& props) {
         def->type = type;
         def->category = gi->second.category;
         def->defaults = gi->second.defaults;
-        gi->second.make(*def, merged);
+        gi->second.make(*def, key.second);
         if (def->title.empty()) def->title = gi->second.title;
-        for (auto& kv : def->defaults) if (!merged.count(kv.first)) merged[kv.first] = kv.second;
     } else {
         return nullptr;
     }
     def->computeBounds();
     if (g_cache.size() > 4000) g_cache.clear();
-    g_cache[key] = def;
+    g_cache.emplace(std::move(key), def);
     return def;
 }
 
@@ -1691,7 +1694,7 @@ void registerCustomPart(const PartDef& def) {
     g_custom[d.type] = d;
     // invalidate cached variants of this type
     for (auto it = g_cache.begin(); it != g_cache.end();) {
-        if (it->first.compare(0, d.type.size(), d.type) == 0 && (it->first.size() == d.type.size() || it->first[d.type.size()] == '\x1f'))
+        if (it->first.first == d.type)
             it = g_cache.erase(it);
         else ++it;
     }
@@ -1701,7 +1704,7 @@ void unregisterCustomPart(const std::string& type) {
     std::lock_guard<std::mutex> lk(g_mutex);
     g_custom.erase(type);
     for (auto it = g_cache.begin(); it != g_cache.end();) {
-        if (it->first.compare(0, type.size(), type) == 0 && (it->first.size() == type.size() || it->first[type.size()] == '\x1f'))
+        if (it->first.first == type)
             it = g_cache.erase(it);
         else ++it;
     }
@@ -1712,7 +1715,7 @@ void clearCustomParts() {
     for (auto& kv : g_custom) {
         const std::string& t = kv.first;
         for (auto it = g_cache.begin(); it != g_cache.end();) {
-            if (it->first.compare(0, t.size(), t) == 0) it = g_cache.erase(it); else ++it;
+            if (it->first.first == t) it = g_cache.erase(it); else ++it;
         }
     }
     g_custom.clear();

@@ -1029,6 +1029,16 @@ void UI::drawIcon(const std::string& n, Rect r, uint32_t c) {
     }
     else if (n == "copy") { g->strokeRoundRect(Rect(P(8, 8).x, P(8, 8).y, 12 * u, 12 * u), 2 * u, w, c); PL({{16, 4}, {4, 4}, {4, 16}}); }
     else if (n == "help") { g->strokeCircle(P(12, 12), 9 * u, w, c); A(12, 9.5f, 3, 180, 400); L(12, 13, 12, 14.5f); g->fillCircle(P(12, 17.5f), 1.3f * u, c); }
+    else if (n == "nets") {  // three pins joined by one net label
+        g->strokeCircle(P(5, 7), 2.2f * u, w, c); g->strokeCircle(P(5, 17), 2.2f * u, w, c);
+        g->strokeCircle(P(19, 12), 2.2f * u, w, c);
+        L(7, 8, 16.5f, 11); L(7, 16, 16.5f, 13);
+    }
+    else if (n == "flow") {  // current out along a wire and back: the return path
+        L(3, 8.5f, 15, 8.5f); ARROW(18, 8.5f, 1, 0);
+        L(21, 15.5f, 9, 15.5f); ARROW(6, 15.5f, -1, 0);
+        g->fillCircle(P(12, 12), 1.6f * u, c);
+    }
     else if (n == "bolt") { g->fillConvex({P(13, 2), P(5, 14), P(11, 14)}, c); g->fillConvex({P(11, 22), P(19, 10), P(13, 10)}, c); g->fillConvex({P(13, 2), P(11, 14), P(13, 10)}, c); g->fillConvex({P(11, 14), P(13, 10), P(11, 22)}, c); }
     else { g->strokeRoundRect(Rect(P(4, 4).x, P(4, 4).y, 16 * u, 16 * u), 3 * u, w, c); }
 }

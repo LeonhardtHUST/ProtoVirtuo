@@ -1,28 +1,30 @@
-<p align="center"><img src="docs/assets/video/555-blinker.gif" width="720" alt="A 555 timer blinking an LED on a virtual breadboard in the designElectronics simulator"></p>
+<p align="center"><img src="docs/assets/video/555-blinker.gif" width="720" alt="A 555 timer blinking an LED on a virtual breadboard in the ProtoVirtuo simulator"></p>
 
-# designElectronics
+# ProtoVirtuo
 
 **A free breadboard, schematic and PCB designer that runs on your phone.** It also runs in any browser and on your laptop.
 
-> This repository is the [LeonhardtHUST/designElectronics](https://github.com/LeonhardtHUST/designElectronics) fork of the [upstream/original project](https://github.com/rORrEtboLt/designElectronics). The original author is Nesara Hippla; see [CREDITS.md](CREDITS.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution and third-party notices.
+> This repository is the [LeonhardtHUST/ProtoVirtuo](https://github.com/LeonhardtHUST/ProtoVirtuo) fork of the [upstream/original project](https://github.com/rORrEtboLt/designElectronics). The original author is Nesara Hippla; see [CREDITS.md](CREDITS.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution and third-party notices.
+
+> The product display name, repository path and GitHub Pages URL are now **ProtoVirtuo** (`https://LeonhardtHUST.github.io/ProtoVirtuo/`). Release assets keep the `designElectronics-*` filenames so existing download links stay valid; see [docs/BRAND_RENAME.md](docs/BRAND_RENAME.md) for the compatibility boundary and migration record.
 
 - **Breadboard → schematic → PCB.** All three views stay linked, and you can export Gerber files ready for any PCB fab.
 - **Live simulation.** 555s blink, LEDs glow and meters read volts. Arduino and ESP32 sketches run line by line.
 - **Free, offline, no account.** A design is one `.dez` file you can share anywhere. MIT licensed.
 
-**[▶ Try it in your browser](https://LeonhardtHUST.github.io/designElectronics/app/)** (works on phones) · [Documentation & screenshots](https://LeonhardtHUST.github.io/designElectronics/)
+**[▶ Try it in your browser](https://LeonhardtHUST.github.io/ProtoVirtuo/app/)** (works on phones) · [Documentation & screenshots](https://LeonhardtHUST.github.io/ProtoVirtuo/)
 
-[中文说明](README.zh-CN.md) · [中文官网](https://LeonhardtHUST.github.io/designElectronics/zh/)
+[中文说明](README.zh-CN.md) · [中文官网](https://LeonhardtHUST.github.io/ProtoVirtuo/zh/)
 
 ## Download
 
 | macOS 11+ (Apple Silicon & Intel) | Windows 10/11 (64-bit) | Linux x86_64 |
 | --- | --- | --- |
-| [designElectronics-macOS.zip](https://github.com/LeonhardtHUST/designElectronics/releases/latest/download/designElectronics-macOS.zip) | [designElectronics-Windows-x64.zip](https://github.com/LeonhardtHUST/designElectronics/releases/latest/download/designElectronics-Windows-x64.zip) | [designElectronics-Linux-x86_64.tar.gz](https://github.com/LeonhardtHUST/designElectronics/releases/latest/download/designElectronics-Linux-x86_64.tar.gz) |
+| [designElectronics-macOS.zip](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/designElectronics-macOS.zip) | [designElectronics-Windows-x64.zip](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/designElectronics-Windows-x64.zip) | [designElectronics-Linux-x86_64.tar.gz](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/designElectronics-Linux-x86_64.tar.gz) |
 
-The builds aren't code-signed yet: on macOS right-click the app ▸ **Open** the first time; on Windows choose **More info ▸ Run anyway**. See the [release notes](https://github.com/LeonhardtHUST/designElectronics/releases) for details.
+The builds aren't code-signed yet: on macOS right-click the app ▸ **Open** the first time; on Windows choose **More info ▸ Run anyway**. See the [release notes](https://github.com/LeonhardtHUST/ProtoVirtuo/releases) for details.
 
-Or open the [web app](https://LeonhardtHUST.github.io/designElectronics/app/) on any device, including phones. Native iOS and Android builds aren't in the app stores yet. You can build them yourself ([docs/BUILDING.md](docs/BUILDING.md)).
+Or open the [web app](https://LeonhardtHUST.github.io/ProtoVirtuo/app/) on any device, including phones. Native iOS and Android builds aren't in the app stores yet. You can build them yourself ([docs/BUILDING.md](docs/BUILDING.md)).
 
 ## Build & run (desktop)
 
@@ -82,15 +84,30 @@ autorouting, DRC and every exporter.
 3. **PCB view** — size the board in the Inspector, arrange the footprints,
    press **Autoroute**, then **DRC**. Export Gerbers from **Export ▸ Gerber**.
 4. **Share** — **Save / Share** writes a `.dez` file. Anyone with
-   designElectronics can open it on any platform.
+   ProtoVirtuo can open it on any platform.
 
 Keyboard shortcuts are listed under **Help ▸ Keyboard & Touch Shortcuts**. Every one of them,
 and what each mouse button does, can be changed in **View ▸ Settings** — the choice is stored in
 `config.toml` in the preferences folder, so it survives a restart.
 
-In the schematic, `Alt+W` enters wire mode: click the start and end points, with pin snapping. Right-click or `Esc` exits. Tap `Space` to rotate selected parts (`Shift+Space` reverses); hold `Space` and drag to pan. Custom bindings take precedence, and `R` remains available for rotation.
+In the schematic, `W` enters wire mode: click the start and end points, with pin snapping. Right-click or `Esc` exits. Tap `Space` to rotate selected parts (`Shift+Space` reverses); `R` also rotates; hold `Space` and drag to pan. Common shortcuts follow LCEDA Pro: `X` flips horizontally, `Y` flips vertically, and `Ctrl+Y` redoes (`Ctrl+Shift+Z` still works). Every binding can be changed in Settings.
 
 **Tools ▸ Simulation** groups start/stop, restart and simulation details. The bottom simulation button remains available.
+
+### Selecting and batch operations
+
+- **Lists** (Layers panel): a plain click selects that row; **Ctrl-click** toggles rows and **Shift-click** selects a range from the last click. This works for components, wires, notes and annotations.
+- **Canvas**: by default **Ctrl-click selects components and Shift-click selects pins**; swap them in **Tools ▸ Settings ▸ Selection**. While the modifier is held, the bar at the bottom of the canvas names the mode (**Component selection** / **Pin selection**). Clicking adds or removes an item; in component mode a pin click selects its parent part, and vice versa.
+- **Quick actions in the bar** (each button shows its shortcut; on narrow screens the shortcut chips shrink or move into the tooltip):
+  - Components: **Delete** (Del), **Group** (Ctrl+G), **Ungroup** (Ctrl+Shift+G). Grouping a mixed selection pulls those parts out of their old groups and makes one new group; old groups are tidied up and dissolved when fewer than two members remain.
+  - Pins: **New net** (N, jumps to the Nets panel to name them), **Join net** (J, pick an existing named net), **Clear names** (Del, drop the logical net names from the pins).
+
+### Named nets, current flow and powered wiring
+
+- **Named nets** — the **Nets** tab on the right lists the design's nets. Press **Pick pins**, click pins on the canvas, type a name and press **Create net**: those pins are connected even without a wire. Existing nets can be renamed or have their name cleared. Names are case-insensitive, merge with GND/VCC symbols of the same name, and travel in the `.dez` file (format version 4).
+- **Breadboard auto-wiring** — **Auto-wire** in the breadboard toolbar (or **Routing ▸ Auto-wire breadboard**) lays out right-angle jumpers for every connection the view is still missing, coloured per net and routed around parts, pins and existing wires. Hand-drawn wires stay; wires from a previous run are re-laid.
+- **Return-path analysis** — while simulating, select a net in the **Nets** tab and turn on **Return path** (or the **Flow** toolbar button). The canvas glows the current along every wire on its way to GND, with dots moving in the direction of flow; the biggest branch is thicker and carries a current badge, and the status pills show the total return current and the largest branch. Inside a net, current splits over the wires by length, so parallel paths are not all-or-nothing.
+- **Powered wiring** — the **Live** toolbar button (or **Tools ▸ Simulation ▸ Powered wiring**) keeps the simulation running while you edit: wiring, moving parts or flipping a switch updates voltages, glow and the return-path highlight about five times a second, while shorts and overloads still show in the status area.
 
 ## All features
 
@@ -99,7 +116,7 @@ the schematic, lay out a PCB and export fab-ready Gerber files — on your lapto
 or your phone.
 
 Projects are single **`.dez` files** (plain JSON) that embed every part they
-use, so they open in any copy of designElectronics, **offline, with no server,
+use, so they open in any copy of ProtoVirtuo, **offline, with no server,
 account or extra download**. Share them by email, chat, AirDrop or USB stick.
 
 Built in C++17 with **SDL3** and SDL3_ttf. No other dependencies.
@@ -121,8 +138,8 @@ Built in C++17 with **SDL3** and SDL3_ttf. No other dependencies.
 | **GitHub sync (optional)** | Connect GitHub and **File ▸ Commit to GitHub** commits the design to a private repository you own (each design in its own folder, or its own repo), optionally on every save. Older commits show up in Version History and can be restored from any device. Desktop builds; uses the system's libcurl. |
 | **Program boards** | Each microcontroller board can hold an **Arduino sketch** that runs in the simulator (built-in interpreter: pins, `analogRead`, `delay`/`millis`, `Serial`, `shiftOut`, ESP32 `ledc`…) with the executing line highlighted and a Serial Monitor, and uploads to the real board via arduino-cli / Arduino IDE 2. |
 | **Videos & GIFs** | **File ▸ Export ▸ Video or GIF** records the running circuit for Instagram Reels / YouTube Shorts / TikTok (9:16), Instagram posts (4:5), square (1:1) and YouTube (16:9): MP4 (H.264, bundled public-domain encoder) or animated GIF, optionally touring breadboard → schematic → PCB. |
-| **Embed & web** | **File ▸ Embed in a Website** gives you an `<iframe>` for blogs: readers switch views, pan, zoom and run the simulation. The design is packed into the link, so nothing is uploaded. The same app runs in the browser at [LeonhardtHUST.github.io/designElectronics/app](https://LeonhardtHUST.github.io/designElectronics/app/) (WebAssembly). |
-| **AI tab** | Describe a circuit in plain language and the AI tool you already have — **Claude Code** (or Codex / Gemini CLI, or any custom command) — builds it live in the open design: parts, breadboard placement, wiring, sketches and a simulation check. Every change is undoable; the agent may only use designElectronics' tools and connects over 127.0.0.1 with a one-time token. |
+| **Embed & web** | **File ▸ Embed in a Website** gives you an `<iframe>` for blogs: readers switch views, pan, zoom and run the simulation. The design is packed into the link, so nothing is uploaded. The same app runs in the browser at [LeonhardtHUST.github.io/ProtoVirtuo/app](https://LeonhardtHUST.github.io/ProtoVirtuo/app/) (WebAssembly). |
+| **AI tab** | Describe a circuit in plain language and the AI tool you already have — **Claude Code** (or Codex / Gemini CLI, or any custom command) — builds it live in the open design: parts, breadboard placement, wiring, sketches and a simulation check. Every change is undoable; the agent may only use ProtoVirtuo's tools and connects over 127.0.0.1 with a one-time token. |
 | **AI assistants (MCP)** | Run `designElectronics --mcp` and Claude, Cursor or any MCP client can design for you: search parts, add and wire them, plug them into breadboards, simulate, autoroute, run DRC and export Gerbers. It attaches to the window you have open, so the work lands in the design on your screen. Works offline over stdio. See [docs/MCP.md](docs/MCP.md). |
 | **Desktop niceties** | Menus, shortcuts, tooltips, trackpad pinch/scroll, drag-and-drop of `.dez` files onto the window, file associations (macOS, Linux). |
 
@@ -170,6 +187,12 @@ Parts are the easiest way to contribute: add a generator in `src/partlib.cpp`
 `generators()` and `partLibrary()`. Run `--selftest` before sending a PR.
 See [CONTRIBUTING.md](CONTRIBUTING.md); contributors sign a short
 [CLA](CLA.md) on their first pull request.
+
+## Brand and compatibility status
+
+- User-visible name: **ProtoVirtuo** (app UI, platform launchers and documentation in this slice).
+- Unchanged on purpose: `.dez` / `.dezpart` extensions, reading legacy `format: designElectronics` projects, MCP tool names, `DE_*` / `PV_*` environment variables, the user data directory and bridge protocol fields.
+- Waiting on a separately authorized migration: the GitHub repository name, Pages/share URLs and release asset filenames. See [docs/BRAND_RENAME.md](docs/BRAND_RENAME.md).
 
 ## License
 

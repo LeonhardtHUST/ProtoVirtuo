@@ -1,4 +1,7 @@
-<!-- Merge inside the <activity android:name="...SDLActivity"> element so .dez/.dezpart files open in designElectronics. -->
+<!-- Merge inside the <activity android:name="...SDLActivity"> element so .dez/.dezpart
+     files open in ProtoVirtuo. Display-only rename note: android:label and
+     applicationId live in the SDL Gradle project, not here; this slice keeps the
+     package/application id (org.designelectronics.app) unchanged for compatibility. -->
 <intent-filter>
     <action android:name="android.intent.action.VIEW" />
     <category android:name="android.intent.category.DEFAULT" />

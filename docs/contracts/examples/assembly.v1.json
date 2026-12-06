@@ -1,0 +1,621 @@
+{
+  "format": "protovirtuo-bundle",
+  "version": 1,
+  "kind": "assembly",
+  "meta": {
+    "id": "demo_series_resistors",
+    "name": "串联电阻组合",
+    "version": "1.0.0"
+  },
+  "resources": [
+    {
+      "kind": "component",
+      "id": "demo_resistor_1k",
+      "content_hash": "920360dc7c53bd42daa8d1a58551c793c289573cba65124dceff0959c9b5976d",
+      "variant": "default",
+      "document": {
+        "format": "ProtoVirtuo-part",
+        "version": 3,
+        "meta": {
+          "id": "demo_resistor_1k",
+          "name": "示例电阻 1k",
+          "version": "1.0.0"
+        },
+        "variant": {
+          "kind": "resolved",
+          "geometry_properties": {
+            "package": "axial_200mil"
+          },
+          "editable_properties": [
+            "resistance"
+          ],
+          "id": "default"
+        },
+        "electrical": {
+          "model": "resistor",
+          "model_version": 1,
+          "pin_roles": {
+            "1": "passive",
+            "2": "passive"
+          },
+          "pin_mapping": {
+            "a": "1",
+            "b": "2"
+          },
+          "parameters": {
+            "resistance": {
+              "property": "resistance",
+              "unit": "ohm"
+            }
+          },
+          "property_constraints": {
+            "resistance": {
+              "kind": "si_number",
+              "exclusive_min": 0
+            }
+          },
+          "capabilities": [
+            "simulate",
+            "wire"
+          ]
+        },
+        "part": {
+          "type": "demo_resistor_1k",
+          "title": "示例电阻 1k",
+          "category": "Passive",
+          "labelPrefix": "R",
+          "views": [
+            "breadboard",
+            "schematic",
+            "pcb"
+          ],
+          "properties": {
+            "resistance": "1k"
+          },
+          "propertyDefs": [
+            {
+              "key": "resistance",
+              "label": "Resistance",
+              "options": []
+            }
+          ],
+          "pins": [
+            {
+              "id": "1",
+              "name": "1",
+              "breadboard": [
+                -100,
+                0
+              ],
+              "schematic": [
+                -100,
+                0
+              ],
+              "pcb": [
+                -100,
+                0
+              ],
+              "pad": 70,
+              "drill": 38
+            },
+            {
+              "id": "2",
+              "name": "2",
+              "breadboard": [
+                100,
+                0
+              ],
+              "schematic": [
+                100,
+                0
+              ],
+              "pcb": [
+                100,
+                0
+              ],
+              "pad": 70,
+              "drill": 38
+            }
+          ],
+          "buses": [],
+          "holes": [],
+          "graphics": {
+            "breadboard": [
+              {
+                "k": "rect",
+                "a": [
+                  -60,
+                  -30
+                ],
+                "b": [
+                  60,
+                  30
+                ],
+                "stroke": "#202020",
+                "w": 5
+              }
+            ],
+            "schematic": [
+              {
+                "k": "rect",
+                "a": [
+                  -60,
+                  -30
+                ],
+                "b": [
+                  60,
+                  30
+                ],
+                "stroke": "#202020",
+                "w": 5
+              }
+            ],
+            "pcb": [
+              {
+                "k": "rect",
+                "a": [
+                  -60,
+                  -30
+                ],
+                "b": [
+                  60,
+                  30
+                ],
+                "stroke": "#202020",
+                "w": 5
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "component",
+      "id": "demo_resistor_10k",
+      "content_hash": "6b837842245cb097cb31ff04a71cf5a251b7cb8d7a1f5b96d6f93c6a412af456",
+      "variant": "default",
+      "document": {
+        "format": "ProtoVirtuo-part",
+        "version": 3,
+        "meta": {
+          "id": "demo_resistor_10k",
+          "name": "示例电阻 10k",
+          "version": "1.0.0"
+        },
+        "variant": {
+          "kind": "resolved",
+          "geometry_properties": {
+            "package": "axial_200mil"
+          },
+          "editable_properties": [
+            "resistance"
+          ],
+          "id": "default"
+        },
+        "electrical": {
+          "model": "resistor",
+          "model_version": 1,
+          "pin_roles": {
+            "1": "passive",
+            "2": "passive"
+          },
+          "pin_mapping": {
+            "a": "1",
+            "b": "2"
+          },
+          "parameters": {
+            "resistance": {
+              "property": "resistance",
+              "unit": "ohm"
+            }
+          },
+          "property_constraints": {
+            "resistance": {
+              "kind": "si_number",
+              "exclusive_min": 0
+            }
+          },
+          "capabilities": [
+            "simulate",
+            "wire"
+          ]
+        },
+        "part": {
+          "type": "demo_resistor_10k",
+          "title": "示例电阻 10k",
+          "category": "Passive",
+          "labelPrefix": "R",
+          "views": [
+            "breadboard",
+            "schematic",
+            "pcb"
+          ],
+          "properties": {
+            "resistance": "10k"
+          },
+          "propertyDefs": [
+            {
+              "key": "resistance",
+              "label": "Resistance",
+              "options": []
+            }
+          ],
+          "pins": [
+            {
+              "id": "1",
+              "name": "1",
+              "breadboard": [
+                -100,
+                0
+              ],
+              "schematic": [
+                -100,
+                0
+              ],
+              "pcb": [
+                -100,
+                0
+              ],
+              "pad": 70,
+              "drill": 38
+            },
+            {
+              "id": "2",
+              "name": "2",
+              "breadboard": [
+                100,
+                0
+              ],
+              "schematic": [
+                100,
+                0
+              ],
+              "pcb": [
+                100,
+                0
+              ],
+              "pad": 70,
+              "drill": 38
+            }
+          ],
+          "buses": [],
+          "holes": [],
+          "graphics": {
+            "breadboard": [
+              {
+                "k": "rect",
+                "a": [
+                  -60,
+                  -30
+                ],
+                "b": [
+                  60,
+                  30
+                ],
+                "stroke": "#202020",
+                "w": 5
+              }
+            ],
+            "schematic": [
+              {
+                "k": "rect",
+                "a": [
+                  -60,
+                  -30
+                ],
+                "b": [
+                  60,
+                  30
+                ],
+                "stroke": "#202020",
+                "w": 5
+              }
+            ],
+            "pcb": [
+              {
+                "k": "rect",
+                "a": [
+                  -60,
+                  -30
+                ],
+                "b": [
+                  60,
+                  30
+                ],
+                "stroke": "#202020",
+                "w": 5
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "component",
+      "id": "demo_clock_symbol",
+      "content_hash": "cdb16b9bba5065517752d6fed901c7e3599de2b5e94e2bfb522f0dab830c4396",
+      "variant": "default",
+      "document": {
+        "format": "ProtoVirtuo-part",
+        "version": 3,
+        "meta": {
+          "id": "demo_clock_symbol",
+          "name": "Clock symbol",
+          "version": "1.0.0"
+        },
+        "electrical": {
+          "capabilities": [
+            "wireable_only"
+          ]
+        },
+        "part": {
+          "type": "demo_clock_symbol",
+          "title": "Clock symbol",
+          "category": "Schematic",
+          "labelPrefix": "N",
+          "netProp": "net",
+          "views": [
+            "schematic"
+          ],
+          "properties": {
+            "net": "CLK"
+          },
+          "pins": [
+            {
+              "id": "signal",
+              "name": "Signal",
+              "schematic": [
+                0,
+                0
+              ]
+            }
+          ],
+          "buses": [],
+          "holes": [],
+          "graphics": {
+            "breadboard": [],
+            "schematic": [],
+            "pcb": []
+          }
+        },
+        "variant": {
+          "id": "default"
+        }
+      }
+    }
+  ],
+  "assembly": {
+    "origins": {
+      "breadboard": [
+        0,
+        0
+      ],
+      "schematic": [
+        0,
+        0
+      ],
+      "pcb": [
+        0,
+        0
+      ]
+    },
+    "parts": [
+      {
+        "local_id": "r1",
+        "definition": {
+          "kind": "component",
+          "id": "demo_resistor_1k",
+          "content_hash": "920360dc7c53bd42daa8d1a58551c793c289573cba65124dceff0959c9b5976d",
+          "variant": "default"
+        },
+        "label": "R1",
+        "properties": {
+          "resistance": "1k"
+        },
+        "placement": {
+          "breadboard": {
+            "at": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "flip": false
+          },
+          "schematic": {
+            "at": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "flip": false
+          },
+          "pcb": {
+            "at": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "flip": false
+          }
+        }
+      },
+      {
+        "local_id": "r2",
+        "definition": {
+          "kind": "component",
+          "id": "demo_resistor_10k",
+          "content_hash": "6b837842245cb097cb31ff04a71cf5a251b7cb8d7a1f5b96d6f93c6a412af456",
+          "variant": "default"
+        },
+        "label": "R2",
+        "properties": {
+          "resistance": "10k"
+        },
+        "placement": {
+          "breadboard": {
+            "at": [
+              400,
+              0
+            ],
+            "rotation": 0,
+            "flip": false
+          },
+          "schematic": {
+            "at": [
+              400,
+              0
+            ],
+            "rotation": 0,
+            "flip": false
+          },
+          "pcb": {
+            "at": [
+              400,
+              0
+            ],
+            "rotation": 0,
+            "flip": false
+          }
+        }
+      },
+      {
+        "local_id": "clock",
+        "definition": {
+          "kind": "component",
+          "id": "demo_clock_symbol",
+          "content_hash": "cdb16b9bba5065517752d6fed901c7e3599de2b5e94e2bfb522f0dab830c4396",
+          "variant": "default"
+        },
+        "label": "CLK",
+        "properties": {
+          "net": "clk"
+        },
+        "placement": {
+          "schematic": {
+            "at": [
+              500,
+              300
+            ],
+            "rotation": 0,
+            "flip": false
+          }
+        },
+        "net_scope": {
+          "kind": "local",
+          "id": "isolated_demo"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "local_id": "w1",
+        "view": "schematic",
+        "points": [
+          [
+            100,
+            0
+          ],
+          [
+            200,
+            0
+          ]
+        ],
+        "from": {
+          "kind": "pin",
+          "part": "r1",
+          "pin": "2"
+        },
+        "to": {
+          "kind": "junction",
+          "junction": "j1"
+        }
+      },
+      {
+        "local_id": "w2",
+        "view": "schematic",
+        "points": [
+          [
+            200,
+            0
+          ],
+          [
+            300,
+            0
+          ]
+        ],
+        "from": {
+          "kind": "junction",
+          "junction": "j1"
+        },
+        "to": {
+          "kind": "pin",
+          "part": "r2",
+          "pin": "1"
+        }
+      }
+    ],
+    "ports": [
+      {
+        "name": "IN",
+        "binding": {
+          "kind": "pin",
+          "part": "r1",
+          "pin": "1"
+        },
+        "local_id": "in"
+      },
+      {
+        "name": "OUT",
+        "binding": {
+          "kind": "pin",
+          "part": "r2",
+          "pin": "2"
+        },
+        "local_id": "out"
+      },
+      {
+        "name": "Tap",
+        "binding": {
+          "kind": "wire_end",
+          "wire": "w1",
+          "end": 1
+        },
+        "local_id": "tap"
+      }
+    ],
+    "named_nets": [
+      {
+        "part": "r1",
+        "pin": "1",
+        "name": "GND",
+        "net_scope": {
+          "kind": "local",
+          "id": "isolated_demo"
+        }
+      },
+      {
+        "part": "r2",
+        "pin": "2",
+        "name": "CLK",
+        "net_scope": {
+          "kind": "local",
+          "id": "isolated_demo"
+        }
+      }
+    ],
+    "groups": [],
+    "notes": [],
+    "annotations": [],
+    "images": {},
+    "junctions": [
+      {
+        "local_id": "j1",
+        "view": "schematic",
+        "at": [
+          200,
+          0
+        ]
+      }
+    ]
+  }
+}

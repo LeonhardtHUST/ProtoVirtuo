@@ -22,6 +22,7 @@
 #include <thread>
 
 #include "app.h"
+#include "document_session.h"
 #include "i18n.h"
 #include "live.h"
 #include "mcp.h"
@@ -49,6 +50,57 @@ std::string selfExe() {
     return b + "designElectronics";
 #endif
 }
+
+// One request handled on a bridge connection thread, waiting for the GUI thread.
+struct MainStage {
+    std::mutex m;
+    std::condition_variable cv;
+    bool done = false;
+    void finish() {
+        {
+            std::lock_guard<std::mutex> lk(m);
+            done = true;
+        }
+        cv.notify_all();
+    }
+    bool wait(int timeoutMs) {
+        std::unique_lock<std::mutex> lk(m);
+        return cv.wait_for(lk, std::chrono::milliseconds(timeoutMs), [&] { return done; });
+    }
+};
+
+Json bridgeTargetJson(const pv::DocumentTarget& target) { return pv::documentTargetJson(target); }
+
+// Fills the response envelope from a terminal receipt (replay path).
+Json bridgeReceiptJson(const pv::DocumentOperationRecord& record) {
+    const bool ok = record.succeeded();
+    Json resp = Json::object();
+    resp.set("isError", !ok);
+    resp.set("text", ok ? record.resultText
+                        : std::string("Error: ") + (record.code.empty() ? "OPERATION_NOT_COMMITTED" : record.code));
+    Json target = Json::object();
+    if (const auto* identity = std::get_if<pv::DocumentIdentity>(&record.key.scope)) {
+        target.set("instance_id", identity->instanceId);
+        target.set("document_uid", identity->uid);
+        target.set("epoch", identity->epoch);
+        target.set("revision", (int64_t)record.after.value_or(0));
+    }
+    if (record.replacementTarget) target = bridgeTargetJson(*record.replacementTarget);
+    resp.set("target", target);
+    resp.set("receipt", pv::receiptJson(record));
+    return resp;
+}
+
+Json bridgeOutcomeJson(const pv::OperationOutcome& outcome) {
+    Json resp = Json::object();
+    resp.set("isError", outcome.isError);
+    resp.set("text", outcome.text);
+    if (outcome.target.valid()) resp.set("target", bridgeTargetJson(outcome.target));
+    resp.set("receipt", pv::receiptJson(outcome.receipt));
+    if (!outcome.error.empty()) resp.set("code", outcome.error);
+    return resp;
+}
+
 
 std::string jsonStr(const std::string& s) { return Json(s).dump(-1); }
 
@@ -102,6 +154,10 @@ struct App::AgentState {
     std::string loginPath;
     // bridge
     std::unique_ptr<McpSession> session;  // main thread only
+    // Target binding, operation ledger and save adapter shared by every bridge
+    // connection (T14C). Constructed on the main thread; the ledger itself is
+    // thread-safe because queries/cancels arrive on connection threads.
+    std::shared_ptr<pv::DocumentOperationSession> operations;
     std::atomic<bool> stopBridge{false};
     std::atomic<bool> accepting{false};  // the accept loop is running
     std::atomic<int> clients{0};         // requests being served right now
@@ -196,10 +252,21 @@ void App::ensureAgentBridge() {
     if (!agent) agent = std::make_shared<AgentState>();
     AgentState& st = *agent;
     if (st.stopBridge) return;  // shutting down: never listen again
-    if (st.port) {  // already listening: make sure clients can still find it
-        if (st.record.empty() && !scratchSession && !SDL_getenv("DE_NO_LIVE"))
-            st.record = live::publish(st.port, st.token, kAppVersion, selfExe());
-        return;
+    // One durable document-operation session per app: the target binding, the
+    // ledger and the save adapter are shared by the GUI thread and every bridge
+    // connection, so a lost response replays instead of editing twice.
+    if (!st.operations) {
+        pv::DocumentSessionOptions options;
+        const char* overrideDir = SDL_getenv("PV_DOCUMENT_OPERATIONS_DIR");
+#ifdef PV_NATIVE_STORAGE
+        if (overrideDir && *overrideDir) options.storeDir = std::filesystem::u8path(overrideDir);
+        else if (storage) options.storeDir = storage->paths.effectiveDataRoot / "document-operations";
+#else
+        (void)overrideDir;
+#endif
+        st.operations = std::make_shared<pv::DocumentOperationSession>(doc, options);
+        if (!st.operations->ledgerLoadError().empty())
+            SDL_Log("document operations: %s", st.operations->ledgerLoadError().c_str());
     }
     st.session = std::make_unique<McpSession>(&doc);
     st.session->beforeEdit = [this]() { checkpoint(); };
@@ -218,6 +285,10 @@ void App::ensureAgentBridge() {
     char tok[33];
     snprintf(tok, sizeof tok, "%08x%08x%08x%08x", rd(), rd(), rd(), rd());
     st.token = tok;
+    // Republish the target after every committed change so discovery records are
+    // hints that are usually current; the hello handshake stays authoritative.
+    auto publishTarget = []() {};
+    (void)publishTarget;
     int port = 0;
     st.listener = net::listenLocal(port);
     if (st.listener == net::kInvalid) { st.add(ChatMsg::R_ERROR, tr("agent.no_listener")); return; }
@@ -225,7 +296,18 @@ void App::ensureAgentBridge() {
     // Clients started by hand (no --connect) look for this record; the listener is
     // up, so a client that finds it can talk to us right away. Screenshots and
     // recordings are throwaway windows and must not claim to be the live design.
-    if (!scratchSession && !SDL_getenv("DE_NO_LIVE")) st.record = live::publish(st.port, st.token, kAppVersion, selfExe());
+    if (!scratchSession && !SDL_getenv("DE_NO_LIVE")) {
+        st.record = live::publish(st.port, st.token, kAppVersion, selfExe());
+        if (!st.record.empty()) {
+            const pv::DocumentTarget now = st.operations->currentTarget();
+            LiveTarget target;
+            target.instanceId = now.instanceId;
+            target.documentUid = now.documentUid;
+            target.epoch = now.epoch;
+            target.revision = (long long)now.revision;
+            live::setTarget(target);
+        }
+    }
     auto stp = agent;
     App* app = this;
     std::thread([stp, app]() {
@@ -242,33 +324,253 @@ void App::ensureAgentBridge() {
                     if (req["token"].str() != stp->token) {
                         resp.set("isError", true);
                         resp.set("text", "Error: not authorised");
-                    } else if (req["method"].str() == "hello") {
-                        // A client checks that the record it found on disk still
-                        // names this app before sending any tools to it.
-                        resp.set("ok", true);
-                        resp.set("protocol", kBridgeProtocol);
-                        resp.set("app", "designElectronics");
-                        resp.set("version", kAppVersion);
-                        resp.set("pid", live::pid());
                     } else {
-                        // run the tool on the main thread (the document lives there) and wait
-                        struct Wait { std::mutex m; std::condition_variable cv; bool done = false; std::string text; bool err = false; };
-                        auto w = std::make_shared<Wait>();
-                        std::string name = req["name"].str();
-                        Json args = req["arguments"];
-                        app->runOnMain([stp, w, name, args]() {
-                            bool err = false;
-                            std::string text = stp->session ? stp->session->callTool(name, args, err) : "Error: no session";
-                            std::lock_guard<std::mutex> lk(w->m);
-                            w->text = text;
-                            w->err = err;
-                            w->done = true;
-                            w->cv.notify_all();
-                        });
-                        std::unique_lock<std::mutex> lk(w->m);
-                        w->cv.wait_for(lk, std::chrono::seconds(120), [&] { return w->done; });
-                        resp.set("isError", w->done ? w->err : true);
-                        resp.set("text", w->done ? w->text : "Error: the app didn't respond");
+                        const std::string method = req["method"].str();
+                        if (method == "hello") {
+                            // A client checks that the record it found on disk
+                            // still names this app before sending any tools, and
+                            // receives the target it must bind to.
+                            resp.set("ok", true);
+                            resp.set("protocol", kBridgeProtocol);
+                            resp.set("app", "designElectronics");
+                            resp.set("version", kAppVersion);
+                            resp.set("pid", live::pid());
+                            resp.set("binding", true);
+                            auto target = std::make_shared<pv::DocumentTarget>();
+                            auto stage = std::make_shared<MainStage>();
+                            app->runOnMain([stp, target, stage]() {
+                                if (stp->operations) *target = stp->operations->currentTarget();
+                                stage->finish();
+                            });
+                            stage->wait(30000);
+                            if (target->valid()) resp.set("target", bridgeTargetJson(*target));
+                        } else if (method == "operations/query" || method == "operations/cancel") {
+                            pv::OperationKey key;
+                            std::string parseError;
+                            if (!pv::registry_detail::keyFromJson(req["locator"], key, &parseError)) {
+                                resp.set("isError", true);
+                                resp.set("text", "Error: INVALID_OPERATION_LOCATOR");
+                                resp.set("code", "INVALID_OPERATION_LOCATOR");
+                            } else if (!stp->operations) {
+                                resp.set("isError", true);
+                                resp.set("text", "Error: no document operation ledger");
+                            } else if (method == "operations/query") {
+                                const auto record = stp->operations->query(key);
+                                resp.set("isError", false);
+                                resp.set("text", "");
+                                resp.set("receipt", record ? pv::receiptJson(*record) : Json());
+                            } else {
+                                const auto cancelled = stp->operations->cancel(key, 200);
+                                if (!cancelled) {
+                                    // The writer is publishing right now: report the
+                                    // current state instead of pretending to cancel.
+                                    const auto record = stp->operations->query(key);
+                                    resp.set("isError", false);
+                                    resp.set("cancelled", false);
+                                    resp.set("text", "");
+                                    resp.set("receipt", record ? pv::receiptJson(*record) : Json());
+                                } else {
+                                    resp.set("isError", false);
+                                    resp.set("cancelled", cancelled->status == pv::OperationLedger::CancelResult::Status::Cancelled);
+                                    resp.set("text", "");
+                                    resp.set("receipt", pv::receiptJson(cancelled->record));
+                                }
+                            }
+                        } else if (method == "operations/undo") {
+                            pv::OperationKey key;
+                            std::string parseError;
+                            if (!pv::registry_detail::keyFromJson(req["locator"], key, &parseError)) {
+                                resp.set("isError", true);
+                                resp.set("text", "Error: INVALID_OPERATION_LOCATOR");
+                            } else {
+                                auto undo = std::make_shared<pv::DocumentOperationSession::UndoOutcome>();
+                                auto stage = std::make_shared<MainStage>();
+                                app->runOnMain([stp, app, key, undo, stage]() {
+                                    if (!stp->operations) {
+                                        stage->finish();
+                                        return;
+                                    }
+                                    *undo = stp->operations->undoTargeted(
+                                        key, [app](const pv::DocumentOperationRecord&, std::string* error) {
+                                            // The receipt must still be the current stack
+                                            // boundary: undoTargeted checked the target.
+                                            if (app->undoStack.empty()) {
+                                                if (error) *error = "NOTHING_TO_UNDO";
+                                                return false;
+                                            }
+                                            const std::string text = app->undoStack.back();
+                                            app->redoStack.push_back(app->doc.snapshot());
+                                            std::string failure;
+                                            // Document::restoreSnapshot commits through
+                                            // the document transaction, so the exposed
+                                            // revision advances; app.cpp must adopt the
+                                            // same call for GUI undo (integration request).
+                                            if (!app->doc.restoreSnapshot(text, &failure)) {
+                                                app->redoStack.pop_back();
+                                                if (error) *error = failure;
+                                                return false;
+                                            }
+                                            app->undoStack.pop_back();
+                                            app->changed();
+                                            return true;
+                                        });
+                                    stage->finish();
+                                });
+                                stage->wait(30000);
+                                switch (undo->status) {
+                                    case pv::DocumentOperationSession::UndoOutcome::Status::Restored:
+                                        resp.set("isError", false);
+                                        resp.set("text", "");
+                                        resp.set("undone", true);
+                                        break;
+                                    case pv::DocumentOperationSession::UndoOutcome::Status::Refused:
+                                        resp.set("isError", true);
+                                        resp.set("undone", false);
+                                        resp.set("code", "STALE_DOCUMENT");
+                                        resp.set("text", "Error: STALE_DOCUMENT (the GUI changed the document after that receipt)");
+                                        break;
+                                    case pv::DocumentOperationSession::UndoOutcome::Status::NotFound:
+                                        resp.set("isError", true);
+                                        resp.set("undone", false);
+                                        resp.set("code", "RECEIPT_NOT_FOUND");
+                                        resp.set("text", "Error: RECEIPT_NOT_FOUND");
+                                        break;
+                                    case pv::DocumentOperationSession::UndoOutcome::Status::RestoreFailed:
+                                        resp.set("isError", true);
+                                        resp.set("undone", false);
+                                        resp.set("code", "UNDO_FAILED");
+                                        resp.set("text", "Error: " + (undo->error.empty() ? std::string("UNDO_FAILED") : undo->error));
+                                        break;
+                                }
+                            }
+                        } else {
+                            const std::string name = req["name"].str();
+                            const Json args = req["arguments"];
+                            std::string operationId = req["operation_id"].str();
+                            std::optional<pv::DocumentTarget> bound;
+                            bool badTarget = false;
+                            if (req.has("target") && !req["target"].isNull()) {
+                                pv::DocumentTarget parsed;
+                                std::string targetError;
+                                if (pv::documentTargetFromJson(req["target"], parsed, &targetError)) bound = parsed;
+                                else badTarget = true;
+                            }
+                            auto runTool = [stp, name, args]() -> pv::ToolCallResult {
+                                pv::ToolCallResult result;
+                                bool error = false;
+                                result.text = stp->session ? stp->session->callTool(name, args, error)
+                                                           : "Error: no session";
+                                result.isError = error;
+                                return result;
+                            };
+                            auto publishTarget = [stp]() {
+                                if (!stp->operations) return;
+                                const pv::DocumentTarget now = stp->operations->currentTarget();
+                                LiveTarget target;
+                                target.instanceId = now.instanceId;
+                                target.documentUid = now.documentUid;
+                                target.epoch = now.epoch;
+                                target.revision = (long long)now.revision;
+                                live::setTarget(target);
+                            };
+                            if (badTarget) {
+                                resp.set("isError", true);
+                                resp.set("text", "Error: INVALID_TARGET");
+                                resp.set("code", "INVALID_TARGET");
+                            } else if (stp->operations && pv::isDocumentCommandTool(name) && bound && !operationId.empty()) {
+                                // Idempotent path: admit on this thread, so a replay
+                                // is answered without the GUI thread and a duplicate
+                                // in flight never runs twice.
+                                pv::OperationCall call;
+                                call.toolName = name;
+                                call.arguments = args;
+                                call.target = bound;
+                                call.operationId = operationId;
+                                const auto admission = stp->operations->admit(call);
+                                if (admission.status == pv::OperationLedger::AdmitStatus::Replay) {
+                                    resp = bridgeReceiptJson(admission.record);
+                                } else if (admission.status == pv::OperationLedger::AdmitStatus::Reused) {
+                                    resp.set("isError", true);
+                                    resp.set("text", "Error: OPERATION_ID_REUSED");
+                                    resp.set("code", "OPERATION_ID_REUSED");
+                                    resp.set("receipt", pv::receiptJson(admission.record));
+                                } else if (admission.status == pv::OperationLedger::AdmitStatus::InFlight) {
+                                    const auto terminal = stp->operations->waitForTerminal(admission.record.key, 5000);
+                                    if (terminal && terminal->terminal()) resp = bridgeReceiptJson(*terminal);
+                                    else {
+                                        resp.set("isError", true);
+                                        resp.set("text", "Error: OPERATION_IN_FLIGHT");
+                                        resp.set("code", "OPERATION_IN_FLIGHT");
+                                        resp.set("receipt", pv::receiptJson(admission.record));
+                                    }
+                                } else if (admission.status == pv::OperationLedger::AdmitStatus::Full) {
+                                    resp.set("isError", true);
+                                    resp.set("text", "Error: " + (admission.error.empty() ? std::string("OPERATION_LOCATOR_FULL") : admission.error));
+                                    resp.set("code", admission.error);
+                                } else {
+                                    auto outcome = std::make_shared<pv::OperationOutcome>();
+                                    auto stage = std::make_shared<MainStage>();
+                                    const pv::OperationKey key = admission.record.key;
+                                    const std::string command = admission.record.command;
+                                    app->runOnMain([stp, key, command, bound, runTool, outcome, stage, publishTarget]() {
+                                        *outcome = stp->operations->executeAdmitted(key, command, *bound, runTool);
+                                        publishTarget();
+                                        stage->finish();
+                                    });
+                                    if (!stage->wait(180000)) {
+                                        resp.set("isError", true);
+                                        resp.set("text", "Error: the app didn't respond");
+                                        resp.set("code", "TIMEOUT");
+                                    } else {
+                                        resp = bridgeOutcomeJson(*outcome);
+                                    }
+                                }
+                            } else if (stp->operations && pv::isDocumentCommandTool(name)) {
+                                // Legacy client (or --connect bootstrap): bind to the
+                                // document it finds now and hand the target back.
+                                pv::OperationCall call;
+                                call.toolName = name;
+                                call.arguments = args;
+                                call.operationId = operationId;
+                                if (bound) call.target = bound;
+                                auto outcome = std::make_shared<pv::OperationOutcome>();
+                                auto stage = std::make_shared<MainStage>();
+                                app->runOnMain([stp, call, runTool, outcome, stage, publishTarget]() {
+                                    *outcome = stp->operations->executeOnDocumentThread(call, runTool);
+                                    publishTarget();
+                                    stage->finish();
+                                });
+                                if (!stage->wait(180000)) {
+                                    resp.set("isError", true);
+                                    resp.set("text", "Error: the app didn't respond");
+                                    resp.set("code", "TIMEOUT");
+                                } else {
+                                    resp = bridgeOutcomeJson(*outcome);
+                                }
+                            } else {
+                                // Read-only or non-document tool: no receipt, but the
+                                // response still carries the current target.
+                                auto text = std::make_shared<std::string>();
+                                auto error = std::make_shared<bool>(false);
+                                auto target = std::make_shared<pv::DocumentTarget>();
+                                auto stage = std::make_shared<MainStage>();
+                                app->runOnMain([stp, runTool, text, error, target, stage]() {
+                                    const pv::ToolCallResult result = runTool();
+                                    *text = result.text;
+                                    *error = result.isError;
+                                    if (stp->operations) *target = stp->operations->currentTarget();
+                                    stage->finish();
+                                });
+                                if (!stage->wait(180000)) {
+                                    resp.set("isError", true);
+                                    resp.set("text", "Error: the app didn't respond");
+                                } else {
+                                    resp.set("isError", *error);
+                                    resp.set("text", *text);
+                                    if (target->valid()) resp.set("target", bridgeTargetJson(*target));
+                                }
+                            }
+                        }
                     }
                     if (!net::sendAll(c, resp.dump(-1) + "\n")) break;
                 }

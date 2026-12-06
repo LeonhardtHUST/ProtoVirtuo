@@ -2,7 +2,7 @@
 
 ## 项目与分支
 
-本仓库 [LeonhardtHUST/designElectronics](https://github.com/LeonhardtHUST/designElectronics) 是 [rORrEtboLt/designElectronics](https://github.com/rORrEtboLt/designElectronics) 的 fork。感谢原项目作者及贡献者提供电子设计应用的基础实现。本分支进行课程适配、中文说明与界面等修改；这些修改不表示本分支维护者创作了整个原项目，也不表示上游认可或担保本分支。
+本仓库 [LeonhardtHUST/ProtoVirtuo](https://github.com/LeonhardtHUST/ProtoVirtuo) 是 [rORrEtboLt/designElectronics](https://github.com/rORrEtboLt/designElectronics) 的 fork。感谢原项目作者及贡献者提供电子设计应用的基础实现。本分支进行课程适配、中文说明与界面等修改；这些修改不表示本分支维护者创作了整个原项目，也不表示上游认可或担保本分支。
 
 原项目 MIT 版权声明保持不变：**Copyright (c) 2026 Nesara Hippla**。完整授权见 [LICENSE](LICENSE)，离线合并文本见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。本分支不以新的署名替换原始版权。
 

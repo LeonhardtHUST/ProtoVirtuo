@@ -1,4 +1,4 @@
-# The `.dez` file format (version 3)
+# The `.dez` file format (version 4)
 
 A designElectronics project is one UTF-8 **JSON** file with the extension
 `.dez`. It is self-contained: besides the design itself it embeds the full
@@ -13,7 +13,7 @@ y axis points down. Breadboard holes are 100 mil apart.
 ```jsonc
 {
   "format": "designElectronics",   // required, identifies the file
-  "version": 3,                    // format version; readers ignore unknown fields
+  "version": 4,                    // format version; readers ignore unknown fields
   "app": "designElectronics 0.1.0",
   "uid": "97b8da3c1e0f4a21",       // optional: stable design id; local version history follows it
   "title": "LED with battery",
@@ -30,6 +30,7 @@ y axis points down. Breadboard holes are 100 mil apart.
   "nextGroup": 2,                  // optional: next hierarchy group id (version 3 and newer)
   "parts":   [ ... ],
   "wires":   [ ... ],
+  "netLabels": [ ... ],            // optional: named nets (version 4 and newer)
   "notes_":  [ ... ],              // sticky notes on the canvas
   "annos":   [ ... ],              // drawing annotations (version 2 and newer)
   "images":  { ... },              // optional: pictures an image annotation points at
@@ -80,12 +81,41 @@ id, so a group cannot contain another group. `nextGroup` is the next free id.
   "to":   { "part": 1, "pin": "bp5" },
   "color": "#dc3232",              // breadboard only
   "width": 24, "layer": "top",     // pcb only (layer: top | bottom)
-  "autorouted": true               // pcb only, set by the autorouter
+  "autorouted": true               // pcb: set by the trace autorouter;
+                                   // breadboard: set by the breadboard auto-wirer
+                                   // (those wires are re-laid on the next run)
 }
 ```
 
 Ends without `from`/`to` are connected by position: an end within 15 mil of a
 pin, or within 3 mil of another wire end in the same view, connects to it.
+
+## Named nets (version 4)
+
+```jsonc
+"netLabels": [
+  { "part": 3, "pin": 1, "name": "OUT" },
+  { "part": 2, "pin": 1, "name": "VBUS" }
+]
+```
+
+Each entry names **one pin**; pins that carry the same name are one net even
+when no wire joins them (the schematic-style net label). Consequences:
+
+* Names are matched **case-insensitively** — `gnd`, `Gnd` and `GND` are the same
+  net — and the stored spelling is reused when a name is typed again.
+* A name that matches a `netProp` part (`ground`, `power_label`, `net_label`)
+  joins that symbol's net. The symbol keeps its own spelling: a net named by a
+  symbol cannot be renamed through the label, edit the symbol's property instead.
+* The net's `netName` (and therefore the netlist/SPICE node name) is the symbol
+  name when there is one, otherwise the alphabetically first user label,
+  otherwise the generated `N<k>`. When several labels end up on one net (a short
+  between two named nets) the UI shows them all, joined.
+* Deleting a part also drops its labels. Hand-edited entries pointing at a
+  missing part or pin are ignored on load.
+
+A design without `netLabels` is still written with `"version": 3`, so older
+builds keep opening it.
 
 ## Connectivity rules
 
@@ -95,6 +125,8 @@ pin, or within 3 mil of another wire end in the same view, connects to it.
   strips, the two GND pins of an Arduino, …).
 * Parts with a `netProp` (ground, power and net labels) connect to every other
   such part with the same value.
+* `netLabels` connect every pin carrying the same name (case-insensitively) to
+  the `netProp` net of the same name, in every view.
 * A connection in **any** view counts in **all** views. Views where it isn't
   wired show ratsnest lines.
 

@@ -24,6 +24,13 @@ bool tidyWire(Document& doc, int wireId);
 // Tidies the view's wires (or just `only`); returns how many were re-routed.
 int tidyWires(Document& doc, int view, const std::set<int>* only = nullptr);
 
+// ---- breadboard autorouter (bbrouter.cpp) ----
+// Routes every connection the breadboard view still needs: one orthogonal wire per
+// ratsnest pair, around part bodies, other nets' pins and existing wires, preferring
+// short runs and few crossings. ripUp drops the wires a previous run made (BB wires
+// with Wire::autorouted) before routing again; hand-drawn wires are obstacles.
+RouteResult autorouteBreadboard(Document& doc, const Connectivity& conn, bool ripUp);
+
 // ---- design rule check ----
 struct DrcIssue {
     Vec2 pos;
@@ -56,6 +63,13 @@ struct SimResult {
     std::map<int, Code> code;
     std::map<int, std::string> serial;       // new Serial output during this step
     std::map<int, ard::OledFrame> oled;      // OLED part id -> what the sketch drew on it
+    // ---- currents (for the return-path analysis, returnpath.cpp) ----
+    // Net current each part pushes into each net: part id -> net id -> amps, where a
+    // positive value means the part injects current into that net. Derived from the
+    // model stamps of the last solve; empty when nothing was solved.
+    std::map<int, std::map<int, double>> partNetCurrent;
+    int gndNet = -1;            // reference net of that solve (-1: the circuit has no ground)
+    bool currentsValid = false; // partNetCurrent is complete and KCL-consistent
 };
 
 class Simulator {
@@ -80,6 +94,44 @@ bool checkSketch(const PartInst& part, int& errorLine, std::string& error);
 
 // Convenience: run a fresh simulation for `seconds` and return the final state.
 SimResult simulate(const Document& doc, const Connectivity& conn, const std::set<int>& pressedButtons, double seconds = 0.5);
+
+// ---- return-path analysis (returnpath.cpp) ----
+// One current branch of a design: the current leaves the analysed net through the
+// parts in `parts` and reaches the reference net. `current` is what the branch
+// carries where it leaves that net; `wire` is its most-loaded wire (for the marker).
+struct ReturnBranch {
+    int net = -1;             // net the branch ends on (the next net towards GND)
+    float current = 0;        // amps
+    int wire = -1;            // its most-loaded wire, -1 when the branch has no wire
+    int part = -1;            // the first part the current passes through
+    std::vector<int> parts;   // the parts along the branch, in current order
+    std::vector<int> nets;    // the nets along the branch, source first
+};
+
+struct ReturnPath {
+    bool ok = false;
+    std::string message;            // why the analysis could not run (empty when ok)
+    int net = -1;                   // the analysed net
+    int gnd = -1;                   // the reference net
+    float total = 0;                // amps leaving `net` towards GND
+    float maxCurrent = 0;           // biggest branch current
+    int maxWire = -1;               // wire carrying the biggest return current
+    std::map<int, float> wireCurrent;  // wire id -> amps, sign along pts.front()→back()
+    std::map<int, float> netCurrent;   // net id -> amps of the return flow through it
+    std::vector<ReturnBranch> branches;
+    std::set<int> nets;                // nets on the return path
+    std::set<int> parts;               // parts on the return path
+};
+// Traces the current that leaves `net` and reaches the ground net, using the currents
+// of the last simulation (`sim.partNetCurrent`). The circuit must be simulated and the
+// currents valid, otherwise the result carries a message and ok == false.
+ReturnPath analyseReturnPath(const Document& doc, const Connectivity& conn, const SimResult& sim, int net);
+
+// ---- feature self-tests (defined next to each feature, called from --selftest) ----
+using TestFn = std::function<void(bool ok, const std::string& what)>;
+void runNetTests(const TestFn& check);         // nets.cpp
+void runBbRouteTests(const TestFn& check);     // bbrouter.cpp
+void runReturnPathTests(const TestFn& check);  // returnpath.cpp
 
 // Forward voltage of an LED colour in the real-time junction model; the SPICE export uses the
 // same value so both engines agree at the operating point.

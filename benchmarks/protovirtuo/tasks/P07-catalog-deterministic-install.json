@@ -1,0 +1,184 @@
+{
+  "schema_version": 1,
+  "id": "P07-catalog-deterministic-install",
+  "track": "product",
+  "split": "heldout",
+  "title": "Build, install and export a catalog bundle with byte-deterministic output",
+  "kind": "catalog",
+  "description": "Import two components, build the same catalog twice (identical canonical bytes/hash), analyze the self-contained closure against the current revision, install it atomically, then export it. The export must equal the built bytes and hash exactly.",
+  "fixtures": [
+    {
+      "path": "fixtures/components/led.dezpart",
+      "provenance": "export_part_model(type=led), recorded by tools/make_fixtures.py"
+    },
+    {
+      "path": "fixtures/components/resistor.dezpart",
+      "provenance": "export_part_model(type=resistor), recorded by tools/make_fixtures.py"
+    }
+  ],
+  "transcript": "P07-catalog-deterministic-install.jsonl",
+  "budget": {
+    "transcript_steps": 10,
+    "max_wall_seconds": 180,
+    "model_calls": 0
+  },
+  "assertions": [
+    {
+      "id": "led-commit",
+      "step": "s3",
+      "path": "$.json.state",
+      "op": "eq",
+      "description": "the led import commits",
+      "value": "committed"
+    },
+    {
+      "id": "led-hash",
+      "step": "s3",
+      "path": "$.json.ref.content_hash",
+      "op": "eq",
+      "description": "the led keeps its recorded normalized hash",
+      "value": "7734e1dc4e0dab68e7ebc15ab5979076d9c9409df4ea357d9d221e744c945d94"
+    },
+    {
+      "id": "resistor-commit",
+      "step": "s5",
+      "path": "$.json.state",
+      "op": "eq",
+      "description": "the resistor import commits",
+      "value": "committed"
+    },
+    {
+      "id": "resistor-hash",
+      "step": "s5",
+      "path": "$.json.ref.content_hash",
+      "op": "eq",
+      "description": "the resistor keeps its recorded normalized hash",
+      "value": "00c1d4e06973ae3e490c12dbc264bb42046adb1e90929bd0eab1bf2edb7b4182"
+    },
+    {
+      "id": "build-ref",
+      "step": "s6",
+      "path": "$.json.ref.kind",
+      "op": "eq",
+      "description": "the build result is a catalog bundle",
+      "value": "catalog_bundle"
+    },
+    {
+      "id": "build-hash",
+      "step": "s6",
+      "path": "$.json.sha256",
+      "op": "eq",
+      "description": "the canonical catalog hash is the recorded one",
+      "value": "a1b3ee79522abf856834901f9630af4765898aa85008febb7cbdb51c14fc9f8d"
+    },
+    {
+      "id": "build-deterministic",
+      "step": "s6",
+      "path": "$.json.deterministic",
+      "op": "eq",
+      "description": "the build reports deterministic output",
+      "value": true
+    },
+    {
+      "id": "build-closure",
+      "step": "s6",
+      "path": "$.json.closure.length",
+      "op": "eq",
+      "description": "the catalog closure holds both components",
+      "value": 2
+    },
+    {
+      "id": "build-bytes",
+      "step": "s6",
+      "path": "$.json.bytes",
+      "op": "gt",
+      "description": "the canonical catalog is non-trivial",
+      "value": 1000
+    },
+    {
+      "id": "rebuild-hash",
+      "step": "s7",
+      "path": "$.json.sha256",
+      "op": "equals_step",
+      "description": "a second build produces the same bytes",
+      "other_step": "s6",
+      "other_path": "$.json.sha256"
+    },
+    {
+      "id": "rebuild-ref",
+      "step": "s7",
+      "path": "$.json.ref.content_hash",
+      "op": "equals_step",
+      "description": "a second build produces the same reference",
+      "other_step": "s6",
+      "other_path": "$.json.ref.content_hash"
+    },
+    {
+      "id": "analyze-ready",
+      "step": "s8",
+      "path": "$.json.ready",
+      "op": "eq",
+      "description": "the catalog plan is ready",
+      "value": true
+    },
+    {
+      "id": "analyze-category",
+      "step": "s8",
+      "path": "$.json.category",
+      "op": "eq",
+      "description": "the plan is recognised as a catalog",
+      "value": "catalog"
+    },
+    {
+      "id": "analyze-conflicts",
+      "step": "s8",
+      "path": "$.json.conflicts.length",
+      "op": "eq",
+      "description": "the reused closure raises no conflicts",
+      "value": 0
+    },
+    {
+      "id": "install-state",
+      "step": "s9",
+      "path": "$.json.state",
+      "op": "eq",
+      "description": "the catalog installs",
+      "value": "committed"
+    },
+    {
+      "id": "install-revision",
+      "step": "s9",
+      "path": "$.json.receipt.after_revision",
+      "op": "eq",
+      "description": "the install publishes revision 3",
+      "value": 3
+    },
+    {
+      "id": "export-hash",
+      "step": "s10",
+      "path": "$.json.sha256",
+      "op": "equals_step",
+      "description": "the exported bytes hash to the built hash",
+      "other_step": "s6",
+      "other_path": "$.json.sha256"
+    },
+    {
+      "id": "export-bytes",
+      "step": "s10",
+      "path": "$.json.bytes",
+      "op": "equals_step",
+      "description": "the exported byte count matches the build",
+      "other_step": "s6",
+      "other_path": "$.json.bytes"
+    },
+    {
+      "id": "export-content",
+      "step": "s10",
+      "path": "$.json.content",
+      "op": "equals_step",
+      "description": "the exported canonical bytes are identical",
+      "other_step": "s6",
+      "other_path": "$.json.content"
+    }
+  ]
+}

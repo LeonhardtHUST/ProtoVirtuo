@@ -1,6 +1,7 @@
 // Panels: top bar + menus, parts bin, inspector, bottom toolbar, canvas overlays.
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 
 #include "app.h"
 #include "colorcode.h"
@@ -27,6 +28,23 @@ MenuItem sub(const std::string& l, std::vector<MenuItem> children) {
 std::string lower(std::string s) {
     for (auto& c : s) c = (char)std::tolower((unsigned char)c);
     return s;
+}
+
+// A normal button with a fixed-size icon on the left and the label right after it,
+// both vertically centred. The rotate labels used to carry their arrow glyphs (one
+// prefix, one suffix), which made the two buttons look uneven.
+bool iconLabelButton(UI& ui, Gfx& g, const std::string& id, Rect r, const char* icon, const std::string& label,
+                     bool enabled, const std::string& tip) {
+    bool clicked = ui.button(id, r, "", BTN_NORMAL, false, enabled);
+    float s = ui.s;
+    uint32_t col = enabled ? ui.th.text : withAlpha(ui.th.textDim, 120);
+    float px = std::min(17 * s, std::max(8 * s, r.h - 14 * s));
+    float gx = r.x + 8 * s;
+    g.text({gx, r.center().y}, icon, px, col, 0);
+    float tx = gx + g.textWidth(icon, px) + 5 * s;
+    g.text({tx, r.center().y}, g.ellipsize(label, 12.5f * s, r.r() - tx - 6 * s), 12.5f * s, col, 0);
+    ui.tooltip(r, tip);
+    return clicked;
 }
 #if defined(__APPLE__)
 const char* kCmd = "⌘";
@@ -174,6 +192,7 @@ std::vector<MenuItem> App::routingMenu() {
         item(tr("menu.routing.tidy_auto"), [this]() { autoTidy = !autoTidy; }, "", true, autoTidy),
         MenuItem::sep(),
         item(tr("menu.routing.autoroute"), [this]() { setView(PCB); runAutoroute(); }),
+        item(tr("menu.routing.autowire_bb"), [this]() { runBreadboardAutoroute(); }, "", true, view == BB),
         item(tr("menu.routing.clear"), [this]() {
             checkpoint();
             doc.wires.erase(std::remove_if(doc.wires.begin(), doc.wires.end(), [](const Wire& w) { return w.view == PCB && w.autorouted; }), doc.wires.end());
@@ -515,8 +534,12 @@ void App::drawInspector(Rect r) {
                 g.text({x, y + 10 * s}, posLine, 12.5f * s, ui.th.text, 0, FONT_MONO);
                 y += 26 * s;
                 float bw = (w - 12 * s) / 3;
-                if (ui.button("rotl", Rect(x, y, bw, rowH), tr("insp.btn.rotate_left"), BTN_NORMAL, false, !p->def->isBoard)) rotateSelection(-1);
-                if (ui.button("rotr", Rect(x + bw + 6 * s, y, bw, rowH), tr("insp.btn.rotate_right"), BTN_NORMAL, false, !p->def->isBoard)) rotateSelection(1);
+                if (iconLabelButton(ui, g, "rotl", Rect(x, y, bw, rowH), "⟲", tr("insp.btn.rotate_left"), !p->def->isBoard,
+                                    tr("insp.btn.rotate_left") + "  Shift+Space"))
+                    rotateSelection(-1);
+                if (iconLabelButton(ui, g, "rotr", Rect(x + bw + 6 * s, y, bw, rowH), "⟳", tr("insp.btn.rotate_right"), !p->def->isBoard,
+                                    tr("insp.btn.rotate_right") + "  Space"))
+                    rotateSelection(1);
                 if (ui.button("flip", Rect(x + 2 * (bw + 6 * s), y, bw, rowH), tr("insp.btn.flip"), BTN_NORMAL, false, !p->def->isBoard)) flipSelection();
                 y += rowH + 6 * s;
             } else {
@@ -868,8 +891,12 @@ void App::drawInspector(Rect r) {
         g.text({x, y + 14 * s}, trn("insp.msg.items_selected", (long long)nsel), 16 * s, ui.th.text, 0);
         y += 40 * s;
         float bw = (w - 12 * s) / 3;
-        if (ui.button("mrotl", Rect(x, y, bw, rowH), tr("insp.btn.rotate_left"))) rotateSelection(-1);
-        if (ui.button("mrotr", Rect(x + bw + 6 * s, y, bw, rowH), tr("insp.btn.rotate_right"))) rotateSelection(1);
+        if (iconLabelButton(ui, g, "mrotl", Rect(x, y, bw, rowH), "⟲", tr("insp.btn.rotate_left"), true,
+                            tr("insp.btn.rotate_left") + "  Shift+Space"))
+            rotateSelection(-1);
+        if (iconLabelButton(ui, g, "mrotr", Rect(x + bw + 6 * s, y, bw, rowH), "⟳", tr("insp.btn.rotate_right"), true,
+                            tr("insp.btn.rotate_right") + "  Space"))
+            rotateSelection(1);
         if (ui.button("mflip", Rect(x + 2 * (bw + 6 * s), y, bw, rowH), tr("insp.btn.flip"))) flipSelection();
         y += rowH + 6 * s;
         if (ui.button("mdup", Rect(x, y, w, rowH), tr("insp.btn.duplicate"))) duplicate();
@@ -938,6 +965,123 @@ void App::drawInspector(Rect r) {
 }
 
 // ---------------------------------------------------------------------------
+// Selection mode bar: while a modifier (or a selection of one class) is active it
+// names the mode and offers the quick actions of that class, with their shortcuts.
+// ---------------------------------------------------------------------------
+
+void App::drawSelectionBar() {
+    selBarRect = Rect();
+    if (readOnly || startScreen || embedMode || ui.blocking()) return;
+    float s = ui.s;
+    auto& th = ui.th;
+    int objects = (int)(selParts.size() + selWires.size() + selNotes.size() + selAnnos.size());
+    int pins = (int)selPins.size();
+    int mode = 0;
+    if (pins > 0) mode = 2;
+    else if (objects > 0) mode = 1;
+    else mode = selectionModifierMode();  // modifier held, nothing selected yet
+    if (mode == 0) return;
+
+    struct Act {
+        std::string id, label, key;
+        std::function<void()> fn;
+        bool enabled = true;
+    };
+    std::vector<Act> acts;
+    if (mode == 1) {
+        int parts = 0, grouped = 0;
+        for (int id : selParts) {
+            const PartInst* p = doc.part(id);
+            if (!p || !p->def || p->def->isBoard || p->def->isBreadboard) continue;
+            parts++;
+            if (p->group > 0) grouped++;
+        }
+        acts.push_back({"selbar-del", tr("selbar.delete"), "Del", [this]() { deleteSelection(); }, objects > 0});
+        acts.push_back({"selbar-grp", tr("selbar.group"), "Ctrl+G", [this]() { groupSelectedParts(); }, parts >= 2});
+        acts.push_back({"selbar-ungrp", tr("selbar.ungroup"), "Ctrl+Shift+G", [this]() { ungroupSelectedParts(); }, grouped > 0});
+    } else {
+        bool anyNames = false;
+        for (auto& pr : selPins)
+            if (!doc.netLabel(pr.part, pr.pin).empty()) { anyNames = true; break; }
+        acts.push_back({"selbar-net", tr("selbar.new_net"), "N", [this]() { startNetFromPins(); }, pins > 0});
+        acts.push_back({"selbar-join", tr("selbar.join_net"), "J", [this]() { openJoinNetMenu(); }, pins > 0});
+        acts.push_back({"selbar-clear", tr("selbar.clear_names"), "Del", [this]() { clearPinNames(); }, anyNames});
+    }
+
+    std::string title = tr(mode == 1 ? "selbar.objects" : "selbar.pins");
+    int count = mode == 1 ? objects : pins;
+    std::string countText = count > 0 ? trf("selbar.count", {std::to_string(count)}) : std::string();
+    std::string hint = count > 0 ? std::string() : tr(mode == 1 ? "selbar.hint_objects" : "selbar.hint_pins");
+    float px = 13 * s, kx = 10.5f * s, titlePx = 13.5f * s;
+    float avail = std::max(200 * s, rCanvas.w - 20 * s);
+    bool showKeys = true;
+    // Narrow screens: shrink the text, then drop the shortcut chips (they stay in the
+    // tooltip); the actions themselves must never fall off the bar.
+    auto measure = [&](float sc, bool keys) {
+        float w = 24 * s + g.textWidth(title, titlePx * sc);
+        if (!countText.empty()) w += 10 * s + g.textWidth(countText, 11.5f * s * sc);
+        if (!hint.empty()) w += 12 * s + g.textWidth(hint, 11.5f * s * sc);
+        for (auto& a : acts)
+            w += 30 * s + g.textWidth(a.label, px * sc) + (keys ? g.textWidth(a.key, kx * sc) + 8 * s : 0);
+        return w + 10 * s;
+    };
+    float sc = 1.f;
+    float width = measure(sc, true);
+    while (width > avail && sc > 0.7001f) {
+        sc -= 0.1f;
+        width = measure(sc, true);
+    }
+    if (width > avail) {
+        showKeys = false;
+        sc = 1.f;
+        width = measure(sc, false);
+        while (width > avail && sc > 0.7001f) {
+            sc -= 0.1f;
+            width = measure(sc, false);
+        }
+    }
+    width = std::min(width, avail);
+    px *= sc;
+    kx *= sc;
+    titlePx *= sc;
+    float height = 38 * s;
+    Rect bar(rCanvas.center().x - width / 2, rCanvas.b() - height - 8 * s, width, height);
+    selBarRect = bar;
+    g.fillRoundRect(Rect(bar.x + 2 * s, bar.y + 3 * s, bar.w, bar.h), 19 * s, rgba(0, 0, 0, 26));
+    g.fillRoundRect(bar, 19 * s, rgba(26, 30, 40, 238));
+    g.strokeRoundRect(bar, 19 * s, std::max(1.f, s), withAlpha(th.accent, 180));
+    float x = bar.x + 12 * s;
+    g.text({x, bar.center().y}, title, titlePx, rgba(255, 255, 255), 0);
+    x += g.textWidth(title, titlePx) + 8 * s;
+    if (!countText.empty()) {
+        g.text({x, bar.center().y}, countText, 11.5f * s * sc, withAlpha(rgba(255, 255, 255), 160), 0);
+        x += g.textWidth(countText, 11.5f * s * sc) + 8 * s;
+    }
+    if (!hint.empty()) {
+        g.text({x, bar.center().y}, g.ellipsize(hint, 11.5f * s * sc, bar.r() - x - 12 * s), 11.5f * s * sc,
+               withAlpha(rgba(255, 255, 255), 150), 0);
+        return;
+    }
+    for (auto& a : acts) {
+        float lw = g.textWidth(a.label, px), kw = g.textWidth(a.key, kx);
+        float aw = lw + 30 * s + (showKeys ? kw + 8 * s : 0);
+        if (x + aw > bar.r() - 8 * s) aw = std::max(0.f, bar.r() - 8 * s - x);
+        Rect b(x, bar.y + 5 * s, aw, bar.h - 10 * s);
+        // Flat buttons on the dark bar, so the white label and the shortcut stay legible.
+        bool clicked = ui.button(a.id, b, "", BTN_FLAT, false, a.enabled);
+        if (ui.hovered(b) && a.enabled) g.fillRoundRect(b, 5 * s, withAlpha(rgba(255, 255, 255), 26));
+        uint32_t col = a.enabled ? rgba(255, 255, 255) : withAlpha(rgba(255, 255, 255), 80);
+        g.text({b.x + 8 * s, b.center().y}, g.ellipsize(a.label, px, b.w - 16 * s), px, col, 0);
+        if (showKeys)
+            g.text({b.r() - 8 * s, b.center().y}, a.key, kx, withAlpha(rgba(255, 255, 255), a.enabled ? 150 : 70), 2);
+        else
+            ui.tooltip(b, a.label + "  " + a.key);
+        if (clicked && a.enabled) a.fn();
+        x += aw + 6 * s;
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Bottom toolbar
 // ---------------------------------------------------------------------------
 
@@ -950,11 +1094,12 @@ void App::drawToolbar() {
     std::vector<Tool> tools;
     bool anySel = !selParts.empty() || !selWires.empty() || !selNotes.empty() || !selAnnos.empty();
     if (compact) {
-        tools.push_back({"t-parts", "parts", tr("tb.parts"), [this]() { drawerParts = !drawerParts; drawerInspector = drawerLayers = false; }, drawerParts, true, tr("tip.parts_bin")});
-        tools.push_back({"t-layers", "layer", tr("tb.layers"), [this]() { drawerLayers = !drawerLayers; drawerInspector = drawerParts = drawerAI = false; }, drawerLayers, true, tr("tip.layers")});
+        tools.push_back({"t-parts", "parts", tr("tb.parts"), [this]() { drawerParts = !drawerParts; drawerInspector = drawerLayers = drawerNets = false; }, drawerParts, true, tr("tip.parts_bin")});
+        tools.push_back({"t-layers", "layer", tr("tb.layers"), [this]() { drawerLayers = !drawerLayers; drawerInspector = drawerParts = drawerAI = drawerNets = false; }, drawerLayers, true, tr("tip.layers")});
+        tools.push_back({"t-nets", "nets", tr("tb.nets"), [this]() { drawerNets = !drawerNets; drawerInspector = drawerParts = drawerLayers = drawerAI = false; }, drawerNets, true, tr("tip.nets")});
         if (agentsSupported())
-            tools.push_back({"t-ai", "bolt", tr("tb.ai"), [this]() { drawerAI = !drawerAI; drawerInspector = drawerParts = drawerLayers = false; }, drawerAI, true, tr("tip.ai")});
-        tools.push_back({"t-insp", "inspector", tr("tb.inspect"), [this]() { drawerInspector = !drawerInspector; drawerParts = drawerLayers = false; }, drawerInspector, true, tr("tip.inspector")});
+            tools.push_back({"t-ai", "bolt", tr("tb.ai"), [this]() { drawerAI = !drawerAI; drawerInspector = drawerParts = drawerLayers = drawerNets = false; }, drawerAI, true, tr("tip.ai")});
+        tools.push_back({"t-insp", "inspector", tr("tb.inspect"), [this]() { drawerInspector = !drawerInspector; drawerParts = drawerLayers = drawerAI = drawerNets = false; }, drawerInspector, true, tr("tip.inspector")});
     }
     // Drawing tools: one button per tool, the active one highlighted. Esc (or the
     // select button) leaves the tool and returns to plain selection.
@@ -976,10 +1121,24 @@ void App::drawToolbar() {
         tools.push_back({"t-drc", "drc", tr("tb.drc"), [this]() { runDrc(); }, false, true, tr("tip.drc")});
     } else {
         tools.push_back({"t-sim", simOn ? "stop" : "play", tr(simOn ? "tb.stop" : "tb.simulate"), [this]() { toggleSim(); }, simOn, true, tr("tip.simulate")});
+        // Powered wiring, breadboard auto-wiring and the return-path overlay. On narrow
+        // screens the row cannot fit more labelled buttons, so they live in Tools ▸
+        // Simulation / Routing there (and the Nets panel has the overlay switch).
+        if (!compact) {
+            tools.push_back({"t-live", "bolt", tr(liveWiring ? "tb.live_on" : "tb.live"), [this]() { toggleLiveWiring(); }, liveWiring, true, tr("tip.live")});
+            if (view == BB)
+                tools.push_back({"t-bbroute", "route", tr("tb.autowire"), [this]() { runBreadboardAutoroute(); }, false, !readOnly,
+                                 tr("tip.autowire")});
+            tools.push_back({"t-flow", "flow", tr(returnPathOn ? "tb.flow_on" : "tb.flow"), [this]() { toggleReturnPath(); },
+                             returnPathOn, true, tr("tip.flow")});
+        }
     }
     tools.push_back({"t-share", "share", tr(compact ? "tb.share" : "tb.export"), [this]() {}, false, true, tr("tip.share")});
 
-    float bw = compact ? std::min(66 * s, r.w / (float)tools.size()) : 70 * s;
+    // More tools in a view (breadboard wiring, live simulation, return path) must not
+    // push the zoom controls off the bar: shrink the buttons when the row gets tight.
+    float bw = compact ? std::min(66 * s, r.w / (float)tools.size())
+                       : std::max(46 * s, std::min(70 * s, (r.w - 250 * s) / (float)tools.size()));
     float bh = r.h - 8 * s;
     float x = r.x + (compact ? (r.w - bw * (float)tools.size()) / 2 : 10 * s);
     for (auto& t : tools) {
@@ -1100,6 +1259,26 @@ void App::drawCanvasOverlay() {
                 }
         }
     }
+    // Return-path analysis: what flows where, and which branch carries the most.
+    if (returnPathOn) drawReturnPathLegend(c, y);
+    // Powered wiring: editing a live circuit is a deliberate mode, so it says so.
+    if (liveWiring) {
+        float pulse = (float)((SDL_GetTicks() / 450) % 2);
+        std::string msg = tr("overlay.live");
+        float w = g.textWidth(msg, 13 * s) + 34 * s;
+        Rect r(c.r() - w - 12 * s, c.y + 12 * s, w, 28 * s);
+        g.fillRoundRect(r, 14 * s, rgba(210, 120, 20, (int)(225 + 20 * pulse)));
+        g.fillCircle({r.x + 15 * s, r.center().y}, 4.5f * s, rgba(255, 245, 200));
+        g.text({r.x + 26 * s, r.center().y}, msg, 12.5f * s, rgba(255, 255, 255), 0);
+    }
+    // Pins are being collected for a new net: the canvas is in "pick" mode.
+    if (netPickMode && !readOnly) {
+        std::string msg = trf("overlay.net_pick", {std::to_string(netPick.size())});
+        float w = g.textWidth(msg, 13 * s) + 28 * s;
+        Rect r(c.x + 12 * s, c.b() - 40 * s, w, 29 * s);
+        g.fillRoundRect(r, 14 * s, rgba(70, 96, 160, 235));
+        g.text(r.center(), msg, 12.5f * s, rgba(255, 255, 255), 1);
+    }
     if (view == PCB && !readOnly) {
         std::string lt = trf("overlay.active_layer", {tr(activeLayer == TOP ? "insp.layer.top" : "insp.layer.bottom")});
         float w = g.textWidth(lt, 12.5f * s) + 24 * s;
@@ -1119,11 +1298,12 @@ void App::drawCanvasOverlay() {
             g.text(r.center(), m, 12.5f * s, rgba(255, 255, 255), 1);
         }
         Rect fit(c.r() - 50 * s, c.b() - 50 * s, 40 * s, 40 * s);
-        if (!(drawerParts || drawerInspector || drawerLayers || drawerAI) && !embedMode) {
+        if (!(drawerParts || drawerInspector || drawerLayers || drawerAI || drawerNets) && !embedMode) {
             g.fillRoundRect(fit, 20 * s, rgba(255, 255, 255, 235));
             g.strokeRoundRect(fit, 20 * s, std::max(1.f, s), ui.th.border);
             if (ui.iconButton("cfit", fit.inset(4 * s), "fit", "")) fitView(view, rCanvas);
         }
     }
+    drawSelectionBar();
     drawInlineAnnoEditor();
 }

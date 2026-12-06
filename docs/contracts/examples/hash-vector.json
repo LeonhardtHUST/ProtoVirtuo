@@ -1,0 +1,21 @@
+{
+  "purpose": "canonicalization only; not a valid component descriptor",
+  "descriptor": {
+    "n": 1e-07,
+    "pins": [
+      "2",
+      "1"
+    ],
+    "cache": "skip",
+    "local_path": "ignored",
+    "installed_at": "skip",
+    "content_hash": "self",
+    "flags": {
+      "local_path": "keep",
+      "negative_zero": -0.0
+    },
+    "unit": "µΩ"
+  },
+  "canonical_utf8": "{\"flags\":{\"local_path\":\"keep\",\"negative_zero\":0},\"n\":1e-7,\"pins\":[\"2\",\"1\"],\"unit\":\"µΩ\"}",
+  "sha256": "aa547e12c0ea5c3beb00f696caf0472e14bb3ff0ce901d89e3fe6bafe11ea8ae"
+}

@@ -98,6 +98,46 @@ jobs:
           "${{ steps.bin.outputs.exe }}" --selftest > selftest.log 2>&1 || { cat selftest.log; exit 1; }
           tail -n 3 selftest.log
 
+      # Headless GUI gate: a real X11 window on an isolated Xvfb display with
+      # software rendering, screenshot structure checks and process-group cleanup.
+      - name: Headless GUI regression (Linux Xvfb)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get install -y xvfb xauth xdotool imagemagick
+          python3 tools/gui_smoke_headless.py --preflight
+          python3 tools/gui_smoke_headless.py --binary "${{ steps.bin.outputs.exe }}" --out gui-headless
+          PV_TEST_BINARY="${{ steps.bin.outputs.exe }}" bash tests/gui/run.sh
+          python3 - <<'PY'
+          import glob, json
+          reports = sorted(glob.glob("gui-headless/run-*/report.json"))
+          assert reports, "no headless GUI report"
+          data = json.load(open(reports[-1]))
+          assert data["status"] == "render_smoke_passed", data["status"]
+          assert all(c["status"] == "render_smoke_passed" for c in data["cases"]), data["cases"]
+          print("headless render smoke:", len(data["cases"]), "cases")
+          PY
+
+      - name: Headless GUI evidence
+        if: always() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: headless-gui-evidence
+          path: gui-headless
+          if-no-files-found: warn
+
+      # Public MCP stdio harness: bounded client, replay and fault handling.
+      - name: MCP stdio harness (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          PV_TEST_BINARY: ${{ steps.bin.outputs.exe }}
+        run: |
+          PYTHONPATH=tests/harness/gui python3 -B -m unittest discover -s tests/harness/gui -p 'test_*.py'
+          if [ -f tests/harness/test_mcp_stdio_client.py ]; then
+            PYTHONPATH=tests/harness python3 -B -m unittest discover -s tests/harness -p 'test_*.py'
+          fi
+
       - name: MCP smoke test
         if: runner.os != 'Windows'
         shell: bash

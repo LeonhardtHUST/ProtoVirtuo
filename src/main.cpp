@@ -24,6 +24,7 @@
 #include <limits>
 #include <map>
 #include <string>
+#include <cstdlib>
 
 #include "app.h"
 #include "colorcode.h"
@@ -34,6 +35,7 @@
 #include "mcp.h"
 #include "ngspice_backend.h"
 #include "partmodels.h"
+#include "resources/resource_validation.h"
 #include "settings.h"
 #include "toml.h"
 
@@ -1047,9 +1049,8 @@ void imageTests(int& failures) {
     const std::string payload = github::base64Encode(small.bytes);
     check(fullText.find("\"images\"") != std::string::npos && fullText.find(payload) != std::string::npos,
           "the saved file carries the picture bytes", failures);
-    check(snap.find("\"images\"") == std::string::npos && snap.find(payload) == std::string::npos &&
-              snap.size() + small.bytes.size() < fullText.size(),
-          "an undo snapshot keeps the reference, not the bytes", failures);
+    check(snap.find(payload) != std::string::npos && snap.find(pic.image) != std::string::npos,
+          "an undo snapshot carries the referenced picture offline", failures);
 
     Document reloaded;
     std::string e2;
@@ -1072,12 +1073,13 @@ void imageTests(int& failures) {
         lie.set("mime", "image/svg+xml");
         imgs.set(pic.image, lie);
         j.set("images", imgs);
+        std::string hostileText;
+        j.canonicalize(hostileText);
         Document hostile;
         std::string e4;
-        bool okHostile = hostile.deserialize(j.dump(-1), &e4);
-        const ImageBlob* real = okHostile ? hostile.image(pic.image) : nullptr;
-        check(okHostile && !hostile.image("deadbeef") && real && real->mime == "image/png" && !real->vector,
-              "a loaded file keeps only real pictures, typed by their bytes", failures);
+        const bool okHostile = hostile.deserialize(hostileText, &e4);
+        check(!okHostile && e4.find("IMAGE_CONTENT_INVALID") != std::string::npos,
+              "a file with bytes that are not a picture is rejected, never trusted", failures);
     }
 
     Document restored = d;  // the undo path: deserialize a snapshot into a live document
@@ -1301,8 +1303,8 @@ void imageAnnoTests(int& failures) {
         // Undo restores a snapshot (keys only); the store must survive it, so redo shows
         // the picture again.
         const std::string snap = target.snapshot();
-        check(snap.find("\"images\"") == std::string::npos && snap.find(github::base64Encode(blob.bytes)) == std::string::npos,
-              "an undo snapshot carries the reference, not the picture bytes", failures);
+        check(snap.find(github::base64Encode(blob.bytes)) != std::string::npos && snap.find(a1.image) != std::string::npos,
+              "an undo snapshot carries the pasted picture offline", failures);
         Document undone = target;
         undone.deserialize(snap, &err);
         const ImageBlob* afterUndo = undone.image(a1.image);
@@ -1385,9 +1387,11 @@ void simulationMenuTests(int& failures) {
         return MenuItem{};
     };
     auto simulation = findSimulation();
-    check(simulation.children.size() == 3 && simulation.children[0].label == tr("menu.routing.start_sim"),
+    check(simulation.children.size() >= 3 && simulation.children[0].label == tr("menu.routing.start_sim") &&
+              simulation.children[1].label == tr("menu.tools.restart_sim") &&
+              simulation.children[2].label == tr("menu.tools.simulation_details"),
           "Tools groups start, restart and details under Simulation", failures);
-    if (simulation.children.size() != 3) return;
+    if (simulation.children.size() < 3) return;
     check(!simulation.children[1].enabled, "restart is unavailable before simulation starts", failures);
     simulation.children[0].action();
     check(app.simOn && findSimulation().children[0].label == tr("menu.routing.stop_sim"),
@@ -1423,6 +1427,20 @@ void simulationMenuTests(int& failures) {
     for (const auto& entry : app.routingMenu())
         if (entry.label == tr("menu.routing.start_sim") || entry.label == tr("menu.routing.stop_sim")) inRouting = true;
     check(!inRouting, "Routing no longer contains unrelated simulation commands", failures);
+    // Powered wiring and the return-path overlay live next to start/restart/details.
+    app.startScreen = false;
+    app.readOnly = false;
+    auto menu = findSimulation();
+    check(menu.children.size() == 6 && menu.children[4].label == tr("menu.tools.live_wiring") &&
+              menu.children[5].label == tr("menu.tools.return_path"),
+          "Simulation offers powered wiring and the return-path overlay", failures);
+    if (menu.children.size() == 6) {
+        menu.children[4].action();
+        check(app.liveWiring && app.simOn && findSimulation().children[4].label == tr("menu.tools.live_wiring_off"),
+              "powered wiring starts the simulation and flips the menu label", failures);
+        app.simOn = false;
+        app.liveWiring = false;
+    }
 }
 
 void schematicLabelTests(int& failures) {
@@ -1458,9 +1476,8 @@ void schematicWorkflowTests(int& failures) {
     int first = app.doc.addPart("resistor", {}, {1000, 1000}).id;
     int second = app.doc.addPart("resistor", {}, {4000, 1000}).id;
     app.in.keys = {SDLK_W};
-    app.in.mods = SDL_KMOD_ALT;
     app.handleShortcuts();
-    check(app.tool == TOOL_WIRE, "Alt+W selects the configurable schematic wire tool", failures);
+    check(app.tool == TOOL_WIRE, "W selects the configurable schematic wire tool", failures);
     app.in.endFrame();
     app.in.mods = 0;
     Vec2 from = app.toScreen(app.doc.part(first)->pinPos(1, SCH));
@@ -1537,11 +1554,16 @@ void schematicWorkflowTests(int& failures) {
     check(app.doc.part(first)->place[SCH].rot == afterRotation, "unbinding rotation also disables the Space alias", failures);
     app.in.endFrame();
     app.binds = defaultBindings();
+    int beforeR = app.doc.part(first)->place[SCH].rot;
+    app.in.keys = {SDLK_R};
+    app.handleShortcuts();
+    check(app.doc.part(first)->place[SCH].rot != beforeR, "R stays a second rotate key next to Space", failures);
+    app.in.endFrame();
+    app.binds = defaultBindings();
     app.ui.focusField("workflow-test-field", false);
     std::string fieldText = "";
     app.ui.textField("workflow-test-field", Rect(0, 0, 200, 30), fieldText);
     app.in.keys = {SDLK_W};
-    app.in.mods = SDL_KMOD_ALT;
     app.handleShortcuts();
     check(app.tool == TOOL_SELECT, "text field focus prevents schematic shortcuts from firing", failures);
     app.ui.clearFocus();
@@ -1571,7 +1593,7 @@ void licenseTests(int& failures) {
               texts["THIRD_PARTY_NOTICES.md"].find("CC0") != std::string::npos &&
               texts["THIRD_PARTY_NOTICES.md"].find("Google") != std::string::npos,
           "embedded notices include font, video and image-library license texts", failures);
-    check(texts["CREDITS.md"].find("https://github.com/LeonhardtHUST/designElectronics") != std::string::npos &&
+    check(texts["CREDITS.md"].find("https://github.com/LeonhardtHUST/ProtoVirtuo") != std::string::npos &&
               texts["CREDITS.md"].find("https://github.com/rORrEtboLt/designElectronics") != std::string::npos,
           "credits identify this fork separately from the upstream project", failures);
     App app;
@@ -1871,6 +1893,13 @@ int selftest() {
         std::string msg;
         check(exportGerberZip(d, c, zip, &msg), "Gerber zip export", failures);
     }
+    // Features keep their tests next to the code (nets.cpp, bbrouter.cpp, returnpath.cpp).
+    {
+        TestFn test = [&](bool ok, const std::string& what) { check(ok, what.c_str(), failures); };
+        runNetTests(test);
+        runBbRouteTests(test);
+        runReturnPathTests(test);
+    }
     partDataTests(failures);
     modelTests(failures);
     partCopyTests(failures);
@@ -1952,35 +1981,45 @@ void annoTests(int& failures) {
               t2 && t2->hidden && t2->text == "hello\nworld" && t2->b.y > 0 && t2->font == FONT_MONO && r2->font == FONT_UI,
           "each kind keeps its geometry, view, style, text and font", failures);
 
-    {   // an annotation kind from a newer build is skipped, the rest still load
+    {   // a legacy annotation kind from a newer build is skipped, the rest still load
+        const char* legacy = R"({"format":"designElectronics","version":3,"parts":[],"wires":[],
+          "annos":[
+            {"id":1,"kind":"rect","view":"breadboard","a":[100,200],"b":[1600,900]},
+            {"id":2,"kind":"line","view":"schematic","a":[0,0],"b":[800,600]},
+            {"id":3,"kind":"circle","view":"pcb","a":[2000,1500],"b":[2600,1500]},
+            {"id":4,"kind":"text","view":"schematic","a":[100,100],"b":[1300,260],"text":"hello"},
+            {"id":9999,"kind":"arrow","view":"breadboard"}
+          ]})";
+        Document mixed;
+        std::string e2;
+        bool ok = mixed.deserialize(legacy, &e2);
+        check(ok && mixed.annos.size() == 4, "an unknown legacy annotation kind is skipped, the rest load", failures);
+    }
+    {   // a version 1 file has no "annos" at all: it must open, with no markup
+        const char* legacy = R"({"format":"designElectronics","version":1,"parts":[
+            {"id":1,"type":"resistor","props":{"resistance":"1k"},"views":{"schematic":{"at":[0,0]}}},
+            {"id":2,"type":"led","views":{"schematic":{"at":[800,0]}}}],
+          "wires":[{"id":3,"view":"schematic","points":[[0,0],[800,0]]}]})";
+        Document old;
+        std::string e2;
+        bool ok = old.deserialize(legacy, &e2);
+        printf("  version 1 file: %s (%zu parts, %zu annotations)\n", ok ? "opens" : e2.c_str(), old.parts.size(), old.annos.size());
+        check(ok && old.annos.empty() && old.parts.size() == 2 && old.wires.size() == 1,
+              "a version 1 file opens with no annotations", failures);
+    }
+    {   // native files stay strict: an unknown annotation kind is rejected whole
         Json j = Json::parse(full);
-        Json arr = j["annos"];
         Json bad = Json::object();
         bad.set("id", 9999);
         bad.set("kind", "arrow");
         bad.set("view", "breadboard");
-        arr.push(bad);
-        j.set("annos", arr);
-        Document mixed;
+        j.findMember("annotations")->push(bad);
+        std::string text;
+        j.canonicalize(text);
+        Document native;
         std::string e2;
-        bool ok = mixed.deserialize(j.dump(-1), &e2);
-        check(ok && mixed.annos.size() == 4, "an unknown annotation kind is skipped, the rest load", failures);
-    }
-    {   // a version 1 file has no "annos" at all: it must open, with no markup
-        Document plain;
-        examples()[0].build(plain);
-        plain.syncWireEnds();
-        Json j = Json::parse(plain.serialize(true));
-        j.set("version", 1);
-        std::string v1 = j.dump(-1);
-        size_t at = v1.find("\"annos\":[");
-        if (at != std::string::npos) v1.erase(at, v1.find(']', at) + 2 - at);
-        Document old;
-        std::string e2;
-        bool ok = old.deserialize(v1, &e2);
-        printf("  version 1 file: %s (%zu parts, %zu annotations)\n", ok ? "opens" : e2.c_str(), old.parts.size(), old.annos.size());
-        check(ok && old.annos.empty() && old.parts.size() == plain.parts.size(),
-              "a version 1 file opens with no annotations", failures);
+        check(!native.deserialize(text, &e2) && e2.find("ANNOTATION") != std::string::npos,
+              "an unknown native annotation kind is rejected instead of dropped", failures);
     }
     {   // markup is never copper: no nets, no ratsnest, nothing in the exports
         Connectivity c;
@@ -2204,6 +2243,31 @@ void hierarchyTests(int& failures) {
         int g = e.part(two[0])->group;
         e.removePart(two[1]);
         check(g > 0 && e.part(two[0])->group == 0, "removing a member dissolves a two-part group", failures);
+    }
+    {   // a selection that spans several groups is regrouped, not refused
+        Document e;
+        examples()[0].build(e);
+        std::vector<int> p;
+        for (auto& q : e.parts) if (!q.def->isBoard && !q.def->isBreadboard) p.push_back(q.id);
+        if (p.size() >= 3) {
+            e.groupParts({p[0], p[1]});
+            App app;
+            app.scratchSession = true;
+            app.doc = e;
+            app.selParts = {p[1], p[2]};  // p[1] is grouped, p[2] is not
+            app.groupSelectedParts();
+            int g1 = app.doc.part(p[1])->group, g2 = app.doc.part(p[2])->group;
+            check(g1 > 0 && g1 == g2, "grouping a mixed selection puts it in one group", failures);
+            check(app.doc.part(p[0])->group == 0, "the old group loses the part that moved out", failures);
+            app.selParts = {p[0], p[1], p[2]};
+            app.groupSelectedParts();
+            check(app.doc.part(p[0])->group > 0 && app.doc.part(p[0])->group == app.doc.part(p[2])->group,
+                  "parts from different groups regroup together", failures);
+            app.selParts = {p[0]};
+            app.ungroupSelectedParts();
+            check(app.doc.part(p[0])->group == 0 && app.doc.part(p[1])->group == 0 && app.doc.part(p[2])->group == 0,
+                  "ungrouping the selection dissolves its whole group", failures);
+        }
     }
     {   // a hand-edited file (or a removal) can leave members scattered: tidy them
         Document e;
@@ -3152,12 +3216,19 @@ void shapeToolTests(int& failures) {
     {   // a drawing tool draws over a picture: only shape strokes are grabbed, not image bodies
         App app;
         setup(app);
+        const unsigned char pixel[4] = {20, 60, 200, 255};
+        std::string png;
+        ImageBlob blob;
+        std::string perr;
+        imageEncodePng(pixel, 1, 1, 4, &png);
+        check(imageImport(png, "pixel.png", &blob, &perr, nullptr), "the picture test fixture is a 1x1 PNG", failures);
         Anno pic;
         pic.id = app.doc.newId();
         pic.view = SCH;
         pic.kind = AnnoKind::Image;
         pic.a = {100, 100};
         pic.b = {500, 400};
+        pic.image = app.doc.addImage(blob);
         app.doc.annos.push_back(pic);
         app.setTool(TOOL_RECT);
         Vec2 p0 = app.toScreen(Vec2(200, 200)), p1 = app.toScreen(Vec2(400, 350));
@@ -3242,8 +3313,25 @@ void keyTests(int& failures) {
     printf("  undo %s, redo %s, unbound %s\n", chordToToken(d.chord[(int)Action::Undo]).c_str(),
            chordToText(d.chord[(int)Action::Redo]).c_str(), chordToText(KeyChord()).c_str());
     check(roundTrip, "every binding survives a round trip through its config.toml text", failures);
-    check(chordToText(d.chord[(int)Action::Redo]) == "Ctrl+Shift+Z" && chordToText(KeyChord()) == tr("keys.unbound"),
-          "a binding is shown as Ctrl+Shift+Z, and an empty one as \"not bound\"", failures);
+    check(chordToText(d.chord[(int)Action::Redo]) == "Ctrl+Y" && chordToText(KeyChord()) == tr("keys.unbound"),
+          "a binding is shown as Ctrl+Y, and an empty one as \"not bound\"", failures);
+    check(d.chord[(int)Action::Rotate].key == SDLK_SPACE && d.chord[(int)Action::Flip].key == SDLK_X &&
+              d.chord[(int)Action::FlipVertical].key == SDLK_Y && d.chord[(int)Action::ToolWire].key == SDLK_W &&
+              !d.chord[(int)Action::ToolWire].alt,
+          "the common shortcuts follow LCEDA Pro (Space rotate, X/Y flip, W wire)", failures);
+    {
+        App v;
+        v.scratchSession = true;
+        v.view = SCH;
+        int id = v.doc.addPart("resistor", {}, {3000, 4000}).id;
+        Vec2 a = v.doc.part(id)->pinPos(0, SCH), b = v.doc.part(id)->pinPos(1, SCH);
+        v.selParts = {id};
+        v.flipSelectionVertical();
+        Vec2 a2 = v.doc.part(id)->pinPos(0, SCH), b2 = v.doc.part(id)->pinPos(1, SCH);
+        check(std::fabs(a2.x - a.x) < 0.01 && std::fabs(b2.x - b.x) < 0.01 &&
+                  std::fabs((a2.y + a.y) - (a.y + b.y)) < 0.01,
+              "vertical flip mirrors the part around its centre", failures);
+    }
 
     KeyChord c;
     check(chordFromText("alt+left", &c) && c.key == SDLK_LEFT && c.alt && !c.ctrl && !c.shift,
@@ -3407,10 +3495,16 @@ struct Screenshot {
     std::string sheet;  // history | commit | account
     bool openCode = false;  // open the program panel of the first board
     bool welcome = false;   // --welcome: capture the first screen
+    int rightTab = -1;      // --right-tab N: which right panel (0 parts, 1 layers, 2 nets)
+    std::string netName;    // --net-name NAME: name the net of the selected wire (or that net)
+    std::string flowNet;    // --flow-net NAME: select that net and show its return path
+    std::string netPick;    // --net-pick "part:pin,part:pin": pins collected for a new net
+    bool live = false;      // --live: powered wiring on
+    bool bbRoute = false;   // --bb-route: auto-wire the breadboard
     std::string ai;         // --ai "prompt": run the AI tab with this message, capture when it finishes
     bool aiStarted = false;
     // scripted pointer events: frame -> (type, x, y) in window points
-    struct Ev { int frame; char type; float x, y; };
+    struct Ev { int frame; char type; double x, y; };
     std::vector<Ev> events;
 };
 
@@ -3536,10 +3630,23 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
         if (a == "--share-fragment") {  // print the "#d=…" link fragment for a .dez (or an example index)
             std::string arg = next();
             App tmp;
-            if (!arg.empty() && std::isdigit((unsigned char)arg[0])) examples()[(size_t)std::atoi(arg.c_str()) % examples().size()].build(tmp.doc);
-            else if (!tmp.doc.deserialize(readTextFile(arg), nullptr)) return SDL_APP_FAILURE;
-            if (i + 1 < argc && std::string(argv[i + 1]) == "--json") printf("%s\n", tmp.doc.compactJson().c_str());
-            else printf("%s\n", tmp.shareFragment().c_str());
+            if (!arg.empty() && std::isdigit((unsigned char)arg[0])) {
+                const size_t index = (size_t)std::atoi(arg.c_str()) % examples().size();
+                examples()[index].build(tmp.doc);
+                // A CLI-generated share link must be reproducible: pin the
+                // example's identity instead of a per-process random uid.
+                tmp.doc.uid = pv::sha256("example:" + std::to_string(index)).substr(0, 32);
+            } else if (!tmp.doc.deserialize(readTextFile(arg), nullptr)) {
+                return SDL_APP_FAILURE;
+            }
+            if (i + 1 < argc && std::string(argv[i + 1]) == "--json") {
+                // The fragment packs the post-normalisation document, so the
+                // comparison JSON must go through the same wire-end sync.
+                tmp.doc.syncWireEnds();
+                printf("%s\n", tmp.doc.compactJson().c_str());
+            } else {
+                printf("%s\n", tmp.shareFragment().c_str());
+            }
             return SDL_APP_SUCCESS;
         }
         if (a == "--export-logo") return exportLogo(next()) == 0 ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
@@ -3567,8 +3674,13 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
 #endif
         if (a == "--export-examples") return exportExamples(next()) == 0 ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
         if (a == "--export-i18n") return exportI18n(next()) == 0 ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
-        if (a == "--screenshot") g_shot.out = next();
-        else if (a == "--example") g_shot.example = std::atoi(next().c_str());
+        if (a == "--screenshot") {
+            g_shot.out = next();
+            if (g_shot.out.empty() || g_shot.out.rfind("--", 0) == 0) {
+                std::fputs("--screenshot requires an output path\n", stderr);
+                return SDL_APP_FAILURE;
+            }
+        } else if (a == "--example") g_shot.example = std::atoi(next().c_str());
         else if (a == "--view") { std::string v = next(); g_shot.view = (v == "sch" || v == "schematic") ? SCH : v == "pcb" ? PCB : BB; }
         else if (a == "--sim") g_shot.sim = true;
         else if (a == "--autoroute") g_shot.route = true;
@@ -3582,6 +3694,12 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
         else if (a == "--sheet") g_shot.sheet = next();
         else if (a == "--font-size") g_shot.fontSize = std::atoi(next().c_str());
         else if (a == "--open-code") g_shot.openCode = true;
+        else if (a == "--right-tab") g_shot.rightTab = std::atoi(next().c_str());
+        else if (a == "--net-name") g_shot.netName = next();
+        else if (a == "--flow-net") g_shot.flowNet = next();
+        else if (a == "--net-pick") g_shot.netPick = next();
+        else if (a == "--live") g_shot.live = true;
+        else if (a == "--bb-route") g_shot.bbRoute = true;
         else if (a == "--ai") g_shot.ai = next();
         else if (a == "--events") {
             // "frame:d:x:y,frame:m:x:y,frame:u:x:y,frame:k:keycode:0"
@@ -3591,7 +3709,7 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
                 if (ch != ',') { cur += ch; continue; }
                 Screenshot::Ev e{};
                 char t = 0;
-                if (sscanf(cur.c_str(), "%d:%c:%f:%f", &e.frame, &t, &e.x, &e.y) == 4) { e.type = t; g_shot.events.push_back(e); }
+                if (sscanf(cur.c_str(), "%d:%c:%lf:%lf", &e.frame, &t, &e.x, &e.y) == 4) { e.type = t; g_shot.events.push_back(e); }
                 cur.clear();
             }
         }
@@ -3655,6 +3773,38 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
         if (g_shot.tidy) { for (int v = 0; v < NUM_VIEWS; v++) tidyWires(g_app->doc, v); g_app->doc.syncWireEnds(); g_app->doc.touch(); }
         if (g_shot.sim) g_app->simOn = true;
         if (g_shot.select >= 0 && g_shot.select < (int)g_app->doc.parts.size()) g_app->selParts = {g_app->doc.parts[(size_t)g_shot.select].id};
+        // Screenshot hooks for the net management and return-path features.
+        if (g_shot.rightTab >= 0) g_app->rightTab = g_shot.rightTab;
+        if (g_shot.bbRoute) g_app->runBreadboardAutoroute();
+        if (!g_shot.netName.empty()) {
+            g_app->ensureConn();
+            int net = g_app->conn.netByName(g_shot.netName);
+            if (net < 0 && !g_app->selWires.empty()) net = g_app->conn.wireNet(*g_app->selWires.begin());
+            if (net >= 0) { g_app->setNetName(net, g_shot.netName); g_app->netSel = net; }
+        }
+        if (!g_shot.flowNet.empty()) {
+            g_app->ensureConn();
+            int net = g_app->conn.netByName(g_shot.flowNet);
+            if (net >= 0) {
+                g_app->netSel = net;
+                g_app->rememberNetAnchor();
+                g_app->returnPathOn = true;
+                g_app->returnPathRev = -1;
+                if (!g_app->simOn) g_app->simOn = true;
+            }
+        }
+        if (!g_shot.netPick.empty()) {
+            g_app->startNetPick();
+            std::string spec = g_shot.netPick + ",";
+            std::string cur;
+            for (char ch : spec) {
+                if (ch != ',') { cur += ch; continue; }
+                int part = -1, pin = -1;
+                if (sscanf(cur.c_str(), "%d:%d", &part, &pin) == 2) g_app->toggleNetPickPin(part, pin);
+                cur.clear();
+            }
+        }
+        if (g_shot.live) g_app->toggleLiveWiring();
         if (g_shot.selectAnno >= 0 && g_shot.selectAnno < (int)g_app->doc.annos.size())
             g_app->selAnnos = {g_app->doc.annos[(size_t)g_shot.selectAnno].id};
         // screenshots are for sharing: no local file path or "Opened…" toast in them
@@ -3663,7 +3813,8 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
         if (g_shot.openCode)
             for (auto& p : g_app->doc.parts)
                 if (p.def->sim == "board" || p.def->sim == "mcu") { g_app->openCode(p.id); g_app->ui.toast("", 0); break; }
-        if (g_shot.sheet == "history") g_app->openHistory();
+        if (g_shot.sheet == "settings") g_app->openSettingsSheet();
+        else if (g_shot.sheet == "history") g_app->openHistory();
         else if (g_shot.sheet == "commit") g_app->openCommitSheet();
         else if (g_shot.sheet == "account") g_app->openGitHubAccount();
         else if (g_shot.sheet == "embed") g_app->openEmbedSheet();
@@ -3726,8 +3877,10 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
             if (g_shot.drawer == "parts") app->drawerParts = true;
             if (g_shot.drawer == "inspector") app->drawerInspector = true;
             if (g_shot.drawer == "layers") app->drawerLayers = true;
+            if (g_shot.drawer == "nets") app->drawerNets = true;
             if (g_shot.drawer == "layers-tab") app->rightTab = 1;
-            if (g_shot.drawer == "ai-tab") app->rightTab = 2;
+            if (g_shot.drawer == "nets-tab") app->rightTab = 2;
+            if (g_shot.drawer == "ai-tab") app->rightTab = 3;
             if (!g_shot.menu.empty()) {
                 std::vector<MenuItem> m = g_shot.menu == "file" ? app->fileMenu() : g_shot.menu == "view" ? app->viewMenu() : g_shot.menu == "tools" ? app->toolsMenu() : app->allMenus();
                 app->ui.openMenu(Rect(60 * app->ui.s, 8 * app->ui.s, 40 * app->ui.s, 36 * app->ui.s), m);
@@ -3763,7 +3916,7 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
             auto& S = g_uis;
             if (!app->frameTap) {
                 app->frameTap = [](SDL_Surface* s) { g_ui.frame(s); };
-                app->rightTab = 2;
+                app->rightTab = 3;
                 app->detectAgents();
                 if (!g_agentCmd.empty()) { app->agentKind = "custom"; app->agentCustomCommand = g_agentCmd; }
                 S.t0 = now;
@@ -3841,7 +3994,7 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
                 printf("design saved to %s\n", dez.c_str());
             }
         } else if (!g_shot.ai.empty()) {
-            app->rightTab = 2;
+            app->rightTab = 3;
             bool running = false, detected = false;
             std::map<std::string, std::string> paths;
             auto msgs = app->agentMessages(running, detected, paths);
@@ -3861,8 +4014,13 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
         if (g_frame >= g_shot.frames && !waitAI) {
             // Render one more frame and capture it before presenting.
             app->capturePath = g_shot.out;
-            app->iterate();
-            bool ok = app->captureOk;
+            app->captureOk = false;
+            const SDL_AppResult captureFrame = app->iterate();
+            const bool ok = captureFrame == SDL_APP_CONTINUE && app->captureOk;
+            const char* videoDriver = SDL_GetCurrentVideoDriver();
+            const char* renderer = SDL_GetRendererName(app->ren);
+            printf("gui_render: video=%s renderer=%s\n", videoDriver ? videoDriver : "unknown",
+                   renderer ? renderer : "unknown");
             printf("%s %s\n", ok ? "saved" : "FAILED", g_shot.out.c_str());
             app->ensureConn();
             RoutingStatus st;
@@ -3871,7 +4029,7 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
                    app->selParts.size() + app->selWires.size(), app->undoStack.size(), st.routedNets, st.nets);
             for (auto& w : app->doc.wires) printf("  wire %d view %d ends %d:%d -> %d:%d\n", w.id, w.view, w.ends[0].part, w.ends[0].pin, w.ends[1].part, w.ends[1].pin);
             app->savedRevision = app->doc.revision;  // don't prompt
-            return SDL_APP_SUCCESS;
+            return ok ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
         }
     }
     return app->iterate();

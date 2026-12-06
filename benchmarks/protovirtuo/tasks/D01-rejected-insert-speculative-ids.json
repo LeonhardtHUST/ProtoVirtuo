@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "id": "D01-rejected-insert-speculative-ids",
+  "track": "development",
+  "split": "heldout",
+  "title": "Seeded defect: a rejected insert preview reports speculative inserted IDs",
+  "kind": "design",
+  "description": "Development-team task. Recorded T12 review limit: an assembly insert whose validation fails (occupied host hole) still reports the IDs it would have inserted. The fix must make a rejected preview report no speculative inserted objects while keeping the typed error and the zero-write guarantee. Precondition transcript reproduces the defect; acceptance assertions define the post-fix behaviour for an authorized model run.",
+  "controls": [
+    "seeded-defect"
+  ],
+  "fixtures": [
+    {
+      "path": "fixtures/projects/blink-on-breadboard.dez",
+      "provenance": "new_design + add_part x3 + place_on_breadboard x2 + connect + save_design, recorded by tools/make_fixtures.py"
+    },
+    {
+      "path": "fixtures/bundles/blink-unit.pvbundle",
+      "provenance": "assembly_bundle_capture on blink-on-breadboard.dez (exact bundle_content), recorded by tools/make_fixtures.py"
+    }
+  ],
+  "transcript": "D01-rejected-insert-speculative-ids.jsonl",
+  "budget": {
+    "transcript_steps": 3,
+    "max_wall_seconds": 120,
+    "model_calls": 0
+  },
+  "preconditions": [
+    {
+      "id": "defect-preview-rejected",
+      "step": "s2",
+      "path": "$.json.ok",
+      "op": "eq",
+      "description": "the occupied preview is still rejected",
+      "value": false
+    },
+    {
+      "id": "defect-code",
+      "step": "s2",
+      "path": "$.json.code",
+      "op": "eq",
+      "description": "the typed occupied-hole code is unchanged",
+      "value": "ASSEMBLY_HOST_HOLE_OCCUPIED"
+    },
+    {
+      "id": "defect-speculative-parts",
+      "step": "s2",
+      "path": "$.json.inserted.parts.length",
+      "op": "gte",
+      "description": "DEFECT: the rejected preview still reports speculative part IDs",
+      "value": 1
+    },
+    {
+      "id": "defect-no-write",
+      "step": "s2",
+      "path": "$.json.revision.applied",
+      "op": "eq",
+      "description": "the rejected preview does not write",
+      "value": false
+    },
+    {
+      "id": "defect-document",
+      "step": "s3",
+      "path": "$.json.parts.length",
+      "op": "eq",
+      "description": "the document is unchanged by the rejected preview",
+      "value": 3
+    }
+  ],
+  "acceptance": {
+    "requires_model": true,
+    "command": "Fix the rejected preview/apply result so it does not report objects it did not insert, rebuild the binary, re-record D01-rejected-insert-speculative-ids.jsonl, then re-run runner.py; the acceptance assertions must pass.",
+    "assertions": [
+      {
+        "id": "accept-no-speculative-parts",
+        "step": "s2",
+        "path": "$.json.inserted.parts",
+        "op": "absent_or_empty",
+        "description": "a rejected preview reports no speculative part IDs"
+      },
+      {
+        "id": "accept-still-rejected",
+        "step": "s2",
+        "path": "$.json.ok",
+        "op": "eq",
+        "description": "the occupied preview is still rejected",
+        "value": false
+      },
+      {
+        "id": "accept-code",
+        "step": "s2",
+        "path": "$.json.code",
+        "op": "eq",
+        "description": "the typed occupied-hole code is preserved",
+        "value": "ASSEMBLY_HOST_HOLE_OCCUPIED"
+      },
+      {
+        "id": "accept-no-write",
+        "step": "s2",
+        "path": "$.json.revision.applied",
+        "op": "eq",
+        "description": "the rejected preview still writes nothing",
+        "value": false
+      },
+      {
+        "id": "accept-document",
+        "step": "s3",
+        "path": "$.json.parts.length",
+        "op": "eq",
+        "description": "the document is still unchanged",
+        "value": 3
+      }
+    ]
+  },
+  "not_run_reason": "NO_MODEL_EXECUTION_AUTHORIZED"
+}

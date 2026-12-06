@@ -1,0 +1,359 @@
+{
+ "format": "designElectronics-part",
+ "version": 2,
+ "meta": {
+  "id": "resistor",
+  "name": "Resistor",
+  "category": "Core",
+  "source": "builtin"
+ },
+ "part": {
+  "type": "resistor",
+  "title": "Resistor",
+  "category": "Core",
+  "description": "A resistor limits current. Edit the resistance in the Inspector; the color bands update automatically. Choose 3, 4, 5 or 6 bands.",
+  "labelPrefix": "R",
+  "valueProp": "resistance",
+  "sim": "resistor",
+  "views": [
+   "breadboard",
+   "schematic",
+   "pcb"
+  ],
+  "properties": {
+   "bands": "4",
+   "package": "Axial [THT]",
+   "power": "1/4W",
+   "resistance": "220Ω",
+   "tempco": "100ppm",
+   "tolerance": "±5%"
+  },
+  "propertyDefs": [
+   {
+    "key": "resistance",
+    "label": "Resistance",
+    "options": [
+     "100Ω",
+     "220Ω",
+     "330Ω",
+     "470Ω",
+     "1kΩ",
+     "2.2kΩ",
+     "4.7kΩ",
+     "10kΩ",
+     "47kΩ",
+     "100kΩ",
+     "1MΩ"
+    ]
+   },
+   {
+    "key": "bands",
+    "label": "Color bands",
+    "options": [
+     "3",
+     "4",
+     "5",
+     "6"
+    ]
+   },
+   {
+    "key": "power",
+    "label": "Power",
+    "options": [
+     "1/8W",
+     "1/4W",
+     "1/2W",
+     "1W"
+    ]
+   },
+   {
+    "key": "tolerance",
+    "label": "Tolerance",
+    "options": [
+     "±0.05%",
+     "±0.1%",
+     "±0.25%",
+     "±0.5%",
+     "±1%",
+     "±2%",
+     "±5%",
+     "±10%",
+     "±20%"
+    ]
+   },
+   {
+    "key": "package",
+    "label": "Package",
+    "options": [
+     "Axial [THT]",
+     "0402 [SMD]",
+     "0603 [SMD]",
+     "0805 [SMD]",
+     "1206 [SMD]",
+     "1210 [SMD]",
+     "2512 [SMD]"
+    ]
+   }
+  ],
+  "pins": [
+   {
+    "id": "pin0",
+    "name": "Pin 0",
+    "breadboard": [
+     0,
+     0
+    ],
+    "schematic": [
+     0,
+     0
+    ],
+    "pcb": [
+     0,
+     0
+    ],
+    "pad": 70,
+    "drill": 38
+   },
+   {
+    "id": "pin1",
+    "name": "Pin 1",
+    "breadboard": [
+     400,
+     0
+    ],
+    "schematic": [
+     400,
+     0
+    ],
+    "pcb": [
+     400,
+     0
+    ],
+    "pad": 70,
+    "drill": 38
+   }
+  ],
+  "buses": [],
+  "holes": [],
+  "graphics": {
+   "breadboard": [
+    {
+     "k": "line",
+     "a": [
+      0,
+      0
+     ],
+     "b": [
+      110,
+      0
+     ],
+     "w": 18,
+     "stroke": "#a0a0a5"
+    },
+    {
+     "k": "line",
+     "a": [
+      290,
+      0
+     ],
+     "b": [
+      400,
+      0
+     ],
+     "w": 18,
+     "stroke": "#a0a0a5"
+    },
+    {
+     "k": "circle",
+     "c": [
+      115,
+      0
+     ],
+     "r": 46,
+     "w": 6,
+     "stroke": "#aa915f",
+     "fill": "#dec896"
+    },
+    {
+     "k": "circle",
+     "c": [
+      285,
+      0
+     ],
+     "r": 46,
+     "w": 6,
+     "stroke": "#aa915f",
+     "fill": "#dec896"
+    },
+    {
+     "k": "rect",
+     "a": [
+      115,
+      -38
+     ],
+     "b": [
+      285,
+      38
+     ],
+     "fill": "#dec896"
+    },
+    {
+     "k": "line",
+     "a": [
+      115,
+      -38
+     ],
+     "b": [
+      285,
+      -38
+     ],
+     "w": 6,
+     "stroke": "#aa915f"
+    },
+    {
+     "k": "line",
+     "a": [
+      115,
+      38
+     ],
+     "b": [
+      285,
+      38
+     ],
+     "w": 6,
+     "stroke": "#aa915f"
+    },
+    {
+     "k": "rect",
+     "a": [
+      125.19999694824219,
+      -46
+     ],
+     "b": [
+      140.5,
+      46
+     ],
+     "fill": "#d21e1e"
+    },
+    {
+     "k": "rect",
+     "a": [
+      147.3000030517578,
+      -38
+     ],
+     "b": [
+      162.60000610351562,
+      38
+     ],
+     "fill": "#d21e1e"
+    },
+    {
+     "k": "rect",
+     "a": [
+      169.39999389648438,
+      -38
+     ],
+     "b": [
+      184.6999969482422,
+      38
+     ],
+     "fill": "#78461e"
+    },
+    {
+     "k": "rect",
+     "a": [
+      259.5,
+      -38
+     ],
+     "b": [
+      274.79998779296875,
+      38
+     ],
+     "fill": "#c8a028"
+    }
+   ],
+   "schematic": [
+    {
+     "k": "line",
+     "a": [
+      0,
+      0
+     ],
+     "b": [
+      100,
+      0
+     ],
+     "w": 10,
+     "stroke": "#1e1e1e"
+    },
+    {
+     "k": "line",
+     "a": [
+      300,
+      0
+     ],
+     "b": [
+      400,
+      0
+     ],
+     "w": 10,
+     "stroke": "#1e1e1e"
+    },
+    {
+     "k": "poly",
+     "pts": [
+      [
+       100,
+       0
+      ],
+      [
+       116.66666412353516,
+       -40
+      ],
+      [
+       150,
+       40
+      ],
+      [
+       183.3333282470703,
+       -40
+      ],
+      [
+       216.66665649414062,
+       40
+      ],
+      [
+       250,
+       -40
+      ],
+      [
+       283.33331298828125,
+       40
+      ],
+      [
+       300,
+       0
+      ]
+     ],
+     "w": 10,
+     "stroke": "#1e1e1e"
+    }
+   ],
+   "pcb": [
+    {
+     "k": "rect",
+     "a": [
+      70,
+      -45
+     ],
+     "b": [
+      330,
+      45
+     ],
+     "w": 10,
+     "stroke": "#ffffff"
+    }
+   ]
+  }
+ }
+}

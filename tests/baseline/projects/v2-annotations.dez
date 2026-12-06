@@ -1,0 +1,280 @@
+{
+  "format": "designElectronics",
+  "version": 2,
+  "app": "designElectronics 0.8.7",
+  "title": "T00 resistor variants (synthetic)",
+  "rules": {
+    "traceWidth": 24,
+    "clearance": 12,
+    "viaPad": 40,
+    "viaDrill": 20
+  },
+  "nextId": 5,
+  "parts": [
+    {
+      "id": 1,
+      "type": "resistor",
+      "label": "R1",
+      "props": {
+        "bands": "4",
+        "package": "Axial [THT]",
+        "power": "1/4W",
+        "resistance": "1kΩ",
+        "tempco": "100ppm",
+        "tolerance": "±5%"
+      },
+      "views": {
+        "breadboard": {
+          "at": [0, 0]
+        },
+        "schematic": {
+          "at": [0, 0]
+        },
+        "pcb": {
+          "at": [0, 0]
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "resistor",
+      "label": "R2",
+      "props": {
+        "bands": "4",
+        "package": "0805 [SMD]",
+        "power": "1/4W",
+        "resistance": "10kΩ",
+        "tempco": "100ppm",
+        "tolerance": "±5%"
+      },
+      "views": {
+        "breadboard": {
+          "at": [1500, 0]
+        },
+        "schematic": {
+          "at": [1500, 0]
+        },
+        "pcb": {
+          "at": [1500, 0]
+        }
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": 3,
+      "view": "schematic",
+      "points": [
+        [400, 0],
+        [1900, 0]
+      ],
+      "from": {
+        "part": 1,
+        "pin": "pin1"
+      },
+      "to": {
+        "part": 2,
+        "pin": "pin1"
+      }
+    }
+  ],
+  "notes_": [],
+  "annos": [
+    {
+      "id": 4,
+      "view": "schematic",
+      "kind": "rect",
+      "a": [-300, -200],
+      "b": [1800, 200],
+      "stroke": "#787c82",
+      "dashed": true
+    }
+  ],
+  "library": [
+    {
+      "type": "resistor",
+      "title": "Resistor",
+      "category": "Core",
+      "description": "A resistor limits current. Edit the resistance in the Inspector; the color bands update automatically. Choose 3, 4, 5 or 6 bands.",
+      "labelPrefix": "R",
+      "valueProp": "resistance",
+      "sim": "resistor",
+      "views": ["breadboard", "schematic", "pcb"],
+      "properties": {
+        "bands": "4",
+        "package": "Axial [THT]",
+        "power": "1/4W",
+        "resistance": "220Ω",
+        "tempco": "100ppm",
+        "tolerance": "±5%"
+      },
+      "propertyDefs": [
+        {
+          "key": "resistance",
+          "label": "Resistance",
+          "options": ["100Ω", "220Ω", "330Ω", "470Ω", "1kΩ", "2.2kΩ", "4.7kΩ", "10kΩ", "47kΩ", "100kΩ", "1MΩ"]
+        },
+        {
+          "key": "bands",
+          "label": "Color bands",
+          "options": ["3", "4", "5", "6"]
+        },
+        {
+          "key": "power",
+          "label": "Power",
+          "options": ["1/8W", "1/4W", "1/2W", "1W"]
+        },
+        {
+          "key": "tolerance",
+          "label": "Tolerance",
+          "options": ["±0.05%", "±0.1%", "±0.25%", "±0.5%", "±1%", "±2%", "±5%", "±10%", "±20%"]
+        },
+        {
+          "key": "package",
+          "label": "Package",
+          "options": ["Axial [THT]", "0402 [SMD]", "0603 [SMD]", "0805 [SMD]", "1206 [SMD]", "1210 [SMD]", "2512 [SMD]"]
+        }
+      ],
+      "pins": [
+        {
+          "id": "pin0",
+          "name": "Pin 0",
+          "breadboard": [0, 0],
+          "schematic": [0, 0],
+          "pcb": [0, 0],
+          "pad": 70,
+          "drill": 38
+        },
+        {
+          "id": "pin1",
+          "name": "Pin 1",
+          "breadboard": [400, 0],
+          "schematic": [400, 0],
+          "pcb": [400, 0],
+          "pad": 70,
+          "drill": 38
+        }
+      ],
+      "buses": [],
+      "holes": [],
+      "graphics": {
+        "breadboard": [
+          {
+            "k": "line",
+            "a": [0, 0],
+            "b": [110, 0],
+            "w": 18,
+            "stroke": "#a0a0a5"
+          },
+          {
+            "k": "line",
+            "a": [290, 0],
+            "b": [400, 0],
+            "w": 18,
+            "stroke": "#a0a0a5"
+          },
+          {
+            "k": "circle",
+            "c": [115, 0],
+            "r": 46,
+            "w": 6,
+            "stroke": "#aa915f",
+            "fill": "#dec896"
+          },
+          {
+            "k": "circle",
+            "c": [285, 0],
+            "r": 46,
+            "w": 6,
+            "stroke": "#aa915f",
+            "fill": "#dec896"
+          },
+          {
+            "k": "rect",
+            "a": [115, -38],
+            "b": [285, 38],
+            "fill": "#dec896"
+          },
+          {
+            "k": "line",
+            "a": [115, -38],
+            "b": [285, -38],
+            "w": 6,
+            "stroke": "#aa915f"
+          },
+          {
+            "k": "line",
+            "a": [115, 38],
+            "b": [285, 38],
+            "w": 6,
+            "stroke": "#aa915f"
+          },
+          {
+            "k": "rect",
+            "a": [125.2, -46],
+            "b": [140.5, 46],
+            "fill": "#78461e"
+          },
+          {
+            "k": "rect",
+            "a": [147.3, -38],
+            "b": [162.6, 38],
+            "fill": "#141414"
+          },
+          {
+            "k": "rect",
+            "a": [169.4, -38],
+            "b": [184.7, 38],
+            "fill": "#d21e1e"
+          },
+          {
+            "k": "rect",
+            "a": [259.5, -38],
+            "b": [274.8, 38],
+            "fill": "#c8a028"
+          }
+        ],
+        "schematic": [
+          {
+            "k": "line",
+            "a": [0, 0],
+            "b": [100, 0],
+            "w": 10,
+            "stroke": "#1e1e1e"
+          },
+          {
+            "k": "line",
+            "a": [300, 0],
+            "b": [400, 0],
+            "w": 10,
+            "stroke": "#1e1e1e"
+          },
+          {
+            "k": "poly",
+            "pts": [
+              [100, 0],
+              [116.667, -40],
+              [150, 40],
+              [183.333, -40],
+              [216.667, 40],
+              [250, -40],
+              [283.333, 40],
+              [300, 0]
+            ],
+            "w": 10,
+            "stroke": "#1e1e1e"
+          }
+        ],
+        "pcb": [
+          {
+            "k": "rect",
+            "a": [70, -45],
+            "b": [330, 45],
+            "w": 10,
+            "stroke": "#ffffff"
+          }
+        ]
+      }
+    }
+  ]
+}

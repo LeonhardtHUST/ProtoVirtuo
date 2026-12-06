@@ -5,6 +5,7 @@
 #include <memory>
 #include <string>
 
+#include "commands/command_service.h"
 #include "doc.h"
 
 class McpSession {
@@ -17,6 +18,9 @@ public:
     // Hooks for the app: before/after a tool that changes the design (undo, redraw),
     // and when the whole design was replaced (fit the view).
     std::function<void()> beforeEdit, afterEdit, onReplaced;
+    // In-process command observer (tests): exactly one event per document command,
+    // including no-op, rejected and stale attempts. Fires after the hooks.
+    std::function<void(const pv::CommandEvent&)> onCommand;
 
 private:
     struct Impl;

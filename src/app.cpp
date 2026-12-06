@@ -4,6 +4,8 @@
 #include "logo.h"
 #include "licenses.h"
 #include "partmodels.h"
+#include "resources/builtin_templates.h"
+#include "resources/template_model.h"
 #include "settings.h"
 
 #include <algorithm>
@@ -30,9 +32,44 @@ bool App::init(int argc, char** argv) {
         SDL_Log("SDL_Init failed: %s", SDL_GetError());
         return false;
     }
+#ifdef PV_NATIVE_STORAGE
+    if (!scratchSession && !readOnly) {
+        char* prefs = SDL_GetPrefPath("designElectronics", "designElectronics");
+        if (!prefs) {
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Library startup: APP_ROOT_UNAVAILABLE");
+            return false;
+        }
+        const std::unique_ptr<char, decltype(&SDL_free)> prefPath(prefs, SDL_free);
+        pv::ResourceIssues issues;
+        // No cutover callback yet. Leave pending settings intact until the UI
+        // can review the exact target and resolve any migration conflicts.
+        pv::LibraryStoreOptions options;
+        options.recoveryValidation = pv::classicPartResourceOptions();
+        options.recoveryValidation.normalizeTemplate = pv::normalizeTemplate;
+        auto templates = pv::loadBuiltinTemplates(issues);
+        if (!templates) {
+            const auto failure = issues.report();
+            for (const auto& issue : failure.issues)
+                SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Builtin templates: %s", issue.code.c_str());
+            return false;
+        }
+        options.builtins = std::move(*templates);
+        storage = pv::openAppStorage(std::filesystem::u8path(prefPath.get()),
+            pv::AppEnvironment::capture(), options, {}, issues);
+        if (!storage) {
+            const auto failure = issues.report();
+            for (const auto& issue : failure.issues)
+                SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Library startup: %s", issue.code.c_str());
+            return false;
+        }
+        for (const auto& issue : storage->pendingValidation.issues)
+            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Library pending root: %s", issue.code.c_str());
+    }
+#endif
     // Preferences first: they hold the interface language, and a damaged or read-only
     // config.toml has to be reported. Migrating an old settings.json happens here too.
     settingsInit();
+    preferCtrlForParts = settingsGet("selection.modifier", "ctrl_parts") != "ctrl_pins";
     loadUIFontSize();
     // Translations before anything draws: the stored choice wins, otherwise the OS
     // locale picks the language. --lang overrides both for screenshots and tests.
@@ -103,12 +140,17 @@ bool App::init(int argc, char** argv) {
     // attach to it from here on. The welcome screen publishes nothing, because
     // there is no design behind it yet.
     if (!startScreen) ensureAgentBridge();
+    startupCompleted = true;
+#ifdef PV_NATIVE_STORAGE
+    if (storage) SDL_Log("Library startup complete");
+#endif
     return true;
 }
 
 void App::shutdown() {
     stopAgentBridge();
-    autosave(true);
+    // SDL also calls the quit callback after a failed or partial initialization.
+    if (startupCompleted) autosave(true);
     g.shutdown();
     imageCache.clear();  // its textures belong to the renderer we are about to destroy
     imageCache.setRenderer(nullptr);
@@ -185,7 +227,8 @@ void App::layout() {
         float rw = std::min(330 * s, (float)safe.w * 0.32f);
         rRight = Rect((float)(safe.x + safe.w) - rw, rTop.b(), rw, mid);
         rCanvas = Rect((float)safe.x, rTop.b(), rRight.x - safe.x, mid);
-        float binH = std::floor(mid * (rightTab == 2 ? 0.8f : rightTab == 1 ? 0.68f : 0.54f));  // layers and AI chat get more room
+        // The nets list and the AI chat both want room; layers a bit less.
+        float binH = std::floor(mid * ((rightTab == 2 || rightTab == 3) ? 0.8f : rightTab == 1 ? 0.68f : 0.54f));
         rBin = Rect(rRight.x, rRight.y, rRight.w, binH);
         rInspector = Rect(rRight.x, rRight.y + binH, rRight.w, mid - binH);
     } else {
@@ -206,6 +249,13 @@ void App::ensureConn() {
     if (connRev == doc.revision) return;
     conn.build(doc);
     connRev = doc.revision;
+    // Net ids are assigned by the order nets are met, so an edit can shift them.
+    // Follow the remembered pin instead of keeping a raw index.
+    if (netSel >= 0 && netAnchorPart >= 0) {
+        int n = conn.netOf(netAnchorPart, netAnchorPin);
+        if (n >= 0) netSel = n;
+        else { netSel = -1; netAnchorPart = netAnchorPin = -1; returnPathRev = -1; }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -267,6 +317,109 @@ void App::pruneSelection() {
     for (auto it = selWires.begin(); it != selWires.end();) it = doc.wire(*it) ? std::next(it) : selWires.erase(it);
     for (auto it = selNotes.begin(); it != selNotes.end();) it = doc.note(*it) ? std::next(it) : selNotes.erase(it);
     for (auto it = selAnnos.begin(); it != selAnnos.end();) it = doc.anno(*it) ? std::next(it) : selAnnos.erase(it);
+    for (auto it = selPins.begin(); it != selPins.end();) {
+        const PartInst* p = doc.part(it->part);
+        bool ok = p && p->def && it->pin >= 0 && it->pin < (int)p->def->pins.size();
+        it = ok ? std::next(it) : selPins.erase(it);
+    }
+}
+
+void App::clearSelection() {
+    selParts.clear();
+    selWires.clear();
+    selNotes.clear();
+    selAnnos.clear();
+    selPins.clear();
+}
+
+void App::clearPinSelection() { selPins.clear(); }
+
+// Which class a held modifier selects. Ctrl and Shift are assigned to components and
+// pins by the selection.modifier setting; both (or neither) means "plain click".
+int App::selectionModifierMode() const {
+    if (readOnly || startScreen || ui.editingText() || ui.blocking()) return 0;
+    bool ctrl = in.cmd(), shift = in.shift();
+    if (ctrl == shift) return 0;
+    bool components = preferCtrlForParts ? ctrl : shift;
+    return components ? 1 : 2;
+}
+
+void App::togglePinSelection(int partId, int pin) {
+    const PartInst* p = doc.part(partId);
+    if (!p || !p->def || pin < 0 || pin >= (int)p->def->pins.size()) return;
+    // Pins and components are different selection classes: entering pin selection
+    // drops the component selection (and vice versa in toggleObjectSelection).
+    selParts.clear();
+    selWires.clear();
+    selNotes.clear();
+    selAnnos.clear();
+    PinRef ref{partId, pin};
+    if (selPins.erase(ref) == 0) selPins.insert(ref);
+}
+
+void App::toggleObjectSelection(const Hit& h) {
+    selPins.clear();
+    switch (h.kind) {
+        case Hit::PART:
+        case Hit::PIN:
+            if (doc.part(h.part)) {
+                if (selParts.erase(h.part) == 0) selParts.insert(h.part);
+            }
+            break;
+        case Hit::WIRE_SEG:
+        case Hit::WIRE_BEND:
+        case Hit::WIRE_END:
+            if (doc.wire(h.wire)) {
+                if (selWires.erase(h.wire) == 0) selWires.insert(h.wire);
+            }
+            break;
+        case Hit::NOTE:
+            if (doc.note(h.note)) {
+                if (selNotes.erase(h.note) == 0) selNotes.insert(h.note);
+            }
+            break;
+        case Hit::ANNO:
+        case Hit::ANNO_HANDLE:
+            if (doc.anno(h.anno)) {
+                if (selAnnos.erase(h.anno) == 0) selAnnos.insert(h.anno);
+            }
+            break;
+        default:
+            break;  // clicking blank space keeps the component selection
+    }
+}
+
+// Grouping a mixed selection: parts pulled out of their old groups first, so a
+// selection that spans several groups becomes one group instead of being refused.
+void App::groupSelectedParts() {
+    std::vector<int> ids;
+    for (int id : selParts) {
+        const PartInst* p = doc.part(id);
+        if (!p || !p->def || p->def->isBoard || p->def->isBreadboard) continue;
+        ids.push_back(id);
+    }
+    if (ids.size() < 2) return;
+    checkpoint();
+    for (int id : ids) if (PartInst* p = doc.part(id)) p->group = 0;
+    doc.normalizeGroups();  // old groups that lost members may dissolve
+    if (!doc.groupParts(ids)) {
+        ui.toast(tr("layers.need_two"));
+        return;
+    }
+    changed();
+}
+
+void App::ungroupSelectedParts() {
+    std::set<int> gids;
+    for (int id : selParts) {
+        const PartInst* p = doc.part(id);
+        if (p && p->group > 0) gids.insert(p->group);
+    }
+    if (gids.empty()) return;
+    checkpoint();
+    for (int gid : gids) doc.ungroup(gid);
+    doc.normalizeGroups();
+    changed();
 }
 
 // ---------------------------------------------------------------------------
@@ -285,6 +438,26 @@ void App::confirmDiscard(std::function<void()> then) {
                 }, true}});
 }
 
+// A new/loaded design starts with nothing running: no simulation, no net selection,
+// no return-path overlay. Called from every path that replaces the document.
+void App::resetCircuitUiState() {
+    simOn = false;
+    liveWiring = false;
+    sim = SimResult();
+    simRev = -1;
+    simPressed.clear();
+    netPick.clear();
+    netPickMode = false;
+    netDraftName.clear();
+    netSel = -1;
+    netAnchorPart = netAnchorPin = -1;
+    returnPath = ReturnPath();
+    returnPathRev = -1;
+    returnPathNet = -1;
+    returnPathTime = -1;
+    drcIssues.clear();
+}
+
 void App::newDoc() {
     confirmDiscard([this]() {
         clearCustomParts();
@@ -297,8 +470,7 @@ void App::newDoc() {
         redoStack.clear();
         selParts.clear(); selWires.clear(); selNotes.clear(); selAnnos.clear();
         for (auto& c : cam) c.valid = false;
-        simOn = false;
-        drcIssues.clear();
+        resetCircuitUiState();
     });
 }
 
@@ -323,8 +495,7 @@ bool App::restoreAutosave() {
     redoStack.clear();
     selParts.clear(); selWires.clear(); selNotes.clear(); selAnnos.clear();
     for (auto& c : cam) c.valid = false;
-    simOn = false;
-    drcIssues.clear();
+    resetCircuitUiState();
     startScreen = false;
     ensureAgentBridge();  // a design is on screen now: publish the bridge (see live.h)
     return true;
@@ -339,8 +510,7 @@ void App::startScreenNew() {
     redoStack.clear();
     selParts.clear(); selWires.clear(); selNotes.clear(); selAnnos.clear();
     for (auto& c : cam) c.valid = false;
-    simOn = false;
-    drcIssues.clear();
+    resetCircuitUiState();
     startScreen = false;
     ensureAgentBridge();  // a design is on screen now: publish the bridge (see live.h)
 }
@@ -457,8 +627,7 @@ bool App::loadFile(const std::string& path) {
     redoStack.clear();
     selParts.clear(); selWires.clear(); selNotes.clear(); selAnnos.clear();
     for (auto& c : cam) c.valid = false;
-    drcIssues.clear();
-    simOn = false;
+    resetCircuitUiState();
     ui.toast(trf("toast.opened", {doc.title}));
     return true;
 }
@@ -738,8 +907,7 @@ void App::loadExample(size_t i) {
         redoStack.clear();
         selParts.clear(); selWires.clear(); selNotes.clear(); selAnnos.clear();
         for (auto& c : cam) c.valid = false;
-        drcIssues.clear();
-        simOn = false;
+        resetCircuitUiState();
         ui.toast(trf("toast.loaded_example", {examples()[i].title}));
     });
 }
@@ -854,13 +1022,14 @@ void App::runAction(Action a) {
         case Action::Paste: paste(); break;
         case Action::Rotate: rotateSelection(in.shift() ? -1 : 1); break;
         case Action::Flip: flipSelection(); break;
+        case Action::FlipVertical: flipSelectionVertical(); break;
         case Action::AddBend: addBendAtPointer(); break;
         case Action::ViewBB: setView(BB); break;
         case Action::ViewSCH: setView(SCH); break;
         case Action::ViewPCB: setView(PCB); break;
         case Action::ToolSelect:
             if (tool != TOOL_SELECT) cancelAnnoTool();
-            else { selParts.clear(); selWires.clear(); selNotes.clear(); selAnnos.clear(); }
+            else clearSelection();
             break;
         case Action::ToolWire: setTool(TOOL_WIRE); break;
         case Action::ToolShape: cycleShapeTool(); break;
@@ -882,7 +1051,10 @@ void App::addBendAtPointer() {
 // ---------------------------------------------------------------------------
 
 void App::deleteSelection() {
-    if (selParts.empty() && selWires.empty() && selNotes.empty() && selAnnos.empty()) return;
+    if (selParts.empty() && selWires.empty() && selNotes.empty() && selAnnos.empty()) {
+        if (!selPins.empty()) clearPinNames();  // pin mode: "delete" means remove its names
+        return;
+    }
     std::set<int> keep;
     for (int id : selParts) if (auto* p = doc.part(id)) if (p->locked) keep.insert(id);
     if (!keep.empty()) ui.toast(trn("toast.locked_kept", (long long)keep.size()));
@@ -892,7 +1064,7 @@ void App::deleteSelection() {
     for (int id : selNotes) doc.removeNote(id);
     for (int id : selAnnos) doc.removeAnno(id);
     for (int id : selParts) if (!keep.count(id)) doc.removePart(id);
-    selParts = keep; selWires.clear(); selNotes.clear(); selAnnos.clear();
+    selParts = keep; selWires.clear(); selNotes.clear(); selAnnos.clear(); selPins.clear();
     changed();
 }
 
@@ -926,6 +1098,24 @@ void App::flipSelection() {
         if (!p || !p->inView(view) || p->def->isBoard || p->locked) continue;
         Vec2 c = p->worldBounds(view).center();
         p->place[view].flip = !p->place[view].flip;
+        p->place[view].pos += c - p->worldBounds(view).center();
+        if (snapToGrid) snapPart(*p, view, gridSize(view));
+    }
+    doc.syncWireEnds();
+    retidyAround(selParts);
+    changed();
+}
+
+// Vertical mirror: horizontal flip plus a half turn (V(x,y) = H(rot180(x,y))).
+void App::flipSelectionVertical() {
+    if (selParts.empty()) return;
+    checkpoint();
+    for (int id : selParts) {
+        PartInst* p = doc.part(id);
+        if (!p || !p->inView(view) || p->def->isBoard || p->locked) continue;
+        Vec2 c = p->worldBounds(view).center();
+        p->place[view].flip = !p->place[view].flip;
+        p->place[view].rot = (p->place[view].rot + 2) % 4;
         p->place[view].pos += c - p->worldBounds(view).center();
         if (snapToGrid) snapPart(*p, view, gridSize(view));
     }
@@ -1285,6 +1475,18 @@ void App::runAutoroute() {
     ui.toast(r.message, 5);
 }
 
+// Breadboard auto-wiring: one orthogonal jumper per connection still missing. Wires it
+// made last time are re-laid, hand-drawn wires stay put (and are obstacles).
+void App::runBreadboardAutoroute() {
+    if (view != BB) setView(BB);
+    ensureConn();
+    checkpoint();
+    RouteResult r = autorouteBreadboard(doc, conn, true);
+    doc.touch();
+    ensureConn();
+    ui.toast(r.message, 5);
+}
+
 // Tidies the selected wires in this view, or all of them.
 void App::tidyCommand() {
     std::set<int> only;
@@ -1330,8 +1532,71 @@ void App::toggleSim() {
     simulator.reset();
     lastSimTicks = 0;
     simPressed.clear();
+    // Currents die with the simulation: the return-path overlay must not keep stale values.
+    returnPath = ReturnPath();
+    returnPathRev = -1;
+    if (!simOn) liveWiring = false;
     if (simOn && view == PCB) setView(BB);
     ui.toast(tr(simOn ? "toast.sim_on" : "toast.sim_off"));
+}
+
+// "Powered wiring": the simulation runs while the design is edited, so adding or
+// moving a wire shows its effect (voltages, glowing parts, current flow) immediately.
+void App::toggleLiveWiring() {
+    liveWiring = !liveWiring;
+    if (liveWiring) {
+        if (!simOn) {
+            simOn = true;
+            serialLog.clear();
+            simulator.reset();
+            lastSimTicks = 0;
+            simPressed.clear();
+        }
+        simRev = -1;
+        if (view == PCB) setView(BB);
+        ui.toast(tr("toast.live_on"));
+    } else {
+        ui.toast(tr("toast.live_off"));
+    }
+    returnPathRev = -1;
+}
+
+// Turn the return-path overlay on (picking the selected wire's net and starting the
+// simulation when needed, because a flow needs a solution) or off again.
+void App::toggleReturnPath() {
+    if (!returnPathOn) {
+        ensureConn();
+        if (netSel < 0 && !selWires.empty()) {
+            netSel = conn.wireNet(*selWires.begin());
+            rememberNetAnchor();
+        }
+        if (!simOn) toggleSim();
+    }
+    returnPathOn = !returnPathOn;
+    returnPathRev = -1;
+    ui.toast(tr(returnPathOn ? "toast.flow_on" : "toast.flow_off"));
+}
+
+// Recompute the return path when the design or the simulation moved on. Live wiring
+// needs it every few frames; otherwise once per edit/solution is enough.
+void App::refreshReturnPath() {
+    if (!returnPathOn || !simOn || netSel < 0) {
+        if (returnPath.ok || returnPathRev >= 0) returnPath = ReturnPath();
+        returnPathRev = -1;
+        return;
+    }
+    ensureConn();
+    Uint64 now = SDL_GetTicks();
+    bool first = returnPathRev < 0;
+    bool docMoved = returnPathRev != doc.revision || returnPathNet != netSel;
+    bool simMoved = std::fabs(sim.time - returnPathTime) > (liveWiring ? 0.08 : 0.5);
+    bool settled = now - returnPathTicks > 200;
+    if (!first && !(settled && (docMoved || simMoved))) return;
+    returnPath = analyseReturnPath(doc, conn, sim, netSel);
+    returnPathRev = doc.revision;
+    returnPathNet = netSel;
+    returnPathTime = sim.time;
+    returnPathTicks = now;
 }
 
 void App::setView(int v) {
@@ -1362,7 +1627,7 @@ void App::handleShortcuts() {
         return;
     }
     bool c = in.cmd(), sh = in.shift();
-    if (view == SCH && tool == TOOL_SELECT && !selParts.empty() && in.key(SDLK_SPACE) &&
+    if (tool == TOOL_SELECT && !selParts.empty() && in.key(SDLK_SPACE) &&
         !c && !(in.mods & SDL_KMOD_ALT) && !in.down && !in.pressed && drag == DRAG_NONE &&
         binds.chord[(int)Action::Rotate] == defaultBindings().chord[(int)Action::Rotate]) {
         bool canRotate = false;
@@ -1383,7 +1648,8 @@ void App::handleShortcuts() {
     for (auto k : in.keys) {
         if (c) {
             switch (k) {
-                case SDLK_Y: redo(); break;  // Ctrl+Y is a second redo, as in most editors
+                case SDLK_Y: redo(); break;  // LCEDA Pro redo, also the default binding
+                case SDLK_Z: if (sh) redo(); break;  // Ctrl+Shift+Z stays as an alias
                 case SDLK_O: openDialog(); break;
                 case SDLK_N: newDoc(); break;
                 case SDLK_H: if (sh) openHistory(); break;
@@ -1391,6 +1657,7 @@ void App::handleShortcuts() {
                 case SDLK_X: copySelection(true); break;
                 case SDLK_D: duplicate(); break;
                 case SDLK_A: selectAll(); break;
+                case SDLK_G: if (sh) ungroupSelectedParts(); else groupSelectedParts(); break;
                 case SDLK_0: fitView(view, rCanvas); break;
                 case SDLK_EQUALS: case SDLK_PLUS: zoomAt(1.25f, rCanvas.center()); break;
                 case SDLK_MINUS: zoomAt(0.8f, rCanvas.center()); break;
@@ -1400,9 +1667,28 @@ void App::handleShortcuts() {
         }
         switch (k) {
             case SDLK_T: tidyCommand(); break;
+            case SDLK_R:  // LCEDA keeps R as a second rotate key next to Space
+                if (!selParts.empty()) rotateSelection(sh ? -1 : 1);
+                break;
+            case SDLK_N:  // pin mode: start a logical net from the selected pins
+                if (!selPins.empty()) startNetFromPins();
+                break;
+            case SDLK_J:  // pin mode: join an existing named net
+                if (!selPins.empty()) openJoinNetMenu();
+                break;
             case SDLK_EQUALS: case SDLK_PLUS: case SDLK_KP_PLUS: zoomAt(1.25f, rCanvas.center()); break;
             case SDLK_MINUS: case SDLK_KP_MINUS: zoomAt(0.8f, rCanvas.center()); break;
             case SDLK_0: fitView(view, rCanvas); break;
+            case SDLK_F2:  // rename the selected net in the Nets panel / drawer
+                if (netSel >= 0 && (rightTab == 2 || drawerNets)) {
+                    ensureConn();
+                    if (netSel < conn.numNets() && conn.netSymbolName(netSel).empty()) {
+                        netRenameFor = netSel;
+                        netRenameDraft = conn.netName(netSel);
+                        ui.focusField("net-rename-row", true);
+                    }
+                }
+                break;
             case SDLK_LEFT: case SDLK_RIGHT: case SDLK_UP: case SDLK_DOWN: {
                 if (selParts.empty() && selWires.empty() && selNotes.empty() && selAnnos.empty()) break;
                 float step = gridSize(view) * (sh ? 10 : 1);
@@ -1534,7 +1820,8 @@ SDL_AppResult App::event(const SDL_Event& e) {
             if (e.key.key == SDLK_SPACE && !ui.editingText()) spaceDown = true;
             if (e.key.key == SDLK_AC_BACK) {  // Android back button
                 if (ui.hasMenu()) ui.closeMenus();
-                else if (drawerParts || drawerInspector || drawerLayers || drawerAI) drawerParts = drawerInspector = drawerLayers = drawerAI = false;
+                else if (drawerParts || drawerInspector || drawerLayers || drawerAI || drawerNets)
+                    drawerParts = drawerInspector = drawerLayers = drawerAI = drawerNets = false;
             }
             break;
         case SDL_EVENT_KEY_UP:
@@ -1581,6 +1868,13 @@ SDL_AppResult App::iterate() {
         simRev = doc.revision;
         simPressedLast = simPressed;
     }
+    // Pins and components are exclusive selection classes; whichever was set last
+    // wins, so a panel selection (which fills the component sets) drops stale pins.
+    if (!selPins.empty() && (!selParts.empty() || !selWires.empty() || !selNotes.empty() || !selAnnos.empty()))
+        selPins.clear();
+    // Currents for the return-path overlay follow the simulation (and, in live-wiring
+    // mode, the edits that just changed the circuit).
+    refreshReturnPath();
     for (int v = 0; v < NUM_VIEWS; v++) if (!cam[v].valid) fitView(v, rCanvas);
 
     ui.begin();
@@ -1613,19 +1907,21 @@ SDL_AppResult App::iterate() {
     drawTopBar();
     if (!compact) {
         if (rightTab == 1) drawLayers(rBin);
-        else if (rightTab == 2) drawAIPanel(rBin);
+        else if (rightTab == 2) drawNetManager(rBin);
+        else if (rightTab == 3 && agentsSupported()) drawAIPanel(rBin);
         else drawPartsBin(rBin);
         drawInspector(rInspector);
-    } else if (drawerParts || drawerInspector || drawerLayers || drawerAI) {
+    } else if (drawerParts || drawerInspector || drawerLayers || drawerAI || drawerNets) {
         // drawers slide over the canvas
         g.fillRect(rCanvas, rgba(0, 0, 0, 50));
         g.fillRect({rRight.x - 6 * ui.s, rRight.y, 6 * ui.s, rRight.h}, rgba(0, 0, 0, 25));
         if (drawerParts) drawPartsBin(rRight);
         else if (drawerLayers) drawLayers(rRight);
+        else if (drawerNets) drawNetManager(rRight);
         else if (drawerAI) drawAIPanel(rRight);
         else drawInspector(rRight);
         if (in.pressed && rCanvas.contains(in.mouse) && !rRight.contains(in.mouse) && !ui.blocking() && binDrag < 0)
-            drawerParts = drawerInspector = drawerLayers = drawerAI = false;
+            drawerParts = drawerInspector = drawerLayers = drawerAI = drawerNets = false;
     }
     if (codeOpen && rCode.h > 0) drawCodePanel(rCode);
     drawToolbar();

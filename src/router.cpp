@@ -4,6 +4,7 @@
 #include <queue>
 #include <set>
 #include <unordered_map>
+#include <cstdlib>
 
 #include "tools.h"
 #include "i18n.h"

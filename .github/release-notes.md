@@ -1,8 +1,22 @@
 免费开源的面包板、原理图与 PCB 设计工具，支持实时仿真、Gerber 导出、版本历史和 MCP。
 
-本仓库为 [LeonhardtHUST/designElectronics](https://github.com/LeonhardtHUST/designElectronics)，fork 自 [rORrEtboLt/designElectronics](https://github.com/rORrEtboLt/designElectronics)，保留原作者 Nesara Hippla 的 MIT 版权及第三方声明。
+本仓库为 [LeonhardtHUST/ProtoVirtuo](https://github.com/LeonhardtHUST/ProtoVirtuo)，fork 自 [rORrEtboLt/designElectronics](https://github.com/rORrEtboLt/designElectronics)，保留原作者 Nesara Hippla 的 MIT 版权及第三方声明。
 
-📖 **中文站点：** https://leonhardthust.github.io/designElectronics/ · 🌐 **网页编辑器：** https://leonhardthust.github.io/designElectronics/app/
+📖 **中文站点：** https://leonhardthust.github.io/ProtoVirtuo/ · 🌐 **网页编辑器：** https://leonhardthust.github.io/ProtoVirtuo/app/
+
+## 0.9.0 更新
+
+- **网络可以命名了。** 右侧新增 **网络** 页签：点 **选择引脚** 在画布上依次点选引脚，输入名称并 **建立网络**，这些引脚即使没有导线也逻辑相连；已有网络可重命名、清除名称或整体选中。名称大小写不敏感，与 GND/VCC/网络标签符号同名时自动合并——把引脚命名为 `gnd` 就真的接到地上。网络名会进入检查器、网表和 SPICE 导出，并随 `.dez` 保存：文件格式升到版本 4 新增可选的 `netLabels`；不使用命名的设计仍写版本 3，旧版本程序照常打开。删除元件会一并清理它的标签。
+- **面包板自动布线。** 面包板视图新增 **自动布线**（工具栏、**布线** 菜单和右键菜单都有）。它为所有尚未连通的引脚对生成 90° 折线跳线：50 mil 栅格上的 A*，绕开器件本体、其他网络的引脚和已有导线，转弯与交叉有代价，颜色按网络固定；手工导线保留，上一次自动生成的导线会整体重排（`Wire::autorouted`）。
+- **回流分析。** 仿真时选中一个网络并打开 **回流分析**（工具栏 **回流** 或 **工具 ▸ 仿真**），画布用发光导线和高亮描边标出电流流向 GND 的每一条支路，圆点沿真实电流方向流动，最大支路加粗并标注毫安数；左上角状态条给出总回流电流与最大支路。电流来自对求解器 stamp 的回放：每个器件模型注入各网络的电流在求解后按最终节点电压重算，因此电池、LED、三极管、逻辑芯片和开发板引脚都有符号正确的电流，且每个网络满足 KCL。支路从所选网络到 GND 做最宽路径分解；网络内部再按导线长度解一次小型 Laplacian，并联导线按 2:1 分流而不是“全有全无”。直流量测，电容按开路处理。
+- **带电操作（实时仿真开关）。** 工具栏 **带电**（或 **工具 ▸ 仿真 ▸ 带电操作**）让电路在编辑时保持仿真：接线、移动元件或按开关时，电压、发光和回流高亮持续更新（约每秒 5 次），右上角显示 **带电操作中** 徽标；短路、过流等仍由既有的红色警告条提示。
+- **统一的多选逻辑。** 层级面板等列表改为熟悉的文件管理器语义：单击只选该行，**Ctrl 单击**任意多选/取消，**Shift 单击**从上次位置连续选择。画布上元件与引脚是两类选择对象：默认 **Ctrl 选元件、Shift 选引脚**，可在 **设置 ▸ 选择** 中互换；按住修饰键时底部提示条显示当前模式并给出该类对象的快捷操作——元件可删除（Del）、成组（Ctrl+G）、解除成组（Ctrl+Shift+G），引脚可新建网络（N）、加入已有网络（J）、清除名称（Del）。成组现在支持“混选”：来自不同分组的选中元件会合并成一个新组，旧组自动整理、成员不足两个时解散。
+- **快捷键对齐嘉立创EDA专业版。** 旋转默认 `Space`（`R` 亦可）、水平翻转 `X`、垂直翻转 `Y`（新增垂直翻转动作）、走线 `W`、重做 `Ctrl+Y`（`Ctrl+Shift+Z` 仍保留）；轻按空格旋转、按住空格拖动仍是平移。检查器里的“逆时针/顺时针”按钮改为图标固定居左、字号一致并垂直居中。
+- **窄屏布局。** 手机/窄窗口下新增的命令放在菜单与网络抽屉里，底部工具栏不会被挤到重叠；选择提示条也会按宽度缩小文字、必要时隐藏快捷键标注（快捷键仍在悬停提示里）。
+
+### 已知限制
+
+回流高亮只在面包板和原理图视图绘制（PCB 视图不做电流可视化）；带动画的电路按帧内最后一次求解的电流显示；一个器件在同一网络上有多个引脚时，其电流在这些引脚间平均分配（视觉近似，KCL 仍成立）。
 
 ## 0.8.7 更新
 
@@ -127,11 +141,11 @@ The project format is version 3 (parts gained an optional `group`); version 1 an
 - **A format, not a second language baked in.** Every string is a key in `i18n/*.json`, compiled into the binary so the web and mobile builds carry both languages with nothing extra to ship. Drop `i18n/xx.json` next to the executable and a new language appears in the menu — no rebuild, no code change.
 - **The parts library too.** All 352 part types are translated — names, categories, property labels and the long notes for the 74xx/CD4000 logic, the boards and the modules — while a design's own text (labels, notes, values like `470Ω` or `Yellow`) stays exactly as you wrote it. A design made in one language opens identically in the other.
 - **Authoring tools.** `designElectronics --export-i18n ./i18n` writes a complete template, including the part-library keys a source scan cannot see; `tools/i18n_check.py --strict`, now part of CI, catches a missing key, a mismatched `{0}` count and keys nobody uses.
-- **A Chinese README and landing page** — [README.zh-CN.md](https://github.com/LeonhardtHUST/designElectronics/blob/main/README.zh-CN.md) · [中文介绍](https://leonhardthust.github.io/designElectronics/zh/).
+- **A Chinese README and landing page** — [README.zh-CN.md](https://github.com/LeonhardtHUST/ProtoVirtuo/blob/main/README.zh-CN.md) · [中文介绍](https://leonhardthust.github.io/ProtoVirtuo/zh/).
 
 ## What's new in 0.4
 
-- **Your own components.** Import a `.dezpart` model — name, datasheet, pins, internal connections, silkscreen, a drawing for each view and the simulation model — and it joins the parts bin under **Custom** for every project, not just the one you imported it in. Export any part, built-in ones included, to start from something that already looks right. [Format reference](https://github.com/LeonhardtHUST/designElectronics/blob/main/docs/PART_MODELS.md).
+- **Your own components.** Import a `.dezpart` model — name, datasheet, pins, internal connections, silkscreen, a drawing for each view and the simulation model — and it joins the parts bin under **Custom** for every project, not just the one you imported it in. Export any part, built-in ones included, to start from something that already looks right. [Format reference](https://github.com/LeonhardtHUST/ProtoVirtuo/blob/main/docs/PART_MODELS.md).
 - **Add a chip from its datasheet.** Paste a short block (`[74HC03]`, `package = DIP-14`, `pins = 1A 1B 1Y …`) and the app builds the package, the pads, the schematic box and the silkscreen for you — no drawing required.
 - **Ask an AI to do it.** Five new MCP tools (`list_part_models`, `get_part_model`, `import_part_model`, `export_part_model`, `delete_part_model`) manage the library from an assistant, and an imported part is usable with `add_part` immediately.
 
@@ -169,6 +183,6 @@ These builds aren't code-signed yet, so your system will ask before opening them
 - **Windows:** unzip and run `designElectronics.exe`. If SmartScreen appears, click **More info ▸ Run anyway**. Keep the `assets` folder next to the exe.
 - **Linux:** `tar xzf designElectronics-Linux-x86_64.tar.gz && ./designElectronics/designElectronics`.
 
-Start with **File ▸ Examples** (555 blinker, ESP32 blink, Raspberry Pi LED…) or the [quick start](https://leonhardthust.github.io/designElectronics/#quickstart).
+Start with **File ▸ Examples** (555 blinker, ESP32 blink, Raspberry Pi LED…) or the [quick start](https://leonhardthust.github.io/ProtoVirtuo/#quickstart).
 
 GitHub sync is available in the macOS and Linux builds; Windows builds have local version history only for now.

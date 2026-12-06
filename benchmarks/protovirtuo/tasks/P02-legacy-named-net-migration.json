@@ -1,0 +1,139 @@
+{
+  "schema_version": 1,
+  "id": "P02-legacy-named-net-migration",
+  "track": "product",
+  "split": "dev",
+  "title": "Migrate a legacy named-net document to native ProtoVirtuo v4",
+  "kind": "legacy",
+  "description": "Open the checked-in synthetic legacy designElectronics v4 named-net fixture (legacy part definitions, 0.9.0 label cleanup), assert the documented case-folded SIGNAL net and the wire-only N1 net, save the native ProtoVirtuo form, reopen it and prove the conductor partition survived the migration.",
+  "controls": [
+    "legacy"
+  ],
+  "fixtures": [
+    {
+      "path": "fixtures/projects/legacy-named-net.dez",
+      "provenance": "copy of tests/fixtures/acceptance/netlist/legacy-v4-named-net.dez at base commit 393b918"
+    }
+  ],
+  "transcript": "P02-legacy-named-net-migration.jsonl",
+  "budget": {
+    "transcript_steps": 5,
+    "max_wall_seconds": 120,
+    "model_calls": 0
+  },
+  "assertions": [
+    {
+      "id": "legacy-open",
+      "step": "s1",
+      "path": "$.isError",
+      "op": "eq",
+      "description": "the legacy file opens on the compatibility path",
+      "value": false
+    },
+    {
+      "id": "legacy-parts",
+      "step": "s1",
+      "path": "$.json.parts.length",
+      "op": "eq",
+      "description": "two legacy parts resolve",
+      "value": 2
+    },
+    {
+      "id": "legacy-wires",
+      "step": "s1",
+      "path": "$.json.wires.length",
+      "op": "eq",
+      "description": "the legacy wire is present",
+      "value": 1
+    },
+    {
+      "id": "legacy-nets",
+      "step": "s2",
+      "path": "$.json.nets.length",
+      "op": "eq",
+      "description": "two conductors are reported",
+      "value": 2
+    },
+    {
+      "id": "legacy-signal",
+      "step": "s2",
+      "path": "$.json.nets[*].net",
+      "op": "contains",
+      "description": "the case-folded joined label becomes the SIGNAL net",
+      "value": "SIGNAL"
+    },
+    {
+      "id": "legacy-wire-net",
+      "step": "s2",
+      "path": "$.json.nets[*].net",
+      "op": "contains",
+      "description": "the wire-only join stays a separate net",
+      "value": "N1"
+    },
+    {
+      "id": "legacy-pins",
+      "step": "s2",
+      "path": "$.json.nets[0].pins.length",
+      "op": "eq",
+      "description": "the SIGNAL net joins the two labelled pins",
+      "value": 2
+    },
+    {
+      "id": "save-version",
+      "step": "s3",
+      "path": "$.json.version",
+      "op": "eq",
+      "description": "first version of the migrated file",
+      "value": 1
+    },
+    {
+      "id": "save-native-marker",
+      "step": "s3",
+      "path": "$.json.saved",
+      "op": "file_contains",
+      "description": "the save writes the native ProtoVirtuo marker",
+      "value": "\"format\":\"ProtoVirtuo\""
+    },
+    {
+      "id": "save-named-nets",
+      "step": "s3",
+      "path": "$.json.saved",
+      "op": "file_contains",
+      "description": "the legacy labels are persisted as native named_nets",
+      "value": "\"named_nets\""
+    },
+    {
+      "id": "reopen-parts",
+      "step": "s4",
+      "path": "$.json.parts.length",
+      "op": "eq",
+      "description": "the migrated file reopens with both parts",
+      "value": 2
+    },
+    {
+      "id": "reopen-nets",
+      "step": "s5",
+      "path": "$.json.nets.length",
+      "op": "eq",
+      "description": "the migrated file still has two conductors",
+      "value": 2
+    },
+    {
+      "id": "reopen-signal",
+      "step": "s5",
+      "path": "$.json.nets[*].net",
+      "op": "contains",
+      "description": "the SIGNAL net survived migration",
+      "value": "SIGNAL"
+    },
+    {
+      "id": "partition-preserved",
+      "step": "s5",
+      "path": "$.json.nets[0].pins",
+      "op": "equals_step",
+      "description": "the SIGNAL conductor membership is unchanged by the migration",
+      "other_step": "s2",
+      "other_path": "$.json.nets[0].pins"
+    }
+  ]
+}

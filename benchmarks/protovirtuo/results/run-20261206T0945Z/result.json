@@ -1,0 +1,2491 @@
+{
+  "determinism": {
+    "fingerprint": "04ffaef7a457340d85248df32fc2df7267cc28f90f85111e04c0e05810309989",
+    "identical": true,
+    "repeats": 2
+  },
+  "frozen": {
+    "preregistration": {
+      "path": "benchmarks/protovirtuo/PREREGISTRATION.md",
+      "sha256": "4a06874c265c2be557ede887217bffa0a2f576284ff11147aa8c387e0fad62c2",
+      "version": "1.1.0"
+    },
+    "tasks": [
+      {
+        "id": "D01-rejected-insert-speculative-ids",
+        "sha256": "46ca8137c3ba0ed7f9d378d5cbc50501f787159f59589b263e39058099c67ca3"
+      },
+      {
+        "id": "D02-durable-uninstall",
+        "sha256": "5e998ed6c4839a62cf8b6b7608ba7516cf11309b8ae355129d395eee366a3f3c"
+      },
+      {
+        "id": "P01-blink-simulate-save",
+        "sha256": "ad0f0eeb0c5e56d1a5d3bf1fa5e220a2710233dc2b586a1d4a679660544730a7"
+      },
+      {
+        "id": "P02-legacy-named-net-migration",
+        "sha256": "8116688466fe777b64a9be292073499b4e192dfa669810ec89fb34ee6a9dc76e"
+      },
+      {
+        "id": "P03-library-import-receipt",
+        "sha256": "5a090ec2dc535bf3e6b0c403aecaf17bd9792aa5cffc13c7bf65557098358243"
+      },
+      {
+        "id": "P04-stale-operation-retry",
+        "sha256": "114821d6b9e2e8a89d49dbb0bcdf8bd78f5d5722ce91499cf734228192fe34bf"
+      },
+      {
+        "id": "P05-assembly-capture-insert-undo",
+        "sha256": "28650df1ff4a594adc90f5d66c2e7fbf1fb348a9f97336867a87f4ffbb4767c2"
+      },
+      {
+        "id": "P06-bundle-insert-occupied-hole",
+        "sha256": "8d4b5a0b308f59c16ab0a448b8db15b997de1d1c2c024e91eb4ebcff68cf571e"
+      },
+      {
+        "id": "P07-catalog-deterministic-install",
+        "sha256": "df40437b2b7cd5a818537d50f5dc25169ed8a57436e07a85b6e1bdb9fc54b42e"
+      }
+    ],
+    "transcripts": [
+      {
+        "sha256": "2811c09efabb4d75cb45160c4c7d9e07b7ba37f99a0b8824bedc1f92aa42295d",
+        "task": "D01-rejected-insert-speculative-ids"
+      },
+      {
+        "sha256": "47b7b650140aa37fa10a8e6abf236080195f57cf323ba4337383fe6b8f847c38",
+        "task": "D02-durable-uninstall"
+      },
+      {
+        "sha256": "911f7aa232fbed29038031a2f685034c88c1448cf0b340ff02a0dd8359854462",
+        "task": "P01-blink-simulate-save"
+      },
+      {
+        "sha256": "dd05028439e5622ac93908af1c0bddd051f6bc933a1da06a79b9537503cfa094",
+        "task": "P02-legacy-named-net-migration"
+      },
+      {
+        "sha256": "ce1467c75b16452f5bf5f5a214f26284f414e82702406c0da93abb631bfeeee1",
+        "task": "P03-library-import-receipt"
+      },
+      {
+        "sha256": "0b18551d1996f6ffd25879920c927dec1dea3842a918bd79456df9b96201f35b",
+        "task": "P04-stale-operation-retry"
+      },
+      {
+        "sha256": "6b08e8575363fb97f6e6514b7fd83ef8b407e852b19cd12a5ff58d3a0b958f7c",
+        "task": "P05-assembly-capture-insert-undo"
+      },
+      {
+        "sha256": "2715b73f3f00cccd134791bbcf2fcf1b6c945ff75be9992638cabd3e53649e77",
+        "task": "P06-bundle-insert-occupied-hole"
+      },
+      {
+        "sha256": "34403c7ff105b39388ec41538f40517eac7a1c97a5850bb57180490ada8ba5a2",
+        "task": "P07-catalog-deterministic-install"
+      }
+    ]
+  },
+  "repeats": [
+    {
+      "fingerprint": "04ffaef7a457340d85248df32fc2df7267cc28f90f85111e04c0e05810309989",
+      "index": 1,
+      "tasks": [
+        {
+          "score": "UNKNOWN",
+          "task": "D01-rejected-insert-speculative-ids"
+        },
+        {
+          "score": "UNKNOWN",
+          "task": "D02-durable-uninstall"
+        },
+        {
+          "score": "PASS",
+          "task": "P01-blink-simulate-save"
+        },
+        {
+          "score": "PASS",
+          "task": "P02-legacy-named-net-migration"
+        },
+        {
+          "score": "PASS",
+          "task": "P03-library-import-receipt"
+        },
+        {
+          "score": "PASS",
+          "task": "P04-stale-operation-retry"
+        },
+        {
+          "score": "PASS",
+          "task": "P05-assembly-capture-insert-undo"
+        },
+        {
+          "score": "PASS",
+          "task": "P06-bundle-insert-occupied-hole"
+        },
+        {
+          "score": "PASS",
+          "task": "P07-catalog-deterministic-install"
+        }
+      ]
+    },
+    {
+      "fingerprint": "04ffaef7a457340d85248df32fc2df7267cc28f90f85111e04c0e05810309989",
+      "index": 2,
+      "tasks": [
+        {
+          "score": "UNKNOWN",
+          "task": "D01-rejected-insert-speculative-ids"
+        },
+        {
+          "score": "UNKNOWN",
+          "task": "D02-durable-uninstall"
+        },
+        {
+          "score": "PASS",
+          "task": "P01-blink-simulate-save"
+        },
+        {
+          "score": "PASS",
+          "task": "P02-legacy-named-net-migration"
+        },
+        {
+          "score": "PASS",
+          "task": "P03-library-import-receipt"
+        },
+        {
+          "score": "PASS",
+          "task": "P04-stale-operation-retry"
+        },
+        {
+          "score": "PASS",
+          "task": "P05-assembly-capture-insert-undo"
+        },
+        {
+          "score": "PASS",
+          "task": "P06-bundle-insert-occupied-hole"
+        },
+        {
+          "score": "PASS",
+          "task": "P07-catalog-deterministic-install"
+        }
+      ]
+    }
+  ],
+  "run": {
+    "binary": "/root/Projects/GitHub/designElectronics/.agents/build/pv-integration/designElectronics",
+    "binary_sha256": "493a249f5e989845e5fbc61c1ffee0b3a89de0850322edbb0190472c123d8697",
+    "finished_at": "2026-12-06T09:51:41+0800",
+    "fixtures_root": "/root/Projects/GitHub/designElectronics/.agents/worktrees/pv-t18/benchmarks/protovirtuo",
+    "host": "Linux 6.18.58.1-microsoft-standard-WSL2 x86_64 (Python 3.12.3)",
+    "protocol_version": "2025-06-18",
+    "repeat": 2,
+    "run_id": "run-20261206T0945Z",
+    "runner_sha256": "812ec8ebf5d3361a69f3746c24ccd0dfa7cdab755e9baa145acbcf1a98b88292",
+    "started_at": "2026-12-06T09:51:39+0800",
+    "tasks_dir": "/root/Projects/GitHub/designElectronics/.agents/worktrees/pv-t18/benchmarks/protovirtuo/tasks",
+    "transcripts_dir": "/root/Projects/GitHub/designElectronics/.agents/worktrees/pv-t18/benchmarks/protovirtuo/transcripts"
+  },
+  "schema_version": 1,
+  "scope": "protovirtuo_no_model_replay",
+  "summary": {
+    "by_split": {
+      "dev": {
+        "FAIL": 0,
+        "PASS": 4,
+        "UNKNOWN": 0
+      },
+      "heldout": {
+        "FAIL": 0,
+        "PASS": 3,
+        "UNKNOWN": 2
+      }
+    },
+    "by_track": {
+      "development": {
+        "FAIL": 0,
+        "PASS": 0,
+        "UNKNOWN": 2
+      },
+      "product": {
+        "FAIL": 0,
+        "PASS": 7,
+        "UNKNOWN": 0
+      }
+    },
+    "control_failures": [],
+    "cost_per_passed_task_usd": 0.0,
+    "fail": 0,
+    "pass": 7,
+    "pass_rate": 1.0,
+    "tasks": 9,
+    "total_estimated_model_cost_usd": 0.0,
+    "total_model_calls": 0,
+    "total_wall_seconds": 0.876037,
+    "unknown": 2,
+    "unknown_rate": 0.222222
+  },
+  "task_set_version": "1.1.0",
+  "tasks": [
+    {
+      "acceptance": {
+        "assertions": [
+          {
+            "description": "a rejected preview reports no speculative part IDs",
+            "id": "accept-no-speculative-parts"
+          },
+          {
+            "description": "the occupied preview is still rejected",
+            "id": "accept-still-rejected"
+          },
+          {
+            "description": "the typed occupied-hole code is preserved",
+            "id": "accept-code"
+          },
+          {
+            "description": "the rejected preview still writes nothing",
+            "id": "accept-no-write"
+          },
+          {
+            "description": "the document is still unchanged",
+            "id": "accept-document"
+          }
+        ],
+        "reason": "NO_MODEL_EXECUTION_AUTHORIZED",
+        "requires_model": true,
+        "status": "UNKNOWN"
+      },
+      "assertions": [],
+      "completion_tokens": null,
+      "estimated_model_cost_usd": 0.0,
+      "model_calls": 0,
+      "precondition": [
+        {
+          "actual": false,
+          "description": "the occupied preview is still rejected",
+          "expected": false,
+          "id": "defect-preview-rejected",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.ok",
+          "step": "s2"
+        },
+        {
+          "actual": "ASSEMBLY_HOST_HOLE_OCCUPIED",
+          "description": "the typed occupied-hole code is unchanged",
+          "expected": "ASSEMBLY_HOST_HOLE_OCCUPIED",
+          "id": "defect-code",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.code",
+          "step": "s2"
+        },
+        {
+          "actual": 2,
+          "description": "DEFECT: the rejected preview still reports speculative part IDs",
+          "expected": 1,
+          "id": "defect-speculative-parts",
+          "ok": true,
+          "op": "gte",
+          "path": "$.json.inserted.parts.length",
+          "step": "s2"
+        },
+        {
+          "actual": false,
+          "description": "the rejected preview does not write",
+          "expected": false,
+          "id": "defect-no-write",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.revision.applied",
+          "step": "s2"
+        },
+        {
+          "actual": 3,
+          "description": "the document is unchanged by the rejected preview",
+          "expected": 3,
+          "id": "defect-document",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.parts.length",
+          "step": "s3"
+        }
+      ],
+      "prompt_tokens": null,
+      "replay": {
+        "error": null,
+        "exit_code": null,
+        "ok": true,
+        "stderr_tail": "",
+        "steps": [
+          {
+            "isError": false,
+            "name": "open_design",
+            "seconds": 0.017209,
+            "step": "s1"
+          },
+          {
+            "isError": false,
+            "name": "assembly_bundle_insert",
+            "seconds": 0.003772,
+            "step": "s2"
+          },
+          {
+            "isError": false,
+            "name": "get_design",
+            "seconds": 0.000647,
+            "step": "s3"
+          }
+        ],
+        "steps_expected": 3,
+        "steps_replayed": 3
+      },
+      "rework_iterations": null,
+      "score": "UNKNOWN",
+      "split": "heldout",
+      "task": "D01-rejected-insert-speculative-ids",
+      "track": "development",
+      "unknown_reason": "NO_MODEL_EXECUTION_AUTHORIZED",
+      "wall_seconds": 0.039474
+    },
+    {
+      "acceptance": {
+        "assertions": [
+          {
+            "description": "removing the inactive definition no longer fails",
+            "id": "accept-remove-ok"
+          },
+          {
+            "description": "the durable removal leaves one installed variant",
+            "id": "accept-one-left"
+          },
+          {
+            "description": "the removal publishes a new library revision",
+            "id": "accept-revision"
+          },
+          {
+            "description": "the removed variant is no longer registered",
+            "id": "accept-alt-gone"
+          },
+          {
+            "description": "the remaining active variant is untouched",
+            "id": "accept-led-kept"
+          }
+        ],
+        "reason": "NO_MODEL_EXECUTION_AUTHORIZED",
+        "requires_model": true,
+        "status": "UNKNOWN"
+      },
+      "assertions": [],
+      "completion_tokens": null,
+      "estimated_model_cost_usd": 0.0,
+      "model_calls": 0,
+      "precondition": [
+        {
+          "actual": "committed",
+          "description": "the active led installs",
+          "expected": "committed",
+          "id": "import-led",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.state",
+          "step": "s3"
+        },
+        {
+          "actual": "7734e1dc4e0dab68e7ebc15ab5979076d9c9409df4ea357d9d221e744c945d94",
+          "description": "the active led reference is recorded",
+          "expected": "7734e1dc4e0dab68e7ebc15ab5979076d9c9409df4ea357d9d221e744c945d94",
+          "id": "import-led-hash",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.ref.content_hash",
+          "step": "s3"
+        },
+        {
+          "actual": "54a725250e75d8dee2143e0ecc377193fd99a1647a297963cb7d52f8e584f245",
+          "description": "the conflicting second descriptor validates",
+          "expected": "54a725250e75d8dee2143e0ecc377193fd99a1647a297963cb7d52f8e584f245",
+          "id": "alt-validate",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.ref.content_hash",
+          "step": "s4"
+        },
+        {
+          "actual": "committed",
+          "description": "the second descriptor installs inactive",
+          "expected": "committed",
+          "id": "inactive-install",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.state",
+          "step": "s6"
+        },
+        {
+          "actual": 2,
+          "description": "the inactive install publishes revision 2",
+          "expected": 2,
+          "id": "inactive-revision",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.receipt.after_revision",
+          "step": "s6"
+        },
+        {
+          "actual": 2,
+          "description": "both variants are installed",
+          "expected": 2,
+          "id": "two-installed",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.total",
+          "step": "s7"
+        },
+        {
+          "actual": [
+            false,
+            true
+          ],
+          "description": "one variant is active",
+          "expected": false,
+          "id": "one-active",
+          "ok": true,
+          "op": "contains",
+          "path": "$.json.items[*].active",
+          "step": "s7"
+        },
+        {
+          "actual": true,
+          "description": "DEFECT: removing the inactive definition is refused",
+          "expected": true,
+          "id": "remove-refused",
+          "ok": true,
+          "op": "eq",
+          "path": "$.isError",
+          "step": "s8"
+        },
+        {
+          "actual": "UNINSTALL_REQUIRES_STORE_REMOVAL",
+          "description": "the typed T05 limitation fires",
+          "expected": "UNINSTALL_REQUIRES_STORE_REMOVAL",
+          "id": "remove-code",
+          "ok": true,
+          "op": "eq",
+          "path": "$.structured.issues[0].code",
+          "step": "s8"
+        },
+        {
+          "actual": false,
+          "description": "the refusal performed no removal",
+          "expected": false,
+          "id": "remove-performed",
+          "ok": true,
+          "op": "eq",
+          "path": "$.structured.issues[0].details.performed",
+          "step": "s8"
+        },
+        {
+          "actual": 2,
+          "description": "the refused removal leaves both variants installed",
+          "expected": 2,
+          "id": "still-installed",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.total",
+          "step": "s9"
+        },
+        {
+          "actual": 2,
+          "description": "the refused removal leaves the revision at 2",
+          "expected": 2,
+          "id": "revision-unchanged",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.library.revision",
+          "step": "s9"
+        }
+      ],
+      "prompt_tokens": null,
+      "replay": {
+        "error": null,
+        "exit_code": null,
+        "ok": true,
+        "stderr_tail": "",
+        "steps": [
+          {
+            "isError": false,
+            "name": "library_validate",
+            "seconds": 0.076995,
+            "step": "s1"
+          },
+          {
+            "isError": false,
+            "name": "library_plan_import",
+            "seconds": 0.000707,
+            "step": "s2"
+          },
+          {
+            "isError": false,
+            "name": "library_commit_import",
+            "seconds": 0.018049,
+            "step": "s3"
+          },
+          {
+            "isError": false,
+            "name": "library_validate",
+            "seconds": 0.000521,
+            "step": "s4"
+          },
+          {
+            "isError": false,
+            "name": "library_plan_import",
+            "seconds": 0.00087,
+            "step": "s5"
+          },
+          {
+            "isError": false,
+            "name": "library_commit_import",
+            "seconds": 0.018799,
+            "step": "s6"
+          },
+          {
+            "isError": false,
+            "name": "library_list",
+            "seconds": 0.00057,
+            "step": "s7"
+          },
+          {
+            "isError": true,
+            "name": "library_remove",
+            "seconds": 0.003316,
+            "step": "s8"
+          },
+          {
+            "isError": false,
+            "name": "library_list",
+            "seconds": 0.000652,
+            "step": "s9"
+          }
+        ],
+        "steps_expected": 9,
+        "steps_replayed": 9
+      },
+      "rework_iterations": null,
+      "score": "UNKNOWN",
+      "split": "heldout",
+      "task": "D02-durable-uninstall",
+      "track": "development",
+      "unknown_reason": "NO_MODEL_EXECUTION_AUTHORIZED",
+      "wall_seconds": 0.137394
+    },
+    {
+      "acceptance": null,
+      "assertions": [
+        {
+          "actual": false,
+          "description": "open_design succeeds on the native fixture",
+          "expected": false,
+          "id": "open-ok",
+          "ok": true,
+          "op": "eq",
+          "path": "$.isError",
+          "step": "s1"
+        },
+        {
+          "actual": 7,
+          "description": "the example holds seven parts",
+          "expected": 7,
+          "id": "open-parts",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.parts.length",
+          "step": "s1"
+        },
+        {
+          "actual": 3,
+          "description": "the example has three nets",
+          "expected": 3,
+          "id": "open-nets",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.nets.length",
+          "step": "s1"
+        },
+        {
+          "actual": 7,
+          "description": "get_design reports seven parts",
+          "expected": 7,
+          "id": "design-parts",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.parts.length",
+          "step": "s2"
+        },
+        {
+          "actual": 3,
+          "description": "get_design reports three nets",
+          "expected": 3,
+          "id": "design-nets",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.nets.length",
+          "step": "s2"
+        },
+        {
+          "actual": 3,
+          "description": "all three breadboard connections are physically routed",
+          "expected": 3,
+          "id": "breadboard-routed",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.routing.breadboard.routed",
+          "step": "s2"
+        },
+        {
+          "actual": 3,
+          "description": "the PCB layer still has its three unrouted connections",
+          "expected": 3,
+          "id": "pcb-unrouted",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.routing.pcb.connectionsToRoute",
+          "step": "s2"
+        },
+        {
+          "actual": "sim.simulating",
+          "description": "the simulator runs the circuit",
+          "expected": "sim.simulating",
+          "id": "sim-status",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.status",
+          "step": "s3"
+        },
+        {
+          "actual": 0.7200000286102295,
+          "description": "the Arduino sketch lights LED1",
+          "expected": 0.5,
+          "id": "led-on",
+          "ok": true,
+          "op": "gte",
+          "path": "$.json.ledBrightness.LED1",
+          "step": "s3"
+        },
+        {
+          "actual": 4.731,
+          "description": "the D13 node is driven to a high level",
+          "expected": 4.0,
+          "id": "net-voltage",
+          "ok": true,
+          "op": "gte",
+          "path": "$.json.netVoltages.N19",
+          "step": "s3"
+        },
+        {
+          "actual": 0,
+          "description": "the ground net is 0 V",
+          "expected": 0,
+          "id": "ground-zero",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.netVoltages.GND",
+          "step": "s3"
+        },
+        {
+          "actual": 1,
+          "description": "a fresh path produces the first saved version",
+          "expected": 1,
+          "id": "save-version",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.version",
+          "step": "s4"
+        },
+        {
+          "actual": "First version · 7 parts",
+          "description": "the version note counts all seven parts",
+          "expected": "7 parts",
+          "id": "save-changes",
+          "ok": true,
+          "op": "contains",
+          "path": "$.json.changes",
+          "step": "s4"
+        },
+        {
+          "actual": "/root/Projects/GitHub/designElectronics/.agents/worktrees/pv-t18/benchmarks/protovirtuo/results/run-20261206T0945Z/runs/P01-blink-simulate-save-r1/P01-blink.dez",
+          "description": "save_design wrote a non-empty .dez file",
+          "expected": null,
+          "id": "save-artifact",
+          "ok": true,
+          "op": "file_exists",
+          "path": "$.json.saved",
+          "step": "s4"
+        },
+        {
+          "actual": "/root/Projects/GitHub/designElectronics/.agents/worktrees/pv-t18/benchmarks/protovirtuo/results/run-20261206T0945Z/runs/P01-blink-simulate-save-r1/P01-blink.dez",
+          "description": "the artifact embeds the full library so it reopens offline",
+          "expected": 1000,
+          "id": "save-size",
+          "ok": true,
+          "op": "file_min_bytes",
+          "path": "$.json.saved",
+          "step": "s4"
+        },
+        {
+          "actual": 7,
+          "description": "the saved file reopens with seven parts",
+          "expected": 7,
+          "id": "reopen-parts",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.parts.length",
+          "step": "s5"
+        },
+        {
+          "actual": "/root/Projects/GitHub/designElectronics/.agents/worktrees/pv-t18/benchmarks/protovirtuo/results/run-20261206T0945Z/runs/P01-blink-simulate-save-r1/P01-blink.dez",
+          "description": "get_design reports the reopened artifact path",
+          "expected": {
+            "path": "$.json.saved",
+            "step": "s4",
+            "value": "/root/Projects/GitHub/designElectronics/.agents/worktrees/pv-t18/benchmarks/protovirtuo/results/run-20261206T0945Z/runs/P01-blink-simulate-save-r1/P01-blink.dez"
+          },
+          "id": "reopen-path",
+          "ok": true,
+          "op": "equals_step",
+          "path": "$.json.path",
+          "step": "s6"
+        }
+      ],
+      "completion_tokens": null,
+      "estimated_model_cost_usd": 0.0,
+      "model_calls": 0,
+      "precondition": null,
+      "prompt_tokens": null,
+      "replay": {
+        "error": null,
+        "exit_code": null,
+        "ok": true,
+        "stderr_tail": "i18n: no translation for \"sim.simulating\"\n",
+        "steps": [
+          {
+            "isError": false,
+            "name": "open_design",
+            "seconds": 0.022268,
+            "step": "s1"
+          },
+          {
+            "isError": false,
+            "name": "get_design",
+            "seconds": 0.000962,
+            "step": "s2"
+          },
+          {
+            "isError": false,
+            "name": "simulate",
+            "seconds": 0.007124,
+            "step": "s3"
+          },
+          {
+            "isError": false,
+            "name": "save_design",
+            "seconds": 0.006385,
+            "step": "s4"
+          },
+          {
+            "isError": false,
+            "name": "open_design",
+            "seconds": 0.019385,
+            "step": "s5"
+          },
+          {
+            "isError": false,
+            "name": "get_design",
+            "seconds": 0.000681,
+            "step": "s6"
+          }
+        ],
+        "steps_expected": 6,
+        "steps_replayed": 6
+      },
+      "rework_iterations": null,
+      "score": "PASS",
+      "split": "dev",
+      "task": "P01-blink-simulate-save",
+      "track": "product",
+      "unknown_reason": null,
+      "wall_seconds": 0.069858
+    },
+    {
+      "acceptance": null,
+      "assertions": [
+        {
+          "actual": false,
+          "description": "the legacy file opens on the compatibility path",
+          "expected": false,
+          "id": "legacy-open",
+          "ok": true,
+          "op": "eq",
+          "path": "$.isError",
+          "step": "s1"
+        },
+        {
+          "actual": 2,
+          "description": "two legacy parts resolve",
+          "expected": 2,
+          "id": "legacy-parts",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.parts.length",
+          "step": "s1"
+        },
+        {
+          "actual": 1,
+          "description": "the legacy wire is present",
+          "expected": 1,
+          "id": "legacy-wires",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.wires.length",
+          "step": "s1"
+        },
+        {
+          "actual": 2,
+          "description": "two conductors are reported",
+          "expected": 2,
+          "id": "legacy-nets",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.nets.length",
+          "step": "s2"
+        },
+        {
+          "actual": [
+            "SIGNAL",
+            "N1"
+          ],
+          "description": "the case-folded joined label becomes the SIGNAL net",
+          "expected": "SIGNAL",
+          "id": "legacy-signal",
+          "ok": true,
+          "op": "contains",
+          "path": "$.json.nets[*].net",
+          "step": "s2"
+        },
+        {
+          "actual": [
+            "SIGNAL",
+            "N1"
+          ],
+          "description": "the wire-only join stays a separate net",
+          "expected": "N1",
+          "id": "legacy-wire-net",
+          "ok": true,
+          "op": "contains",
+          "path": "$.json.nets[*].net",
+          "step": "s2"
+        },
+        {
+          "actual": 2,
+          "description": "the SIGNAL net joins the two labelled pins",
+          "expected": 2,
+          "id": "legacy-pins",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.nets[0].pins.length",
+          "step": "s2"
+        },
+        {
+          "actual": 1,
+          "description": "first version of the migrated file",
+          "expected": 1,
+          "id": "save-version",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.version",
+          "step": "s3"
+        },
+        {
+          "actual": "/root/Projects/GitHub/designElectronics/.agents/worktrees/pv-t18/benchmarks/protovirtuo/results/run-20261206T0945Z/runs/P02-legacy-named-net-migration-r1/P02-legacy.dez",
+          "description": "the save writes the native ProtoVirtuo marker",
+          "expected": "\"format\":\"ProtoVirtuo\"",
+          "id": "save-native-marker",
+          "ok": true,
+          "op": "file_contains",
+          "path": "$.json.saved",
+          "step": "s3"
+        },
+        {
+          "actual": "/root/Projects/GitHub/designElectronics/.agents/worktrees/pv-t18/benchmarks/protovirtuo/results/run-20261206T0945Z/runs/P02-legacy-named-net-migration-r1/P02-legacy.dez",
+          "description": "the legacy labels are persisted as native named_nets",
+          "expected": "\"named_nets\"",
+          "id": "save-named-nets",
+          "ok": true,
+          "op": "file_contains",
+          "path": "$.json.saved",
+          "step": "s3"
+        },
+        {
+          "actual": 2,
+          "description": "the migrated file reopens with both parts",
+          "expected": 2,
+          "id": "reopen-parts",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.parts.length",
+          "step": "s4"
+        },
+        {
+          "actual": 2,
+          "description": "the migrated file still has two conductors",
+          "expected": 2,
+          "id": "reopen-nets",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.nets.length",
+          "step": "s5"
+        },
+        {
+          "actual": [
+            "SIGNAL",
+            "N1"
+          ],
+          "description": "the SIGNAL net survived migration",
+          "expected": "SIGNAL",
+          "id": "reopen-signal",
+          "ok": true,
+          "op": "contains",
+          "path": "$.json.nets[*].net",
+          "step": "s5"
+        },
+        {
+          "actual": [
+            "R1.pin1",
+            "R2.pin1"
+          ],
+          "description": "the SIGNAL conductor membership is unchanged by the migration",
+          "expected": {
+            "path": "$.json.nets[0].pins",
+            "step": "s2",
+            "value": [
+              "R1.pin1",
+              "R2.pin1"
+            ]
+          },
+          "id": "partition-preserved",
+          "ok": true,
+          "op": "equals_step",
+          "path": "$.json.nets[0].pins",
+          "step": "s5"
+        }
+      ],
+      "completion_tokens": null,
+      "estimated_model_cost_usd": 0.0,
+      "model_calls": 0,
+      "precondition": null,
+      "prompt_tokens": null,
+      "replay": {
+        "error": null,
+        "exit_code": null,
+        "ok": true,
+        "stderr_tail": "",
+        "steps": [
+          {
+            "isError": false,
+            "name": "open_design",
+            "seconds": 0.005007,
+            "step": "s1"
+          },
+          {
+            "isError": false,
+            "name": "get_design",
+            "seconds": 0.000268,
+            "step": "s2"
+          },
+          {
+            "isError": false,
+            "name": "save_design",
+            "seconds": 0.001648,
+            "step": "s3"
+          },
+          {
+            "isError": false,
+            "name": "open_design",
+            "seconds": 0.00317,
+            "step": "s4"
+          },
+          {
+            "isError": false,
+            "name": "get_design",
+            "seconds": 0.00025,
+            "step": "s5"
+          }
+        ],
+        "steps_expected": 5,
+        "steps_replayed": 5
+      },
+      "rework_iterations": null,
+      "score": "PASS",
+      "split": "dev",
+      "task": "P02-legacy-named-net-migration",
+      "track": "product",
+      "unknown_reason": null,
+      "wall_seconds": 0.021418
+    },
+    {
+      "acceptance": null,
+      "assertions": [
+        {
+          "actual": true,
+          "description": "the descriptor validates",
+          "expected": true,
+          "id": "validate-ok",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.ok",
+          "step": "s1"
+        },
+        {
+          "actual": 0,
+          "description": "no validation errors",
+          "expected": 0,
+          "id": "validate-issues",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.issues.error_count",
+          "step": "s1"
+        },
+        {
+          "actual": "component",
+          "description": "the source is a component",
+          "expected": "component",
+          "id": "validate-kind",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.ref.kind",
+          "step": "s1"
+        },
+        {
+          "actual": "led",
+          "description": "the logical id is preserved",
+          "expected": "led",
+          "id": "validate-id",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.ref.id",
+          "step": "s1"
+        },
+        {
+          "actual": "7734e1dc4e0dab68e7ebc15ab5979076d9c9409df4ea357d9d221e744c945d94",
+          "description": "the normalized reference is a SHA-256",
+          "expected": "^[0-9a-f]{64}$",
+          "id": "validate-hash",
+          "ok": true,
+          "op": "matches",
+          "path": "$.json.ref.content_hash",
+          "step": "s1"
+        },
+        {
+          "actual": "7734e1dc4e0dab68e7ebc15ab5979076d9c9409df4ea357d9d221e744c945d94",
+          "description": "the normalized digest is the content hash",
+          "expected": {
+            "path": "$.json.ref.content_hash",
+            "step": "s1",
+            "value": "7734e1dc4e0dab68e7ebc15ab5979076d9c9409df4ea357d9d221e744c945d94"
+          },
+          "id": "validate-normalized",
+          "ok": true,
+          "op": "equals_step",
+          "path": "$.json.normalized_digest",
+          "step": "s1"
+        },
+        {
+          "actual": 0,
+          "description": "the fresh store starts at revision 0",
+          "expected": 0,
+          "id": "library-empty",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.library.revision",
+          "step": "s2"
+        },
+        {
+          "actual": true,
+          "description": "the import plan is ready",
+          "expected": true,
+          "id": "plan-ready",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.ready",
+          "step": "s3"
+        },
+        {
+          "actual": "pv-plan-41da256dbe43e280c79717014d46a73d79f469903f9edb7d2d9e03f283484b44",
+          "description": "the plan id is bound and opaque",
+          "expected": "^pv-plan-[0-9a-f]{64}$",
+          "id": "plan-id",
+          "ok": true,
+          "op": "matches",
+          "path": "$.json.plan_id",
+          "step": "s3"
+        },
+        {
+          "actual": 0,
+          "description": "a new logical id raises no conflict",
+          "expected": 0,
+          "id": "plan-conflicts",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.conflicts.length",
+          "step": "s3"
+        },
+        {
+          "actual": "7734e1dc4e0dab68e7ebc15ab5979076d9c9409df4ea357d9d221e744c945d94",
+          "description": "the plan binds the validated reference",
+          "expected": {
+            "path": "$.json.ref.content_hash",
+            "step": "s1",
+            "value": "7734e1dc4e0dab68e7ebc15ab5979076d9c9409df4ea357d9d221e744c945d94"
+          },
+          "id": "plan-ref",
+          "ok": true,
+          "op": "equals_step",
+          "path": "$.json.ref.content_hash",
+          "step": "s3"
+        },
+        {
+          "actual": "committed",
+          "description": "the first commit is committed",
+          "expected": "committed",
+          "id": "commit-state",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.state",
+          "step": "s4"
+        },
+        {
+          "actual": false,
+          "description": "the first commit is a fresh execution",
+          "expected": false,
+          "id": "commit-replayed-false",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.replayed",
+          "step": "s4"
+        },
+        {
+          "actual": 1,
+          "description": "the commit advances the library by exactly one revision",
+          "expected": 1,
+          "id": "commit-revision",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.receipt.after_revision",
+          "step": "s4"
+        },
+        {
+          "actual": 0,
+          "description": "the receipt records the bound starting revision",
+          "expected": 0,
+          "id": "commit-before",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.receipt.before_revision",
+          "step": "s4"
+        },
+        {
+          "actual": "7734e1dc4e0dab68e7ebc15ab5979076d9c9409df4ea357d9d221e744c945d94",
+          "description": "the committed reference is the validated one",
+          "expected": {
+            "path": "$.json.ref.content_hash",
+            "step": "s1",
+            "value": "7734e1dc4e0dab68e7ebc15ab5979076d9c9409df4ea357d9d221e744c945d94"
+          },
+          "id": "commit-ref",
+          "ok": true,
+          "op": "equals_step",
+          "path": "$.json.ref.content_hash",
+          "step": "s4"
+        },
+        {
+          "actual": "committed",
+          "description": "the same operation id replays as committed",
+          "expected": "committed",
+          "id": "retry-state",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.state",
+          "step": "s5"
+        },
+        {
+          "actual": true,
+          "description": "the retry is recognised as a replay",
+          "expected": true,
+          "id": "retry-replayed",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.replayed",
+          "step": "s5"
+        },
+        {
+          "actual": 1,
+          "description": "the replay does not advance the library again",
+          "expected": {
+            "path": "$.json.receipt.after_revision",
+            "step": "s4",
+            "value": 1
+          },
+          "id": "retry-no-second-write",
+          "ok": true,
+          "op": "equals_step",
+          "path": "$.json.receipt.after_revision",
+          "step": "s5"
+        },
+        {
+          "actual": 1,
+          "description": "exactly one component is installed",
+          "expected": 1,
+          "id": "list-total",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.total",
+          "step": "s6"
+        },
+        {
+          "actual": 1,
+          "description": "the library revision is one",
+          "expected": 1,
+          "id": "list-revision",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.library.revision",
+          "step": "s6"
+        },
+        {
+          "actual": "7734e1dc4e0dab68e7ebc15ab5979076d9c9409df4ea357d9d221e744c945d94",
+          "description": "the installed reference matches the validated hash",
+          "expected": {
+            "path": "$.json.ref.content_hash",
+            "step": "s1",
+            "value": "7734e1dc4e0dab68e7ebc15ab5979076d9c9409df4ea357d9d221e744c945d94"
+          },
+          "id": "list-ref",
+          "ok": true,
+          "op": "equals_step",
+          "path": "$.json.items[0].ref.content_hash",
+          "step": "s6"
+        }
+      ],
+      "completion_tokens": null,
+      "estimated_model_cost_usd": 0.0,
+      "model_calls": 0,
+      "precondition": null,
+      "prompt_tokens": null,
+      "replay": {
+        "error": null,
+        "exit_code": null,
+        "ok": true,
+        "stderr_tail": "",
+        "steps": [
+          {
+            "isError": false,
+            "name": "library_validate",
+            "seconds": 0.099331,
+            "step": "s1"
+          },
+          {
+            "isError": false,
+            "name": "get_library_settings",
+            "seconds": 0.000574,
+            "step": "s2"
+          },
+          {
+            "isError": false,
+            "name": "library_plan_import",
+            "seconds": 0.00294,
+            "step": "s3"
+          },
+          {
+            "isError": false,
+            "name": "library_commit_import",
+            "seconds": 0.013742,
+            "step": "s4"
+          },
+          {
+            "isError": false,
+            "name": "library_commit_import",
+            "seconds": 0.007341,
+            "step": "s5"
+          },
+          {
+            "isError": false,
+            "name": "library_list",
+            "seconds": 0.00296,
+            "step": "s6"
+          }
+        ],
+        "steps_expected": 6,
+        "steps_replayed": 6
+      },
+      "rework_iterations": null,
+      "score": "PASS",
+      "split": "dev",
+      "task": "P03-library-import-receipt",
+      "track": "product",
+      "unknown_reason": null,
+      "wall_seconds": 0.142191
+    },
+    {
+      "acceptance": null,
+      "assertions": [
+        {
+          "actual": "committed",
+          "description": "the original import commits",
+          "expected": "committed",
+          "id": "first-commit",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.state",
+          "step": "s3"
+        },
+        {
+          "actual": 1,
+          "description": "the original import publishes revision 1",
+          "expected": 1,
+          "id": "first-revision",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.receipt.after_revision",
+          "step": "s3"
+        },
+        {
+          "actual": true,
+          "description": "the second component plans cleanly",
+          "expected": true,
+          "id": "second-plan",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.ready",
+          "step": "s4"
+        },
+        {
+          "actual": "failed",
+          "description": "reusing the operation id for a different plan is a failed transaction",
+          "expected": "failed",
+          "id": "reuse-state",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.state",
+          "step": "s5"
+        },
+        {
+          "actual": false,
+          "description": "the refused reuse changed nothing",
+          "expected": false,
+          "id": "reuse-unchanged",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.changed",
+          "step": "s5"
+        },
+        {
+          "actual": false,
+          "description": "the refused reuse is not a replay",
+          "expected": false,
+          "id": "reuse-not-replayed",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.replayed",
+          "step": "s5"
+        },
+        {
+          "actual": "failed",
+          "description": "the failed receipt is recorded as failed",
+          "expected": "failed",
+          "id": "reuse-receipt",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.receipt.state",
+          "step": "s5"
+        },
+        {
+          "actual": null,
+          "description": "a failed receipt carries no after revision",
+          "expected": "null",
+          "id": "reuse-null-revision",
+          "ok": true,
+          "op": "type",
+          "path": "$.json.receipt.after_revision",
+          "step": "s5"
+        },
+        {
+          "actual": "OPERATION_ID_REUSED",
+          "description": "the documented OPERATION_ID_REUSED guard fires",
+          "expected": "OPERATION_ID_REUSED",
+          "id": "reuse-code",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.issues.issues[0].code",
+          "step": "s5"
+        },
+        {
+          "actual": 1,
+          "description": "the refused reuse did not install the second component",
+          "expected": 1,
+          "id": "library-one-item",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.total",
+          "step": "s6"
+        },
+        {
+          "actual": 1,
+          "description": "the library revision is still one",
+          "expected": 1,
+          "id": "library-revision",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.library.revision",
+          "step": "s6"
+        },
+        {
+          "actual": [
+            "7734e1dc4e0dab68e7ebc15ab5979076d9c9409df4ea357d9d221e744c945d94"
+          ],
+          "description": "the installed component is the original led",
+          "expected": "7734e1dc4e0dab68e7ebc15ab5979076d9c9409df4ea357d9d221e744c945d94",
+          "id": "library-led-only",
+          "ok": true,
+          "op": "contains",
+          "path": "$.json.items[*].ref.content_hash",
+          "step": "s6"
+        },
+        {
+          "actual": [
+            "7734e1dc4e0dab68e7ebc15ab5979076d9c9409df4ea357d9d221e744c945d94"
+          ],
+          "description": "the refused component is absent",
+          "expected": "00c1d4e06973ae3e490c12dbc264bb42046adb1e90929bd0eab1bf2edb7b4182",
+          "id": "library-no-resistor",
+          "ok": true,
+          "op": "not_contains",
+          "path": "$.json.items[*].ref.content_hash",
+          "step": "s6"
+        },
+        {
+          "actual": "committed",
+          "description": "the original operation id still replays as committed",
+          "expected": "committed",
+          "id": "replay-state",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.state",
+          "step": "s7"
+        },
+        {
+          "actual": true,
+          "description": "the original-binding retry is recognised as a replay",
+          "expected": true,
+          "id": "replay-flag",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.replayed",
+          "step": "s7"
+        },
+        {
+          "actual": 1,
+          "description": "the replay does not publish a new revision",
+          "expected": {
+            "path": "$.json.receipt.after_revision",
+            "step": "s3",
+            "value": 1
+          },
+          "id": "replay-no-write",
+          "ok": true,
+          "op": "equals_step",
+          "path": "$.json.receipt.after_revision",
+          "step": "s7"
+        },
+        {
+          "actual": 1,
+          "description": "exactly one component remains installed",
+          "expected": 1,
+          "id": "final-total",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.total",
+          "step": "s8"
+        },
+        {
+          "actual": 1,
+          "description": "the library revision never moved past one",
+          "expected": {
+            "path": "$.json.library.revision",
+            "step": "s6",
+            "value": 1
+          },
+          "id": "final-revision",
+          "ok": true,
+          "op": "equals_step",
+          "path": "$.json.library.revision",
+          "step": "s8"
+        }
+      ],
+      "completion_tokens": null,
+      "estimated_model_cost_usd": 0.0,
+      "model_calls": 0,
+      "precondition": null,
+      "prompt_tokens": null,
+      "replay": {
+        "error": null,
+        "exit_code": null,
+        "ok": true,
+        "stderr_tail": "",
+        "steps": [
+          {
+            "isError": false,
+            "name": "library_validate",
+            "seconds": 0.077367,
+            "step": "s1"
+          },
+          {
+            "isError": false,
+            "name": "library_plan_import",
+            "seconds": 0.001095,
+            "step": "s2"
+          },
+          {
+            "isError": false,
+            "name": "library_commit_import",
+            "seconds": 0.018192,
+            "step": "s3"
+          },
+          {
+            "isError": false,
+            "name": "library_plan_import",
+            "seconds": 0.00074,
+            "step": "s4"
+          },
+          {
+            "isError": false,
+            "name": "library_commit_import",
+            "seconds": 0.004184,
+            "step": "s5"
+          },
+          {
+            "isError": false,
+            "name": "library_list",
+            "seconds": 0.000679,
+            "step": "s6"
+          },
+          {
+            "isError": false,
+            "name": "library_commit_import",
+            "seconds": 0.000729,
+            "step": "s7"
+          },
+          {
+            "isError": false,
+            "name": "library_list",
+            "seconds": 0.000353,
+            "step": "s8"
+          }
+        ],
+        "steps_expected": 8,
+        "steps_replayed": 8
+      },
+      "rework_iterations": null,
+      "score": "PASS",
+      "split": "heldout",
+      "task": "P04-stale-operation-retry",
+      "track": "product",
+      "unknown_reason": null,
+      "wall_seconds": 0.120626
+    },
+    {
+      "acceptance": null,
+      "assertions": [
+        {
+          "actual": 3,
+          "description": "the fixture design holds three parts",
+          "expected": 3,
+          "id": "open-parts",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.parts.length",
+          "step": "s2"
+        },
+        {
+          "actual": 2,
+          "description": "the fixture design holds two wires",
+          "expected": 2,
+          "id": "open-wires",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.wires.length",
+          "step": "s2"
+        },
+        {
+          "actual": true,
+          "description": "the selection captures",
+          "expected": true,
+          "id": "capture-ok",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.ok",
+          "step": "s3"
+        },
+        {
+          "actual": 2,
+          "description": "two selected parts",
+          "expected": 2,
+          "id": "capture-parts",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.summary.parts",
+          "step": "s3"
+        },
+        {
+          "actual": 2,
+          "description": "both joining wires",
+          "expected": 2,
+          "id": "capture-wires",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.summary.wires",
+          "step": "s3"
+        },
+        {
+          "actual": 4,
+          "description": "the four boundary pins become ports",
+          "expected": 4,
+          "id": "capture-ports",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.summary.ports",
+          "step": "s3"
+        },
+        {
+          "actual": 7286,
+          "description": "the canonical bundle is non-trivial",
+          "expected": 1000,
+          "id": "capture-bytes",
+          "ok": true,
+          "op": "gt",
+          "path": "$.json.bundle_bytes",
+          "step": "s3"
+        },
+        {
+          "actual": "fd36be29580fe41b1e07d43149cb18995ccdceb2b999d6c4d9e287d6e7318b84",
+          "description": "the bundle reference matches the checked-in fixture bytes",
+          "expected": "fd36be29580fe41b1e07d43149cb18995ccdceb2b999d6c4d9e287d6e7318b84",
+          "id": "capture-ref",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.bundle.content_hash",
+          "step": "s3"
+        },
+        {
+          "actual": true,
+          "description": "the free-anchor preview validates",
+          "expected": true,
+          "id": "preview-ok",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.ok",
+          "step": "s4"
+        },
+        {
+          "actual": false,
+          "description": "the preview applies nothing",
+          "expected": false,
+          "id": "preview-no-write",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.revision.applied",
+          "step": "s4"
+        },
+        {
+          "actual": 0,
+          "description": "the preview reports the untouched revision",
+          "expected": 0,
+          "id": "preview-before",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.revision.before",
+          "step": "s4"
+        },
+        {
+          "actual": 8,
+          "description": "the preview enumerates the eight objects it would insert",
+          "expected": 8,
+          "id": "preview-objects",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.objects.length",
+          "step": "s4"
+        },
+        {
+          "actual": 2,
+          "description": "the preview enumerates the two inserted parts",
+          "expected": 2,
+          "id": "preview-parts",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.inserted.parts.length",
+          "step": "s4"
+        },
+        {
+          "actual": true,
+          "description": "the previewed conductor partition matches the bundle",
+          "expected": true,
+          "id": "preview-partition",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.partition.matched",
+          "step": "s4"
+        },
+        {
+          "actual": true,
+          "description": "the insertion applies",
+          "expected": true,
+          "id": "apply-ok",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.ok",
+          "step": "s5"
+        },
+        {
+          "actual": true,
+          "description": "the insertion commits exactly one transaction",
+          "expected": true,
+          "id": "apply-checkpoint",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.revision.applied",
+          "step": "s5"
+        },
+        {
+          "actual": 0,
+          "description": "the insertion starts at the reopened revision 0",
+          "expected": 0,
+          "id": "apply-before",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.revision.before",
+          "step": "s5"
+        },
+        {
+          "actual": 1,
+          "description": "the insertion publishes exactly revision 1",
+          "expected": 1,
+          "id": "apply-after",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.revision.after",
+          "step": "s5"
+        },
+        {
+          "actual": "committed",
+          "description": "the insertion receipt is committed",
+          "expected": "committed",
+          "id": "apply-receipt",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.receipt.state",
+          "step": "s5"
+        },
+        {
+          "actual": 0,
+          "description": "the insertion shorted no host nets",
+          "expected": 0,
+          "id": "apply-no-short",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.connection_changes.host_nets_merged",
+          "step": "s5"
+        },
+        {
+          "actual": 5,
+          "description": "the document now holds five parts",
+          "expected": 5,
+          "id": "applied-parts",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.parts.length",
+          "step": "s6"
+        },
+        {
+          "actual": true,
+          "description": "the insertion is undone by its receipt locator",
+          "expected": true,
+          "id": "undo-ok",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.undone",
+          "step": "s7"
+        },
+        {
+          "actual": 2,
+          "description": "undo publishes the next revision instead of rewinding",
+          "expected": 2,
+          "id": "undo-monotonic",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.after_revision",
+          "step": "s7"
+        },
+        {
+          "actual": "op-p05-insert",
+          "description": "undo targets the insertion operation id",
+          "expected": "op-p05-insert",
+          "id": "undo-target",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.locator.operation_id",
+          "step": "s7"
+        },
+        {
+          "actual": 3,
+          "description": "undo removes the inserted parts",
+          "expected": 3,
+          "id": "undone-parts",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.parts.length",
+          "step": "s8"
+        },
+        {
+          "actual": true,
+          "description": "the undo is redone",
+          "expected": true,
+          "id": "redo-ok",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.redone",
+          "step": "s9"
+        },
+        {
+          "actual": 3,
+          "description": "redo publishes a new monotonic revision",
+          "expected": 3,
+          "id": "redo-monotonic",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.after_revision",
+          "step": "s9"
+        },
+        {
+          "actual": 5,
+          "description": "redo restores both inserted parts",
+          "expected": 5,
+          "id": "redone-parts",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.parts.length",
+          "step": "s10"
+        }
+      ],
+      "completion_tokens": null,
+      "estimated_model_cost_usd": 0.0,
+      "model_calls": 0,
+      "precondition": null,
+      "prompt_tokens": null,
+      "replay": {
+        "error": null,
+        "exit_code": null,
+        "ok": true,
+        "stderr_tail": "",
+        "steps": [
+          {
+            "isError": false,
+            "name": "open_design",
+            "seconds": 0.015836,
+            "step": "s1"
+          },
+          {
+            "isError": false,
+            "name": "get_design",
+            "seconds": 0.000367,
+            "step": "s2"
+          },
+          {
+            "isError": false,
+            "name": "assembly_bundle_capture",
+            "seconds": 0.003881,
+            "step": "s3"
+          },
+          {
+            "isError": false,
+            "name": "assembly_bundle_insert",
+            "seconds": 0.012234,
+            "step": "s4"
+          },
+          {
+            "isError": false,
+            "name": "assembly_bundle_insert",
+            "seconds": 0.033874,
+            "step": "s5"
+          },
+          {
+            "isError": false,
+            "name": "get_design",
+            "seconds": 0.000699,
+            "step": "s6"
+          },
+          {
+            "isError": false,
+            "name": "undo_transaction",
+            "seconds": 0.019752,
+            "step": "s7"
+          },
+          {
+            "isError": false,
+            "name": "get_design",
+            "seconds": 0.000731,
+            "step": "s8"
+          },
+          {
+            "isError": false,
+            "name": "redo_transaction",
+            "seconds": 0.015631,
+            "step": "s9"
+          },
+          {
+            "isError": false,
+            "name": "get_design",
+            "seconds": 0.000634,
+            "step": "s10"
+          }
+        ],
+        "steps_expected": 10,
+        "steps_replayed": 10
+      },
+      "rework_iterations": null,
+      "score": "PASS",
+      "split": "dev",
+      "task": "P05-assembly-capture-insert-undo",
+      "track": "product",
+      "unknown_reason": null,
+      "wall_seconds": 0.115672
+    },
+    {
+      "acceptance": null,
+      "assertions": [
+        {
+          "actual": 3,
+          "description": "the fixture design holds three parts",
+          "expected": 3,
+          "id": "open-parts",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.parts.length",
+          "step": "s2"
+        },
+        {
+          "actual": 2,
+          "description": "the fixture design holds two wires",
+          "expected": 2,
+          "id": "open-wires",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.wires.length",
+          "step": "s2"
+        },
+        {
+          "actual": false,
+          "description": "the occupied preview is rejected",
+          "expected": false,
+          "id": "preview-rejected",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.ok",
+          "step": "s3"
+        },
+        {
+          "actual": "ASSEMBLY_HOST_HOLE_OCCUPIED",
+          "description": "the typed occupied-hole code is reported",
+          "expected": "ASSEMBLY_HOST_HOLE_OCCUPIED",
+          "id": "preview-code",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.code",
+          "step": "s3"
+        },
+        {
+          "actual": false,
+          "description": "the preview writes nothing",
+          "expected": false,
+          "id": "preview-no-write",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.revision.applied",
+          "step": "s3"
+        },
+        {
+          "actual": 0,
+          "description": "the preview reports the untouched revision",
+          "expected": 0,
+          "id": "preview-revision",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.revision.before",
+          "step": "s3"
+        },
+        {
+          "actual": 0,
+          "description": "the rejected preview publishes no revision",
+          "expected": 0,
+          "id": "preview-after",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.revision.after",
+          "step": "s3"
+        },
+        {
+          "actual": false,
+          "description": "no conductor partition is accepted",
+          "expected": false,
+          "id": "preview-partition",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.partition.matched",
+          "step": "s3"
+        },
+        {
+          "actual": true,
+          "description": "apply fails instead of overlapping the socket",
+          "expected": true,
+          "id": "apply-error",
+          "ok": true,
+          "op": "eq",
+          "path": "$.isError",
+          "step": "s4"
+        },
+        {
+          "actual": "ASSEMBLY_HOST_HOLE_OCCUPIED",
+          "description": "apply returns the typed occupied-hole error",
+          "expected": "ASSEMBLY_HOST_HOLE_OCCUPIED",
+          "id": "apply-code",
+          "ok": true,
+          "op": "eq",
+          "path": "$.structured.issues[0].code",
+          "step": "s4"
+        },
+        {
+          "actual": 0,
+          "description": "a following preview still sees the same revision",
+          "expected": {
+            "path": "$.json.revision.before",
+            "step": "s3",
+            "value": 0
+          },
+          "id": "unchanged-preview",
+          "ok": true,
+          "op": "equals_step",
+          "path": "$.json.revision.before",
+          "step": "s5"
+        },
+        {
+          "actual": 3,
+          "description": "the document still holds three parts",
+          "expected": 3,
+          "id": "unchanged-parts",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.parts.length",
+          "step": "s6"
+        },
+        {
+          "actual": 2,
+          "description": "the document still holds two wires",
+          "expected": 2,
+          "id": "unchanged-wires",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.wires.length",
+          "step": "s6"
+        },
+        {
+          "actual": 1,
+          "description": "the document still has one net",
+          "expected": 1,
+          "id": "unchanged-nets",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.nets.length",
+          "step": "s6"
+        }
+      ],
+      "completion_tokens": null,
+      "estimated_model_cost_usd": 0.0,
+      "model_calls": 0,
+      "precondition": null,
+      "prompt_tokens": null,
+      "replay": {
+        "error": null,
+        "exit_code": null,
+        "ok": true,
+        "stderr_tail": "",
+        "steps": [
+          {
+            "isError": false,
+            "name": "open_design",
+            "seconds": 0.018156,
+            "step": "s1"
+          },
+          {
+            "isError": false,
+            "name": "get_design",
+            "seconds": 0.000666,
+            "step": "s2"
+          },
+          {
+            "isError": false,
+            "name": "assembly_bundle_insert",
+            "seconds": 0.006265,
+            "step": "s3"
+          },
+          {
+            "isError": true,
+            "name": "assembly_bundle_insert",
+            "seconds": 0.006622,
+            "step": "s4"
+          },
+          {
+            "isError": false,
+            "name": "assembly_bundle_insert",
+            "seconds": 0.006557,
+            "step": "s5"
+          },
+          {
+            "isError": false,
+            "name": "get_design",
+            "seconds": 0.000723,
+            "step": "s6"
+          }
+        ],
+        "steps_expected": 6,
+        "steps_replayed": 6
+      },
+      "rework_iterations": null,
+      "score": "PASS",
+      "split": "heldout",
+      "task": "P06-bundle-insert-occupied-hole",
+      "track": "product",
+      "unknown_reason": null,
+      "wall_seconds": 0.051376
+    },
+    {
+      "acceptance": null,
+      "assertions": [
+        {
+          "actual": "committed",
+          "description": "the led import commits",
+          "expected": "committed",
+          "id": "led-commit",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.state",
+          "step": "s3"
+        },
+        {
+          "actual": "7734e1dc4e0dab68e7ebc15ab5979076d9c9409df4ea357d9d221e744c945d94",
+          "description": "the led keeps its recorded normalized hash",
+          "expected": "7734e1dc4e0dab68e7ebc15ab5979076d9c9409df4ea357d9d221e744c945d94",
+          "id": "led-hash",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.ref.content_hash",
+          "step": "s3"
+        },
+        {
+          "actual": "committed",
+          "description": "the resistor import commits",
+          "expected": "committed",
+          "id": "resistor-commit",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.state",
+          "step": "s5"
+        },
+        {
+          "actual": "00c1d4e06973ae3e490c12dbc264bb42046adb1e90929bd0eab1bf2edb7b4182",
+          "description": "the resistor keeps its recorded normalized hash",
+          "expected": "00c1d4e06973ae3e490c12dbc264bb42046adb1e90929bd0eab1bf2edb7b4182",
+          "id": "resistor-hash",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.ref.content_hash",
+          "step": "s5"
+        },
+        {
+          "actual": "catalog_bundle",
+          "description": "the build result is a catalog bundle",
+          "expected": "catalog_bundle",
+          "id": "build-ref",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.ref.kind",
+          "step": "s6"
+        },
+        {
+          "actual": "a1b3ee79522abf856834901f9630af4765898aa85008febb7cbdb51c14fc9f8d",
+          "description": "the canonical catalog hash is the recorded one",
+          "expected": "a1b3ee79522abf856834901f9630af4765898aa85008febb7cbdb51c14fc9f8d",
+          "id": "build-hash",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.sha256",
+          "step": "s6"
+        },
+        {
+          "actual": true,
+          "description": "the build reports deterministic output",
+          "expected": true,
+          "id": "build-deterministic",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.deterministic",
+          "step": "s6"
+        },
+        {
+          "actual": 2,
+          "description": "the catalog closure holds both components",
+          "expected": 2,
+          "id": "build-closure",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.closure.length",
+          "step": "s6"
+        },
+        {
+          "actual": 5725,
+          "description": "the canonical catalog is non-trivial",
+          "expected": 1000,
+          "id": "build-bytes",
+          "ok": true,
+          "op": "gt",
+          "path": "$.json.bytes",
+          "step": "s6"
+        },
+        {
+          "actual": "a1b3ee79522abf856834901f9630af4765898aa85008febb7cbdb51c14fc9f8d",
+          "description": "a second build produces the same bytes",
+          "expected": {
+            "path": "$.json.sha256",
+            "step": "s6",
+            "value": "a1b3ee79522abf856834901f9630af4765898aa85008febb7cbdb51c14fc9f8d"
+          },
+          "id": "rebuild-hash",
+          "ok": true,
+          "op": "equals_step",
+          "path": "$.json.sha256",
+          "step": "s7"
+        },
+        {
+          "actual": "a1b3ee79522abf856834901f9630af4765898aa85008febb7cbdb51c14fc9f8d",
+          "description": "a second build produces the same reference",
+          "expected": {
+            "path": "$.json.ref.content_hash",
+            "step": "s6",
+            "value": "a1b3ee79522abf856834901f9630af4765898aa85008febb7cbdb51c14fc9f8d"
+          },
+          "id": "rebuild-ref",
+          "ok": true,
+          "op": "equals_step",
+          "path": "$.json.ref.content_hash",
+          "step": "s7"
+        },
+        {
+          "actual": true,
+          "description": "the catalog plan is ready",
+          "expected": true,
+          "id": "analyze-ready",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.ready",
+          "step": "s8"
+        },
+        {
+          "actual": "catalog",
+          "description": "the plan is recognised as a catalog",
+          "expected": "catalog",
+          "id": "analyze-category",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.category",
+          "step": "s8"
+        },
+        {
+          "actual": 0,
+          "description": "the reused closure raises no conflicts",
+          "expected": 0,
+          "id": "analyze-conflicts",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.conflicts.length",
+          "step": "s8"
+        },
+        {
+          "actual": "committed",
+          "description": "the catalog installs",
+          "expected": "committed",
+          "id": "install-state",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.state",
+          "step": "s9"
+        },
+        {
+          "actual": 3,
+          "description": "the install publishes revision 3",
+          "expected": 3,
+          "id": "install-revision",
+          "ok": true,
+          "op": "eq",
+          "path": "$.json.receipt.after_revision",
+          "step": "s9"
+        },
+        {
+          "actual": "a1b3ee79522abf856834901f9630af4765898aa85008febb7cbdb51c14fc9f8d",
+          "description": "the exported bytes hash to the built hash",
+          "expected": {
+            "path": "$.json.sha256",
+            "step": "s6",
+            "value": "a1b3ee79522abf856834901f9630af4765898aa85008febb7cbdb51c14fc9f8d"
+          },
+          "id": "export-hash",
+          "ok": true,
+          "op": "equals_step",
+          "path": "$.json.sha256",
+          "step": "s10"
+        },
+        {
+          "actual": 5725,
+          "description": "the exported byte count matches the build",
+          "expected": {
+            "path": "$.json.bytes",
+            "step": "s6",
+            "value": 5725
+          },
+          "id": "export-bytes",
+          "ok": true,
+          "op": "equals_step",
+          "path": "$.json.bytes",
+          "step": "s10"
+        },
+        {
+          "actual": "{\"format\":\"protovirtuo-bundle\",\"kind\":\"catalog\",\"members\":[{\"content_hash\":\"7734e1dc4e0dab68e7ebc15ab5979076d9c9409df4ea357d9d221e744c945d94\",\"id\":\"led\",\"kind\":\"component\",\"variant\":\"default\"},{\"content_hash\":\"00c1d4e06973ae3e490c12dbc264bb42046adb1e90929bd0eab1bf2edb7b4182\",\"id\":\"resistor\",\"kind\":\"component\",\"variant\":\"default\"}],\"meta\":{\"id\":\"starter-kit\",\"name\":\"Starter kit\",\"version\":\"1.0.0\"},\"resources\":[{\"content_hash\":\"7734e1dc4e0dab68e7ebc15ab5979076d9c9409df4ea357d9d221e744c945d94\",\"document\":{\"compatibility\":{\"legacy_type\":\"led\"},\"format\":\"ProtoVirtuo-part\",\"meta\":{\"category\":\"Core\",\"id\":\"led\",\"name\":\"Red LED\",\"source\":\"builtin\"},\"part\":{\"buses\":[],\"category\":\"Core\",\"description\":\"Light-emitting diode. The longer leg (anode, +) goes to the positive side; always use a series resistor.\",\"graphics\":{\"breadboard\":[{\"a\":[0,-150],\"b\":[0,0],\"k\":\"line\",\"stroke\":\"#a0a0a5\",\"w\":16},{\"k\":\"poly\",\"pts\":[[100,-150],[100,-90],[135,-60],[100,-30],[100,0]],\"stroke\":\"#a0a0a5\",\"w\":16},{\"a\":[-50,-320],\"b\":[150,-150],\"fill\":\"#eb2828d8\",\"k\":\"rect\",\"tag\":1},{\"c\":[50,-320],\"fill\":\"#eb2828d8\",\"k\":\"circle\",\"r\":100,\"tag\":1},{\"a\":[-68,-175],\"b\":[168,-149],\"fill\":\"#a41c1c\",\"k\":\"rect\",\"r\":6},{\"a\":[-5,-360],\"b\":[20,-240],\"fill\":\"#ffffff5a\",\"k\":\"rect\",\"r\":10}],\"pcb\":[{\"a0\":30,\"a1\":330,\"c\":[50,0],\"k\":\"arc\",\"r\":120,\"stroke\":\"#ffffff\",\"w\":10},{\"a\":[153.9199981689453,-60],\"b\":[153.9199981689453,60],\"k\":\"line\",\"stroke\":\"#ffffff\",\"w\":10}],\"schematic\":[{\"a\":[0,0],\"b\":[100,0],\"k\":\"line\",\"stroke\":\"#1e1e1e\",\"w\":10},{\"a\":[200,0],\"b\":[300,0],\"k\":\"line\",\"stroke\":\"#1e1e1e\",\"w\":10},{\"fill\":\"#ffffff\",\"k\":\"poly\",\"pts\":[[100,-60],[100,60],[200,0]],\"stroke\":\"#1e1e1e\",\"w\":10},{\"a\":[200,-60],\"b\":[200,60],\"k\":\"line\",\"stroke\":\"#1e1e1e\",\"w\":10},{\"a\":[130,-80],\"b\":[180,-130],\"k\":\"line\",\"stroke\":\"#1e1e1e\",\"w\":8},{\"a\":[170,-70],\"b\":[220,-120],\"k\":\"line\",\"stroke\":\"#1e1e1e\",\"w\":8},{\"fill\":\"#1e1e1e\",\"k\":\"poly\",\"pts\":[[185,-135],[173.33274841308594,-104.24085235595703],[154.24085998535156,-123.3327407836914]]},{\"fill\":\"#1e1e1e\",\"k\":\"poly\",\"pts\":[[225,-125],[213.33274841308594,-94.24085235595703],[194.24085998535156,-113.3327407836914]]}]},\"holes\":[],\"labelPrefix\":\"LED\",\"pins\":[{\"breadboard\":[0,0],\"drill\":38,\"id\":\"cathode\",\"name\":\"cathode (−)\",\"pad\":70,\"pcb\":[0,0],\"schematic\":[300,0],\"square\":true},{\"breadboard\":[100,0],\"drill\":38,\"id\":\"anode\",\"name\":\"anode (+)\",\"pad\":70,\"pcb\":[100,0],\"schematic\":[0,0]}],\"properties\":{\"color\":\"Red\",\"package\":\"5 mm [THT]\"},\"propertyDefs\":[{\"key\":\"color\",\"label\":\"Color\",\"options\":[\"Red\",\"Green\",\"Blue\",\"Yellow\",\"White\",\"Orange\"]},{\"key\":\"package\",\"label\":\"Package\",\"options\":[\"5 mm [THT]\",\"3 mm [THT]\",\"0603 [SMD]\",\"0805 [SMD]\",\"1206 [SMD]\"]}],\"silkscreen\":\"Red LED\",\"sim\":\"led\",\"title\":\"Red LED\",\"type\":\"led\",\"valueProp\":\"color\",\"views\":[\"breadboard\",\"schematic\",\"pcb\"]},\"variant\":{\"id\":\"default\"},\"version\":3},\"id\":\"led\",\"kind\":\"component\",\"variant\":\"default\"},{\"content_hash\":\"00c1d4e06973ae3e490c12dbc264bb42046adb1e90929bd0eab1bf2edb7b4182\",\"document\":{\"compatibility\":{\"legacy_type\":\"resistor\"},\"format\":\"ProtoVirtuo-part\",\"meta\":{\"category\":\"Core\",\"id\":\"resistor\",\"name\":\"Resistor\",\"source\":\"builtin\"},\"part\":{\"buses\":[],\"category\":\"Core\",\"description\":\"A resistor limits current. Edit the resistance in the Inspector; the color bands update automatically. Choose 3, 4, 5 or 6 bands.\",\"graphics\":{\"breadboard\":[{\"a\":[0,0],\"b\":[110,0],\"k\":\"line\",\"stroke\":\"#a0a0a5\",\"w\":18},{\"a\":[290,0],\"b\":[400,0],\"k\":\"line\",\"stroke\":\"#a0a0a5\",\"w\":18},{\"c\":[115,0],\"fill\":\"#dec896\",\"k\":\"circle\",\"r\":46,\"stroke\":\"#aa915f\",\"w\":6},{\"c\":[285,0],\"fill\":\"#dec896\",\"k\":\"circle\",\"r\":46,\"stroke\":\"#aa915f\",\"w\":6},{\"a\":[115,-38],\"b\":[285,38],\"fill\":\"#dec896\",\"k\":\"rect\"},{\"a\":[115,-38],\"b\":[285,-38],\"k\":\"line\",\"stroke\":\"#aa915f\",\"w\":6},{\"a\":[115,38],\"b\":[285,38],\"k\":\"line\",\"stroke\":\"#aa915f\",\"w\":6},{\"a\":[125.19999694824219,-46],\"b\":[140.5,46],\"fill\":\"#d21e1e\",\"k\":\"rect\"},{\"a\":[147.3000030517578,-38],\"b\":[162.60000610351562,38],\"fill\":\"#d21e1e\",\"k\":\"rect\"},{\"a\":[169.39999389648438,-38],\"b\":[184.6999969482422,38],\"fill\":\"#78461e\",\"k\":\"rect\"},{\"a\":[259.5,-38],\"b\":[274.79998779296875,38],\"fill\":\"#c8a028\",\"k\":\"rect\"}],\"pcb\":[{\"a\":[70,-45],\"b\":[330,45],\"k\":\"rect\",\"stroke\":\"#ffffff\",\"w\":10}],\"schematic\":[{\"a\":[0,0],\"b\":[100,0],\"k\":\"line\",\"stroke\":\"#1e1e1e\",\"w\":10},{\"a\":[300,0],\"b\":[400,0],\"k\":\"line\",\"stroke\":\"#1e1e1e\",\"w\":10},{\"k\":\"poly\",\"pts\":[[100,0],[116.66666412353516,-40],[150,40],[183.3333282470703,-40],[216.66665649414062,40],[250,-40],[283.33331298828125,40],[300,0]],\"stroke\":\"#1e1e1e\",\"w\":10}]},\"holes\":[],\"labelPrefix\":\"R\",\"pins\":[{\"breadboard\":[0,0],\"drill\":38,\"id\":\"pin0\",\"name\":\"Pin 0\",\"pad\":70,\"pcb\":[0,0],\"schematic\":[0,0]},{\"breadboard\":[400,0],\"drill\":38,\"id\":\"pin1\",\"name\":\"Pin 1\",\"pad\":70,\"pcb\":[400,0],\"schematic\":[400,0]}],\"properties\":{\"bands\":\"4\",\"package\":\"Axial [THT]\",\"power\":\"1/4W\",\"resistance\":\"220Ω\",\"tempco\":\"100ppm\",\"tolerance\":\"±5%\"},\"propertyDefs\":[{\"key\":\"resistance\",\"label\":\"Resistance\",\"options\":[\"100Ω\",\"220Ω\",\"330Ω\",\"470Ω\",\"1kΩ\",\"2.2kΩ\",\"4.7kΩ\",\"10kΩ\",\"47kΩ\",\"100kΩ\",\"1MΩ\"]},{\"key\":\"bands\",\"label\":\"Color bands\",\"options\":[\"3\",\"4\",\"5\",\"6\"]},{\"key\":\"power\",\"label\":\"Power\",\"options\":[\"1/8W\",\"1/4W\",\"1/2W\",\"1W\"]},{\"key\":\"tolerance\",\"label\":\"Tolerance\",\"options\":[\"±0.05%\",\"±0.1%\",\"±0.25%\",\"±0.5%\",\"±1%\",\"±2%\",\"±5%\",\"±10%\",\"±20%\"]},{\"key\":\"package\",\"label\":\"Package\",\"options\":[\"Axial [THT]\",\"0402 [SMD]\",\"0603 [SMD]\",\"0805 [SMD]\",\"1206 [SMD]\",\"1210 [SMD]\",\"2512 [SMD]\"]}],\"silkscreen\":\"Resistor\",\"sim\":\"resistor\",\"title\":\"Resistor\",\"type\":\"resistor\",\"valueProp\":\"resistance\",\"views\":[\"breadboard\",\"schematic\",\"pcb\"]},\"variant\":{\"id\":\"default\"},\"version\":3},\"id\":\"resistor\",\"kind\":\"component\",\"variant\":\"default\"}],\"variant\":{\"id\":\"default\"},\"version\":1}",
+          "description": "the exported canonical bytes are identical",
+          "expected": {
+            "path": "$.json.content",
+            "step": "s6",
+            "value": "{\"format\":\"protovirtuo-bundle\",\"kind\":\"catalog\",\"members\":[{\"content_hash\":\"7734e1dc4e0dab68e7ebc15ab5979076d9c9409df4ea357d9d221e744c945d94\",\"id\":\"led\",\"kind\":\"component\",\"variant\":\"default\"},{\"content_hash\":\"00c1d4e06973ae3e490c12dbc264bb42046adb1e90929bd0eab1bf2edb7b4182\",\"id\":\"resistor\",\"kind\":\"component\",\"variant\":\"default\"}],\"meta\":{\"id\":\"starter-kit\",\"name\":\"Starter kit\",\"version\":\"1.0.0\"},\"resources\":[{\"content_hash\":\"7734e1dc4e0dab68e7ebc15ab5979076d9c9409df4ea357d9d221e744c945d94\",\"document\":{\"compatibility\":{\"legacy_type\":\"led\"},\"format\":\"ProtoVirtuo-part\",\"meta\":{\"category\":\"Core\",\"id\":\"led\",\"name\":\"Red LED\",\"source\":\"builtin\"},\"part\":{\"buses\":[],\"category\":\"Core\",\"description\":\"Light-emitting diode. The longer leg (anode, +) goes to the positive side; always use a series resistor.\",\"graphics\":{\"breadboard\":[{\"a\":[0,-150],\"b\":[0,0],\"k\":\"line\",\"stroke\":\"#a0a0a5\",\"w\":16},{\"k\":\"poly\",\"pts\":[[100,-150],[100,-90],[135,-60],[100,-30],[100,0]],\"stroke\":\"#a0a0a5\",\"w\":16},{\"a\":[-50,-320],\"b\":[150,-150],\"fill\":\"#eb2828d8\",\"k\":\"rect\",\"tag\":1},{\"c\":[50,-320],\"fill\":\"#eb2828d8\",\"k\":\"circle\",\"r\":100,\"tag\":1},{\"a\":[-68,-175],\"b\":[168,-149],\"fill\":\"#a41c1c\",\"k\":\"rect\",\"r\":6},{\"a\":[-5,-360],\"b\":[20,-240],\"fill\":\"#ffffff5a\",\"k\":\"rect\",\"r\":10}],\"pcb\":[{\"a0\":30,\"a1\":330,\"c\":[50,0],\"k\":\"arc\",\"r\":120,\"stroke\":\"#ffffff\",\"w\":10},{\"a\":[153.9199981689453,-60],\"b\":[153.9199981689453,60],\"k\":\"line\",\"stroke\":\"#ffffff\",\"w\":10}],\"schematic\":[{\"a\":[0,0],\"b\":[100,0],\"k\":\"line\",\"stroke\":\"#1e1e1e\",\"w\":10},{\"a\":[200,0],\"b\":[300,0],\"k\":\"line\",\"stroke\":\"#1e1e1e\",\"w\":10},{\"fill\":\"#ffffff\",\"k\":\"poly\",\"pts\":[[100,-60],[100,60],[200,0]],\"stroke\":\"#1e1e1e\",\"w\":10},{\"a\":[200,-60],\"b\":[200,60],\"k\":\"line\",\"stroke\":\"#1e1e1e\",\"w\":10},{\"a\":[130,-80],\"b\":[180,-130],\"k\":\"line\",\"stroke\":\"#1e1e1e\",\"w\":8},{\"a\":[170,-70],\"b\":[220,-120],\"k\":\"line\",\"stroke\":\"#1e1e1e\",\"w\":8},{\"fill\":\"#1e1e1e\",\"k\":\"poly\",\"pts\":[[185,-135],[173.33274841308594,-104.24085235595703],[154.24085998535156,-123.3327407836914]]},{\"fill\":\"#1e1e1e\",\"k\":\"poly\",\"pts\":[[225,-125],[213.33274841308594,-94.24085235595703],[194.24085998535156,-113.3327407836914]]}]},\"holes\":[],\"labelPrefix\":\"LED\",\"pins\":[{\"breadboard\":[0,0],\"drill\":38,\"id\":\"cathode\",\"name\":\"cathode (−)\",\"pad\":70,\"pcb\":[0,0],\"schematic\":[300,0],\"square\":true},{\"breadboard\":[100,0],\"drill\":38,\"id\":\"anode\",\"name\":\"anode (+)\",\"pad\":70,\"pcb\":[100,0],\"schematic\":[0,0]}],\"properties\":{\"color\":\"Red\",\"package\":\"5 mm [THT]\"},\"propertyDefs\":[{\"key\":\"color\",\"label\":\"Color\",\"options\":[\"Red\",\"Green\",\"Blue\",\"Yellow\",\"White\",\"Orange\"]},{\"key\":\"package\",\"label\":\"Package\",\"options\":[\"5 mm [THT]\",\"3 mm [THT]\",\"0603 [SMD]\",\"0805 [SMD]\",\"1206 [SMD]\"]}],\"silkscreen\":\"Red LED\",\"sim\":\"led\",\"title\":\"Red LED\",\"type\":\"led\",\"valueProp\":\"color\",\"views\":[\"breadboard\",\"schematic\",\"pcb\"]},\"variant\":{\"id\":\"default\"},\"version\":3},\"id\":\"led\",\"kind\":\"component\",\"variant\":\"default\"},{\"content_hash\":\"00c1d4e06973ae3e490c12dbc264bb42046adb1e90929bd0eab1bf2edb7b4182\",\"document\":{\"compatibility\":{\"legacy_type\":\"resistor\"},\"format\":\"ProtoVirtuo-part\",\"meta\":{\"category\":\"Core\",\"id\":\"resistor\",\"name\":\"Resistor\",\"source\":\"builtin\"},\"part\":{\"buses\":[],\"category\":\"Core\",\"description\":\"A resistor limits current. Edit the resistance in the Inspector; the color bands update automatically. Choose 3, 4, 5 or 6 bands.\",\"graphics\":{\"breadboard\":[{\"a\":[0,0],\"b\":[110,0],\"k\":\"line\",\"stroke\":\"#a0a0a5\",\"w\":18},{\"a\":[290,0],\"b\":[400,0],\"k\":\"line\",\"stroke\":\"#a0a0a5\",\"w\":18},{\"c\":[115,0],\"fill\":\"#dec896\",\"k\":\"circle\",\"r\":46,\"stroke\":\"#aa915f\",\"w\":6},{\"c\":[285,0],\"fill\":\"#dec896\",\"k\":\"circle\",\"r\":46,\"stroke\":\"#aa915f\",\"w\":6},{\"a\":[115,-38],\"b\":[285,38],\"fill\":\"#dec896\",\"k\":\"rect\"},{\"a\":[115,-38],\"b\":[285,-38],\"k\":\"line\",\"stroke\":\"#aa915f\",\"w\":6},{\"a\":[115,38],\"b\":[285,38],\"k\":\"line\",\"stroke\":\"#aa915f\",\"w\":6},{\"a\":[125.19999694824219,-46],\"b\":[140.5,46],\"fill\":\"#d21e1e\",\"k\":\"rect\"},{\"a\":[147.3000030517578,-38],\"b\":[162.60000610351562,38],\"fill\":\"#d21e1e\",\"k\":\"rect\"},{\"a\":[169.39999389648438,-38],\"b\":[184.6999969482422,38],\"fill\":\"#78461e\",\"k\":\"rect\"},{\"a\":[259.5,-38],\"b\":[274.79998779296875,38],\"fill\":\"#c8a028\",\"k\":\"rect\"}],\"pcb\":[{\"a\":[70,-45],\"b\":[330,45],\"k\":\"rect\",\"stroke\":\"#ffffff\",\"w\":10}],\"schematic\":[{\"a\":[0,0],\"b\":[100,0],\"k\":\"line\",\"stroke\":\"#1e1e1e\",\"w\":10},{\"a\":[300,0],\"b\":[400,0],\"k\":\"line\",\"stroke\":\"#1e1e1e\",\"w\":10},{\"k\":\"poly\",\"pts\":[[100,0],[116.66666412353516,-40],[150,40],[183.3333282470703,-40],[216.66665649414062,40],[250,-40],[283.33331298828125,40],[300,0]],\"stroke\":\"#1e1e1e\",\"w\":10}]},\"holes\":[],\"labelPrefix\":\"R\",\"pins\":[{\"breadboard\":[0,0],\"drill\":38,\"id\":\"pin0\",\"name\":\"Pin 0\",\"pad\":70,\"pcb\":[0,0],\"schematic\":[0,0]},{\"breadboard\":[400,0],\"drill\":38,\"id\":\"pin1\",\"name\":\"Pin 1\",\"pad\":70,\"pcb\":[400,0],\"schematic\":[400,0]}],\"properties\":{\"bands\":\"4\",\"package\":\"Axial [THT]\",\"power\":\"1/4W\",\"resistance\":\"220Ω\",\"tempco\":\"100ppm\",\"tolerance\":\"±5%\"},\"propertyDefs\":[{\"key\":\"resistance\",\"label\":\"Resistance\",\"options\":[\"100Ω\",\"220Ω\",\"330Ω\",\"470Ω\",\"1kΩ\",\"2.2kΩ\",\"4.7kΩ\",\"10kΩ\",\"47kΩ\",\"100kΩ\",\"1MΩ\"]},{\"key\":\"bands\",\"label\":\"Color bands\",\"options\":[\"3\",\"4\",\"5\",\"6\"]},{\"key\":\"power\",\"label\":\"Power\",\"options\":[\"1/8W\",\"1/4W\",\"1/2W\",\"1W\"]},{\"key\":\"tolerance\",\"label\":\"Tolerance\",\"options\":[\"±0.05%\",\"±0.1%\",\"±0.25%\",\"±0.5%\",\"±1%\",\"±2%\",\"±5%\",\"±10%\",\"±20%\"]},{\"key\":\"package\",\"label\":\"Package\",\"options\":[\"Axial [THT]\",\"0402 [SMD]\",\"0603 [SMD]\",\"0805 [SMD]\",\"1206 [SMD]\",\"1210 [SMD]\",\"2512 [SMD]\"]}],\"silkscreen\":\"Resistor\",\"sim\":\"resistor\",\"title\":\"Resistor\",\"type\":\"resistor\",\"valueProp\":\"resistance\",\"views\":[\"breadboard\",\"schematic\",\"pcb\"]},\"variant\":{\"id\":\"default\"},\"version\":3},\"id\":\"resistor\",\"kind\":\"component\",\"variant\":\"default\"}],\"variant\":{\"id\":\"default\"},\"version\":1}"
+          },
+          "id": "export-content",
+          "ok": true,
+          "op": "equals_step",
+          "path": "$.json.content",
+          "step": "s10"
+        }
+      ],
+      "completion_tokens": null,
+      "estimated_model_cost_usd": 0.0,
+      "model_calls": 0,
+      "precondition": null,
+      "prompt_tokens": null,
+      "replay": {
+        "error": null,
+        "exit_code": null,
+        "ok": true,
+        "stderr_tail": "",
+        "steps": [
+          {
+            "isError": false,
+            "name": "library_validate",
+            "seconds": 0.084098,
+            "step": "s1"
+          },
+          {
+            "isError": false,
+            "name": "library_plan_import",
+            "seconds": 0.000899,
+            "step": "s2"
+          },
+          {
+            "isError": false,
+            "name": "library_commit_import",
+            "seconds": 0.018867,
+            "step": "s3"
+          },
+          {
+            "isError": false,
+            "name": "library_plan_import",
+            "seconds": 0.001052,
+            "step": "s4"
+          },
+          {
+            "isError": false,
+            "name": "library_commit_import",
+            "seconds": 0.018196,
+            "step": "s5"
+          },
+          {
+            "isError": false,
+            "name": "catalog_bundle_build",
+            "seconds": 0.002528,
+            "step": "s6"
+          },
+          {
+            "isError": false,
+            "name": "catalog_bundle_build",
+            "seconds": 0.005899,
+            "step": "s7"
+          },
+          {
+            "isError": false,
+            "name": "catalog_bundle_analyze",
+            "seconds": 0.001738,
+            "step": "s8"
+          },
+          {
+            "isError": false,
+            "name": "catalog_bundle_install",
+            "seconds": 0.020251,
+            "step": "s9"
+          },
+          {
+            "isError": false,
+            "name": "catalog_bundle_export",
+            "seconds": 0.003228,
+            "step": "s10"
+          }
+        ],
+        "steps_expected": 10,
+        "steps_replayed": 10
+      },
+      "rework_iterations": null,
+      "score": "PASS",
+      "split": "heldout",
+      "task": "P07-catalog-deterministic-install",
+      "track": "product",
+      "unknown_reason": null,
+      "wall_seconds": 0.178028
+    }
+  ],
+  "validation": {
+    "errors": [],
+    "tasks": 9,
+    "warnings": []
+  },
+  "verdict": {
+    "failures": [],
+    "no_model": {
+      "estimated_model_cost_usd": 0.0,
+      "forbidden_modules_loaded": [],
+      "model_calls": 0
+    },
+    "ok": true
+  }
+}

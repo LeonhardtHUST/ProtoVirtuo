@@ -10,11 +10,22 @@
 #include "image.h"
 #include "json.h"
 #include "partlib.h"
+#include "document_resources.h"
 
-constexpr const char* kFileFormat = "designElectronics";
-constexpr int kFileVersion = 3;  // 2 adds "annos"; 3 adds part "group" (hierarchy levels)
+constexpr const char* kFileFormat = pv::kProjectFormat;
+constexpr int kFileVersion = pv::kProjectVersion;
 constexpr const char* kFileExt = ".dez";
-constexpr const char* kAppVersion = "0.8.7";
+constexpr const char* kAppVersion = "0.9.0";
+
+// A user-given name on one pin. Pins that carry the same name are one net even
+// without a wire between them — a schematic-style net label. Names are matched
+// case-insensitively and merge with the named-net parts (GND / VCC symbols), so a
+// pin labelled "gnd" really joins the ground net; the symbol keeps its own spelling.
+struct NetLabel {
+    int part = -1, pin = -1;
+    std::string name;
+    pv::NetScope scope{};
+};
 
 struct PartInst {
     int id = 0;
@@ -23,18 +34,20 @@ struct PartInst {
     std::string label;    // R1, LED2, ...
     Xform place[NUM_VIEWS];
     PartDefPtr def;
+    pv::ResourceSnapshot definition; // immutable exact identity and wire descriptor
+    pv::NetScope netScope;
     std::string code;     // program running on a microcontroller board (Arduino sketch)
     unsigned hidden = 0;  // bit per view: hidden there (visual only — still connected, simulated, exported)
     bool locked = false;  // can't be moved, rotated or deleted
     int group = 0;        // hierarchy group (0 = none); a group's parts share one level
     bool hiddenIn(int v) const { return (hidden >> v) & 1u; }
 
-    void refresh() { def = getPartDef(type, props); }
-    std::string prop(const std::string& k) const {
-        auto m = mergedProps(type, props);
-        auto it = m.find(k);
-        return it == m.end() ? std::string() : it->second;
-    }
+    // Unbound classic editor parts can resolve their initial geometry from the palette.
+    // Opened/explicitly bound instances never rebind to a mutable global default.
+    void refresh() { if (!definition) def = getPartDef(type, props); }
+    Props effectiveProps() const;
+    std::string prop(const std::string& k) const;
+    bool bindDefinition(const pv::DocumentDefinition& exact);
     // What is printed next to the part on the PCB silkscreen: reference + value, so
     // changing the value in the Inspector changes the ink too.
     std::string silkLabel() const {
@@ -52,7 +65,9 @@ struct PartInst {
 struct WireEnd {
     int part = -1;  // part id the end is attached to (-1 = free)
     int pin = -1;   // pin index on that part
+    int junction = 0;
     bool attached() const { return part >= 0 && pin >= 0; }
+    bool free() const { return !attached() && junction == 0; }
 };
 
 enum Layer { TOP = 0, BOTTOM = 1 };
@@ -71,6 +86,27 @@ struct Wire {
 
 // Default note text size in world units (the note is drawn at textSize * zoom).
 // kNoteTextSize itself lives in anno.h, which notes and annotations share.
+
+struct Junction {
+    int id = 0, view = BB;
+    Vec2 at;
+    unsigned layers = 0; // bit per PCB layer; two bits requires explicit via
+};
+
+struct DocumentPort {
+    int id = 0;
+    std::string name;
+    WireEnd pin;
+    int wire = 0, end = 0;
+};
+
+struct AssemblyInstance {
+    int id = 0;
+    // Independent of display groups, in ObjectKind order.
+    enum ObjectKind { Parts, Wires, Notes, Annotations, Junctions, Ports, Count };
+    std::vector<int> members[Count];
+    std::vector<std::string> scopeIds;
+};
 
 struct Note {
     int id = 0;
@@ -100,6 +136,7 @@ struct GitLink {
 
 class Document {
 public:
+    Document();
     std::string uid;         // stable id of the design (local version history follows it)
     GitLink git;
     std::string title = "Untitled";
@@ -110,18 +147,24 @@ public:
     std::vector<Wire> wires;
     std::vector<Note> notes;
     std::vector<Anno> annos;   // markup drawn over the design (never connected)
+    // Named nets: every entry names one pin. Equal names are logically connected
+    // (no wire needed) and merge with the netProp names of GND/VCC-style parts.
+    std::vector<NetLabel> netLabels;
+    std::vector<Junction> junctions;
+    std::vector<DocumentPort> ports;
+    std::vector<AssemblyInstance> assemblyInstances;
     // Pictures used by image annotations, keyed by their content hash (imageKey).
     // Immutable in a session: importing the same picture twice stores it once.
-    // Saved with the design (only the entries an annotation still points at), but
-    // never into an undo snapshot — see Document::toJson.
+    // Full, compact, and undo payloads carry the entries their annotations reference.
     std::map<std::string, ImageBlob> images;
     DesignRules rules;
     int revision = 0;        // bumped on every change, used for caches
     int nextGroup = 1;       // hierarchy group ids (0 = not grouped)
 
     void clear();
-    int newId() { return nextId++; }
-    int newGroupId() { return nextGroup++; }
+    static constexpr int kMaxObjectId = 2147483646;
+    int newId();
+    int newGroupId();
 
     PartInst* part(int id);
     const PartInst* part(int id) const;
@@ -135,9 +178,7 @@ public:
     // identical one) and returns that key; image() is nullptr for unknown keys.
     std::string addImage(const ImageBlob& blob);
     const ImageBlob* image(const std::string& key) const;
-    // Drops pictures no annotation refers to. Loading a design calls this (the
-    // previous design's pictures would otherwise stay in memory); the editor may
-    // also call it after an image annotation is deleted.
+    // Drops pictures no live annotation refers to; self-contained snapshots are unaffected.
     int pruneImages();
 
     // ---- hierarchy --------------------------------------------------------
@@ -151,6 +192,17 @@ public:
     bool moveLevel(int partId, int dir);            // dir +1 = towards the front
     bool canMoveLevel(int partId, int dir) const;
     void normalizeGroups();                         // dissolve groups left with <2 members
+
+    // ---- named nets (logical connections) ---------------------------------
+    // The name on one pin (empty when unnamed). The stored name is trimmed and
+    // limited to kNetNameMax UTF-8 bytes; "" clears the entry.
+    static constexpr int kNetNameMax = 48;
+    std::string netLabel(int part, int pin) const;
+    void setNetLabel(int part, int pin, const std::string& name);
+    // Names several pins at once (used when a net is created from a pin selection).
+    void labelPins(const std::vector<NetLabel>& pins, const std::string& name);
+    // Removes matching global labels. Do not change independently scoped conductors.
+    void clearNetLabels(const std::string& name);
 
     // Notes and annotations are layers too: each one moves within its own band (notes
     // under annotations), and only among the entries of its view. dir +1 = towards the front.
@@ -168,22 +220,33 @@ public:
     void removeAnno(int id);
     std::string nextLabel(const std::string& prefix) const;
 
-    // Moves attached wire ends to follow their pins.
+    // Moves attached wire ends to follow their pins or junctions.
     void syncWireEnds();
-    void touch() { revision++; }
+    void touch(); // legacy cache invalidation only; not a transaction boundary
+    const std::string& epoch() const { return epoch_; }
+    pv::Revision liveRevision() const { return liveRevision_; }
+    // Commits a candidate staged by copying this document under the live stamp.
+    // For undo/redo the shared
+    // owner checks the named receipt at the stack boundary before calling restore.
+    bool commitEdit(Document candidate, const std::string& expectedEpoch,
+                    pv::Revision expectedRevision, std::string* err);
+    bool restoreSnapshot(const std::string& text, std::string* err);
 
-    // full = include save timestamp and embedded part library (off for undo snapshots)
-    // withImages = include the pictures the annotations refer to. Full saves always do;
-    // undo snapshots never do (150 of them would hold 150 copies of every photo), while
-    // the internal clipboard asks for them without the rest of the "full" form.
     Json toJson(bool full = true, bool withImages = false) const;
-    bool fromJson(const Json& j, std::string* err);
-    std::string serialize(bool pretty = true) const { return toJson().dump(pretty ? 1 : -1); }
-    std::string snapshot() const { return toJson(false).dump(-1); }
-    // Smallest self-contained form (for share links): only custom part definitions are embedded,
-    // built-in parts are regenerated by any copy of the app.
+    bool fromJson(const Json& j, std::string* err, pv::ValidationReport* report = nullptr);
+    std::string serialize(bool pretty = true) const;
+    std::string snapshot() const;
     std::string compactJson() const;
-    bool deserialize(const std::string& text, std::string* err);
+    bool deserialize(const std::string& text, std::string* err, pv::ValidationReport* report = nullptr);
+    // A pure conversion: no file is touched, and `out` is unchanged on failure.
+    bool exportLegacyV3(std::string& out, std::string* err) const;
+
+private:
+    Json encode(bool legacyV3, bool timestamp) const;
+    std::string epoch_;
+    pv::Revision liveRevision_ = 0;
+    void removeMembership(AssemblyInstance::ObjectKind kind, int id);
+
 };
 
 // ---------------------------------------------------------------------------
@@ -211,7 +274,10 @@ struct RoutingStatus {
 
 class Connectivity {
 public:
-    void build(const Document& doc);
+    enum class Semantics { Native, Legacy090, Legacy087 };
+    void build(const Document& doc, Semantics semantics = Semantics::Native);
+    // Compare canonical roots including pure-wire conductors in every view.
+    bool samePartition(const Connectivity& other) const;
 
     int numNets() const { return numNets_; }
     int netOf(int partId, int pin) const;
@@ -219,6 +285,24 @@ public:
     int viewGroup(int view, int partId, int pin) const;
     const std::vector<PinRef>& netPins(int net) const { return netPins_[net]; }
     std::string netName(int net) const { return net >= 0 && net < (int)netNames_.size() ? netNames_[net] : "?"; }
+    // User net labels (netLabels in the document) that landed on this net, sorted.
+    // Several names mean the design shorts two named nets; the panel shows them joined.
+    const std::vector<std::string>& netLabelsOf(int net) const {
+        static const std::vector<std::string> none;
+        return net >= 0 && net < (int)netLabelsOf_.size() ? netLabelsOf_[(size_t)net] : none;
+    }
+    bool netHasLabel(int net) const { return !netLabelsOf(net).empty(); }
+    // What the UI shows: the user labels when there are any, else the symbol name
+    // (GND / VCC / a custom netProp part) or the generated N<k>.
+    std::string netDisplayName(int net) const;
+    // The net carrying that user label, or -1. Also matches symbol names when unique.
+    int netByName(const std::string& name) const;
+    // The name a netProp part (GND / VCC symbol) gives this net; empty when the name
+    // comes from labels. Renaming such a net must not rewrite the symbol's property:
+    // the symbol is authoritative (the simulator looks for "GND" by name).
+    std::string netSymbolName(int net) const {
+        return net >= 0 && net < (int)netSymbolName_.size() ? netSymbolName_[(size_t)net] : std::string();
+    }
 
     // True if the pin is touched by anything in this view (wire end, another pin).
     bool pinConnectedInView(int view, int partId, int pin) const;
@@ -227,13 +311,16 @@ public:
 
 private:
     int numNets_ = 0;
-    std::unordered_map<int, int> partBase_;       // part id -> first node index
+    std::unordered_map<int, std::pair<int, int>> partNodes_; // part id -> (first node index, pin count)
     std::unordered_map<int, int> wireNode_;       // wire id -> node index
+    std::vector<int> globalRoot_;
     std::vector<int> globalNet_;                  // node -> net id
     std::vector<int> viewRoot_[NUM_VIEWS];        // node -> group root within view
     std::vector<unsigned char> touched_[NUM_VIEWS];
     std::vector<std::vector<PinRef>> netPins_;
     std::vector<std::string> netNames_;
+    std::vector<std::vector<std::string>> netLabelsOf_;  // user labels per net, sorted
+    std::vector<std::string> netSymbolName_;             // netProp name per net (may be empty)
     int node(int partId, int pin) const;
 };
 

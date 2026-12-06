@@ -1,0 +1,126 @@
+# ProtoVirtuo final report (T19)
+
+Status: **release candidate integrated and locally verified on WSL2 Linux + Web/WASM; not
+published.** Remote rename, push/tag, Pages migration, package publishing and updater activation
+were **not** executed: the plan reserves them for an explicitly authorized release step, and this
+session carried no such authorization.
+
+- Integrated branch: `feat-protovirtuo`; product tree under test is `edbc946` (the `bind()` reset) plus this report.
+- Product tree under test: same branch; helper commits in `docs/implementation/execution.md`.
+- Per-item evidence: [acceptance-matrix](acceptance-matrix.md); per-task status:
+  [execution ledger](../implementation/execution.md); A-row status:
+  [acceptance-status](../implementation/acceptance-status.md).
+- Independent audit: a read-only `critical`-risk review of the integrated tree produced the P0/P1
+  findings below; its corrections (stale ledger rows, gate-evidence alignment, probe wording) were
+  applied before this report.
+
+## 1. What is delivered
+
+| Area | State | Evidence |
+| --- | --- | --- |
+| Frozen v1 contract (T01) | Frozen and consumed by every layer | `docs/contracts/v1.md`, `pv_contract_examples` |
+| Strict resource model + store (T04/T05) | Integrated; receipts, CAS, recovery, fault injection | `pv_resource_unit`, `pv_storage`, `pv_contract_examples` |
+| Document v4 + legacy migration (T06) | Integrated; 0.8.7 differential, native world anchors | `pv_document_v4`, [differential log](../../../../evidence/protovirtuo/t06-merged-Gpo4jz/differential.log) |
+| Geometry, templates, electrical (T07–T09) | Integrated; 669 electrical checks | [electrical log](../../../../evidence/protovirtuo/t09-fix2-1796489426/electrical.log) |
+| Shared conductive graph (T10) | Integrated; T12/T09 consume it | `pv_connectivity`, `pv_assembly` |
+| Catalog bundle (T11) | Integrated; atomic install, replay, export | `pv_catalog_bundle`, [Xvfb commit log](../../../../evidence/protovirtuo/t13-import-fix-7L1E/catalog.log) |
+| Assembly bundle (T12) | Integrated; capture, insert, one document transaction/undo at `Document::restoreSnapshot` level, ports (app-side undo-stack integration is a handoff) | `pv_assembly` (199 + 260 checks) |
+| Resource manager UI (T13) | Integrated; real Xvfb pointer runs (harness at `98db574`, pre-final evidence) | [import logs](../../../../evidence/protovirtuo/t13-import-fix-7L1E/), [scenes](../../../../evidence/protovirtuo/t13-merged-1796508435/gui.log) |
+| MCP core + 19 new tools (T14A/B) | Integrated; 42 tools, same services | [resource suite](../../../../evidence/protovirtuo/t14b-verify-MH3JU4/resources.log), `pv_mcp_contract` |
+| Live attach and recovery (T14C) | Integrated; 69 PASS / 0 FAIL / 2 BLOCKED | [live2.log](../../../../evidence/protovirtuo/t14c-merged-1796475541/live2.log) |
+| Rename inventory + platform display names (T15) | Integrated (display scope) | [BRAND_RENAME](../BRAND_RENAME.md) |
+| Web durable library (T16) | Integrated; 43 browser + 12 unit checks | [webrun.log](../../../../evidence/protovirtuo/t16-rootfix-aniY/webrun.log), [unit.log](../../../../evidence/protovirtuo/t16-rootfix-aniY/unit.log) |
+| Harness, oracle, replay (T17) | Integrated; A01–A19 packet | [acceptance-matrix](acceptance-matrix.md) |
+| Agent evaluation scaffold (T18) | Integrated; no-model replay 7 PASS / 0 FAIL / 2 UNKNOWN | [model-routing report](model-routing-report.md) |
+
+Merged-tree verification at the final integration head: native **CTest 14/14**
+([log](../../../../evidence/protovirtuo/t19-final-Dx3t/ctest-postfix.log) after the final `bind()` fix; the earlier merged run is [here](../../../../evidence/protovirtuo/t16-merged-native-1796518752/ctest.log)), `--selftest`
+659 lines ending `All tests passed.`, `i18n --strict` 0/0, harness **44 tests** +
+**11** GUI lifecycle tests, MCP gate probe 12/12, Web **43/43** browser checks against a rebuild
+of the merged tree.
+
+## 2. Release artifact evidence (local only)
+
+| Item | Value |
+| --- | --- |
+| Local Linux package (rebuilt at `edbc946`) | `designElectronics-Linux-x86_64-local.tar.gz`, SHA-256 `0714d70eab0aa26e335391357ec5114513655b75509a1bab8cb5ddfb4188a4ab`; binary SHA-256 `72134a069f4f6fb340e7bcc7ef70b3d1f6c447501a89576e363b7db973a0d9f8` ([hashes](../../../../evidence/protovirtuo/local-release-Dx3t/sha256.txt)) |
+| Package content | binary + `assets/fonts`; the Web loader (`docs/app/loader.js`) is shipped separately with the WASM artifacts |
+| Package self-test | exit 0, `All tests passed.` ([log](../../../../evidence/protovirtuo/local-release-Dx3t/pkg-selftest.log)) |
+| Web artifacts | `designElectronics.js` / `.wasm` / `.data`, built locally with Emscripten 7.0.3 ([baseline](../../../../evidence/protovirtuo/web-build-yuSB/)) |
+| MCP startup (packaged binary) | `tools/list` returns 42 tools and `initialize` advertises the frozen protocol `2025-06-18` ([transcript](../../../../evidence/protovirtuo/local-release-Dx3t/mcp-tools-list.log)) |
+
+This package is **not published**. Its name deliberately keeps the pre-rename artifact name so
+existing download URLs and checksums stay valid until the authorized migration.
+
+## 3. Gates
+
+| Gate | State | Basis |
+| --- | --- | --- |
+| G0 | PASS | Headless rules/runner, real WSL2 builds, frozen baseline |
+| G1 | PASS | Frozen contract, reviewed configuration, MCP boundary |
+| G2 | PASS (scoped, WSL2) | Resource embed/export/reload with connectivity and electrical preservation |
+| G3 | PASS (scoped, WSL2) | Both bundles: atomic import, exact closure, isolated insertion |
+| G4 | NOT RUN | The committed `tests/gui` suite now drives six resource/bundle scenarios through real XTEST input and real X11 capture (6/6, twice), and the MCP surface is contract-tested, but G4 needs **every** new feature through both layers (settings/placement/undo GUI paths), shared-diagnostic parity for all of them, and a CI run; T15 source rename and the two commit orchestrations also remain |
+| G5 | NOT RUN | Needs cross-platform fault/recovery and the full legacy migration; only WSL2 Linux + Web/WASM were executed |
+| G6 | NOT RUN | Needs release packages, the authorized rename/Pages migration, updater logs and release notes |
+
+G2/G3 scope is explicit: they are met on WSL2 Linux with the assembled product, not on the other
+platforms or through a CI-built artifact.
+
+## 4. P0/P1 findings from the final audit
+
+No **P0** (data loss, silent corruption, protocol incompatibility, crash) was found.
+
+- **P1 — stale-save guarantee is unproven in production.** `DocumentSaveAdapter::publish`
+  (`src/document_session.h`) has no production call site; the GUI sets `savedRevision` directly
+  (`src/app.cpp`). The guarantee is exercised in tests only and must be wired before saves become
+  asynchronous.
+- ~~**P1 — latent dangling plan pointer.**~~ **Fixed** at `edbc946`: `bind()` now resets
+  `trustedService_`, `planService_`, the plan and pending choices; the post-fix CTest run is the
+  one linked above.
+- **P2 — rejected assembly apply still returns speculative inserted IDs** (T18 `D01` records it as
+  a development defect with passing preconditions).
+- **P2 — two commit orchestrations.** The GUI pins/commits inline while MCP uses
+  `installCatalog`; the primitive layer is shared, but the paths should converge.
+- **P3 — live attach "not authorised" race** observed once in a merged-tree live run and passing on
+  rerun; flaky, not lossy.
+- **Known product limitation, not a regression:** durable uninstall is refused
+  (`UNINSTALL_REQUIRES_STORE_REMOVAL`) until T05 gains a store removal commit.
+
+## 5. Explicitly not verified / blocked
+
+| Item | Reason |
+| --- | --- |
+| Windows, macOS, Android, iOS builds and UI | No runner, toolchain or device in this environment |
+| Linux CI and Pages/Web CI artifacts | Workflow committed ([`build.yml`](../../.github/workflows/build.yml)) but never executed; Pages pins Emscripten 5.0.7, local evidence used 7.0.3 |
+| Firefox/Safari and true private mode | Headless Chromium only; private mode simulated with a storage failpoint |
+| `--spice-xcheck` | No `libngspice` on the host; the backend reports `error` and circuits are skipped |
+| Web/cross-platform live bridge | No path executed |
+| GUI clean quit | The XTEST suite ends sessions with SIGTERM (SIGKILL when the unsaved-changes dialog appears); the GUI ready/quit adapter gap is unchanged |
+| `tests/gui/**` pointer suite at final head | Suite does not exist; T13/T17 interaction evidence comes from the private Xvfb harness |
+| Remote rename, Pages/URL migration, tag/release, package publication, updater activation | **No authorization in this session**; see [BRAND_RENAME](../BRAND_RENAME.md) and [RELEASE_PROTO_VIRTUO](../RELEASE_PROTO_VIRTUO.md) |
+| A18 model pilot, token/cost/quality comparison | No separate model budget authorization; the AU reference is already exceeded; recorded as NOT_RUN |
+| Two-instance/three-view matrix, durable uninstall execution | Not implemented/covered yet |
+
+## 6. Reproduction
+
+```bash
+# native build + merged regression
+cmake -S . -B build -DCMAKE_PREFIX_PATH=<sdl-prefix> -DCMAKE_DISABLE_FIND_PACKAGE_CURL=TRUE
+cmake --build build --parallel 2 && ctest --test-dir build --output-on-failure
+
+# harness (real binary) and gate probe
+PV_TEST_BINARY=$PWD/build/designElectronics python3 -B -m unittest discover -s tests/harness -p 'test_*.py'
+python3 -B tests/harness/gate_resources_probe.py $PWD/build/designElectronics /tmp/g2-g3
+
+# Web (Emscripten SDK required)
+emcmake cmake -S . -B build-web -DDE_VENDOR_SDL=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build build-web --parallel 3
+PV_WEB_BUILD=$PWD/build-web node tests/web_library/run.mjs
+
+# agent benchmark (no model)
+T18_RUN_ID=local PV_TEST_BINARY=$PWD/build/designElectronics benchmarks/protovirtuo/run.sh
+```
+
+Every status above is reproducible from the linked evidence; nothing beyond the stated scope is
+claimed. The release decision (rename, publish, Pages, updater) remains with the repository owner.

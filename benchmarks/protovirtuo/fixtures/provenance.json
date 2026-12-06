@@ -1,0 +1,21 @@
+{
+  "binary_sha256": "493a249f5e989845e5fbc61c1ffee0b3a89de0850322edbb0190472c123d8697",
+  "fixtures": {
+    "bundles/blink-unit.pvbundle": "assembly_bundle_capture on blink-on-breadboard.dez (exact bundle_content)",
+    "components/led-alt.dezpart": "export_part_model(type=led) with meta.name changed",
+    "components/led.dezpart": "export_part_model(type=led)",
+    "components/resistor.dezpart": "export_part_model(type=resistor)",
+    "projects/arduino-blink.dez": "load_example(name='Arduino LED on pin 13') + save_design (native ProtoVirtuo v4; the shipped examples/Arduino_LED_on_pin_13.dez itself is legacy v1 and is refused by design as AMBIGUOUS_LEGACY_OVERRIDE)",
+    "projects/blink-on-breadboard.dez": "new_design + add_part x3 + place_on_breadboard x2 + connect + save_design",
+    "projects/legacy-named-net.dez": "copy of tests/fixtures/acceptance/netlist/legacy-v4-named-net.dez"
+  },
+  "sha256": {
+    "fixtures/bundles/blink-unit.pvbundle": "fd36be29580fe41b1e07d43149cb18995ccdceb2b999d6c4d9e287d6e7318b84",
+    "fixtures/components/led-alt.dezpart": "b3aa71209f6584d638b524162ce1b311c36f1613356b956dc0f7868e9793adfb",
+    "fixtures/components/led.dezpart": "7c87379ff374519a26ff7b3410e7653b02ae18f295634ec1d2421333a78d272d",
+    "fixtures/components/resistor.dezpart": "649f83081c0cb9032364ecbe98253558485f61f04aae772253ca769057d32bee",
+    "fixtures/projects/arduino-blink.dez": "522773e6533a81b1be7198b3dd6077340e5bf768dc79b60ab07d3ca7ba2b79d1",
+    "fixtures/projects/blink-on-breadboard.dez": "d82b9b1b4fb735e22d093ea90343c252e3b8d7372f3f00fc6d311dfdbdb0487f",
+    "fixtures/projects/legacy-named-net.dez": "b8b0ee9b1c50844e756fbea05b449e52ed8233d5ec686bd0e3b0f0b4375c4402"
+  }
+}

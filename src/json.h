@@ -2,8 +2,18 @@
 #pragma once
 #include <cstdint>
 #include <string>
+#include <string_view>
+
+struct StrictJsonError {
+    std::string code, pointer;
+    size_t offset = 0;
+};
 #include <utility>
 #include <vector>
+
+// Round-trippable JSON number text (shortest form that parses back exactly).
+// Used by Json::dump so a dump/parse cycle cannot lose a descriptor's value.
+bool jsonNumberText(std::string& out, double value);
 
 class Json {
 public:
@@ -59,9 +69,22 @@ public:
         return o_.back().second;
     }
     const std::vector<std::pair<std::string, Json>>& members() const { return o_; }
+    void erase(const char* key);
+    // Mutable access only to existing values, for shape-preserving adapters.
+    Json* findMember(std::string_view key);
+    Json* findItem(size_t index) { return t_ == Array && index < a_.size() ? &a_[index] : nullptr; }
 
     std::string dump(int indent = -1) const { std::string out; write(out, indent, 0); return out; }
     static Json parse(const std::string& text, std::string* err = nullptr);
+
+    // Separate resource profile. On failure leaves out unchanged. The classic
+    // parser and writer above intentionally retain their existing behavior.
+    static bool parseStrict(std::string_view text, Json& out, StrictJsonError& error,
+                            size_t maxBytes = 16 * 1024 * 1024);
+    bool exactSafeInteger() const;
+    // RFC 8785 JCS. Returns false for invalid UTF-8, duplicate members, or
+    // non-finite values (possible in objects produced by the classic API).
+    bool canonicalize(std::string& out) const;
 
 private:
     Type t_ = Null;
@@ -72,5 +95,8 @@ private:
     std::vector<std::pair<std::string, Json>> o_;
 
     void write(std::string& out, int indent, int depth) const;
+    // False when a strict decimal token rounded to a different integer.
+    bool exactIntegerToken_ = true;
     friend struct JsonParser;
+    friend struct StrictJsonParser;
 };

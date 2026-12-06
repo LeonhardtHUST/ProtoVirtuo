@@ -10,6 +10,10 @@
 
 #include "tools.h"
 
+// T09: controlled electrical model table, validated model IR and island plan.
+#define PV_ELECTRICAL_GRAPH 1
+#include "resources/electrical_model.h"
+
 // ---------------------------------------------------------------------------
 // ZIP (store only)
 // ---------------------------------------------------------------------------
@@ -706,38 +710,75 @@ static bool spicePositive(double value) { return std::isfinite(value) && value >
 SpiceNetlist buildSpice(const Document& doc, const Connectivity& conn, const SpiceOptions& opt) {
     SpiceNetlist result;
     std::string out = "* " + doc.title + " - SPICE netlist exported by designElectronics\n";
-    std::set<std::string> models;
-    int groundNet = -1;
-    for (int n = 0; n < conn.numNets(); ++n) {
-        if (conn.netName(n) == "GND" || conn.netName(n) == "0") { groundNet = n; break; }
+
+    // ---------------------------------------------------------------------
+    // Fixed-variant electrical behaviour (T09)
+    //
+    // Every value below comes from the part's own definition snapshot and its
+    // instance overrides, compiled once into a validated model IR. The live
+    // library defaults are never consulted: a saved document exports the same
+    // circuit after the palette defaults changed.
+    // ---------------------------------------------------------------------
+    static pv::ElectricalModelCache electricalCache;
+    std::map<int, pv::ElectricalModelIR> electrical;
+    for (const PartInst& part : doc.parts) {
+        if (!part.def || part.def->sim.empty()) continue;
+        pv::ValidationReport report;
+        pv::ElectricalModelIR ir;
+        const pv::DefinitionRef ref = part.definition ? part.definition->ref() : pv::DefinitionRef{};
+        electricalCache.resolve(ref, *part.def, part.props, ir, report, false);
+        electrical.emplace(part.id, std::move(ir));
     }
-    if (groundNet < 0) {
-        for (const PartInst& part : doc.parts) {
-            if (!part.def) continue;
-            int pin = part.def->pinIndex("minus");
-            if (pin < 0) pin = part.def->pinIndex("GND");
-            if (part.def->sim == "battery" && pin >= 0) { groundNet = conn.netOf(part.id, pin); break; }
+
+    // ---------------------------------------------------------------------
+    // Electrical islands: one reference per island, from the shared conductive
+    // graph (T10). Two islands are never shorted because their nets share a
+    // display name; a non-primary island's reference is tied to SPICE node 0
+    // through a 0 V source, so one deck still represents the independent systems
+    // with per-island reference constraints.
+    // ---------------------------------------------------------------------
+    const pv::ElectricalIslandPlan islands = pv::planElectricalIslands(doc, conn);
+    const std::set<int> referenceNets = islands.referenceNets;
+    const int primaryIsland = islands.primaryIsland;
+    int groundNet = islands.primaryReference;
+    if (islands.islands.empty()) {
+        // Legacy-semantics Connectivity (or a document without simulated parts):
+        // keep the historical single-reference resolution.
+        for (int n = 0; n < conn.numNets(); ++n) {
+            if (conn.netName(n) == "GND" || conn.netName(n) == "0") { groundNet = n; break; }
         }
+        if (groundNet < 0) {
+            for (const PartInst& part : doc.parts) {
+                if (!part.def) continue;
+                int pin = part.def->pinIndex("minus");
+                if (pin < 0) pin = part.def->pinIndex("GND");
+                if (part.def->sim == "battery" && pin >= 0) { groundNet = conn.netOf(part.id, pin); break; }
+            }
+        }
+        if (groundNet < 0 && conn.numNets() > 0) groundNet = 0;
     }
-    if (groundNet < 0 && conn.numNets() > 0) groundNet = 0;
+    // SPICE node for one island reference: the primary island is node 0, every
+    // other island keeps its own reference node (tied to 0 V below).
+    auto islandGroundNode = [&](int net) {
+        auto it = islands.netIsland.find(net);
+        if (it == islands.netIsland.end() || it->second == primaryIsland) return std::string("0");
+        return std::string("gnd") + std::to_string(it->second + 1);
+    };
     auto clean = [](const std::string& value) {
         std::string name;
         for (unsigned char c : value) name += (std::isalnum(c) || c == '_') ? (char)std::tolower(c) : '_';
         return name.empty() ? std::string("n") : name;
     };
     auto node = [&](const PartInst& part, const std::string& ref) {
-        int index = part.def ? part.def->pinIndex(ref) : -1;
-        if (index < 0 && !ref.empty() && std::isdigit((unsigned char)ref[0])) {
-            int oneBased = std::atoi(ref.c_str());
-            if (oneBased > 0 && oneBased <= (int)part.def->pins.size()) index = oneBased - 1;
-        }
-        if (index < 0 && part.def) {
-            for (size_t i = 0; i < part.def->pins.size(); ++i)
-                if (part.def->pins[i].id == ref || part.def->pins[i].name == ref) { index = (int)i; break; }
-        }
+        int index = part.def ? pv::electricalPinIndex(*part.def, ref) : -1;
         if (index < 0) return std::string("nc");
         int net = conn.netOf(part.id, index);
-        if (net == groundNet) { result.nodeNet["0"] = net; return std::string("0"); }
+        if (net < 0) return std::string("nc");
+        if (referenceNets.count(net)) {
+            const std::string name = islandGroundNode(net);
+            result.nodeNet[name] = net;
+            return name;
+        }
         std::string name = "n" + std::to_string(net) + "_" + clean(conn.netName(net));
         result.nodeNet[name] = net;
         return name;
@@ -745,20 +786,45 @@ SpiceNetlist buildSpice(const Document& doc, const Connectivity& conn, const Spi
     auto pin = [&](const PartInst& part, int index) {
         return part.def && index >= 0 && index < (int)part.def->pins.size() ? node(part, part.def->pins[(size_t)index].id) : std::string("nc");
     };
+    std::set<std::string> models;
     auto model = [&](const std::string& name, const std::string& body) {
         if (models.insert(name).second) out += ".model " + name + " " + body + "\n";
     };
     auto label = [&](const PartInst& part) { return clean(part.label.empty() ? part.type : part.label) + "_" + std::to_string(part.id); };
+
+    // Record the exact electrical identity each element was exported from. The
+    // lines are SPICE comments; they make the artifact self-describing and let a
+    // regression compare the frozen identity, not just the numbers.
+    for (const PartInst& part : doc.parts) {
+        if (!part.def || part.def->sim.empty()) continue;
+        auto it = electrical.find(part.id);
+        if (it == electrical.end()) continue;
+        const pv::ElectricalModelIR& ir = it->second;
+        std::string identity = "* pv-elec " + label(part) + " model=" + (ir.model.empty() ? "wireable_only" : ir.model) +
+                               " v" + std::to_string(ir.modelVersion);
+        if (!ir.boardFamily.empty()) identity += " family=" + ir.boardFamily;
+        identity += " key=" + ir.definitionKey.substr(0, 16);
+        identity += ir.exact ? " variant=exact" : " variant=live";
+        out += identity + "\n";
+    }
+
     for (const PartInst& part : doc.parts) {
         if (!part.def) continue;
         const std::string& sim = part.def->sim;
+        if (sim.empty()) {
+            result.skipped.push_back(part.label + ": digital/unknown model omitted");
+            continue;
+        }
         std::string id = label(part);
         char line[512];
-        if (sim == "resistor") std::snprintf(line, sizeof line, "R%s %s %s %g\n", id.c_str(), pin(part, 0).c_str(), pin(part, 1).c_str(), parseSI(part.prop("resistance"), 220));
-        else if (sim == "capacitor") std::snprintf(line, sizeof line, "C%s %s %s %g\n", id.c_str(), pin(part, 0).c_str(), pin(part, 1).c_str(), parseSI(part.prop("capacitance"), 1e-7));
-        else if (sim == "inductor") std::snprintf(line, sizeof line, "L%s %s %s %g\n", id.c_str(), pin(part, 0).c_str(), pin(part, 1).c_str(), parseSI(part.prop("inductance"), 1e-4));
+        pv::ElectricalModelIR fallback;
+        auto irIt = electrical.find(part.id);
+        const pv::ElectricalModelIR& IR = irIt == electrical.end() ? fallback : irIt->second;
+        if (sim == "resistor") std::snprintf(line, sizeof line, "R%s %s %s %g\n", id.c_str(), pin(part, 0).c_str(), pin(part, 1).c_str(), IR.value("resistance", 220));
+        else if (sim == "capacitor") std::snprintf(line, sizeof line, "C%s %s %s %g\n", id.c_str(), pin(part, 0).c_str(), pin(part, 1).c_str(), IR.value("capacitance", 1e-7));
+        else if (sim == "inductor") std::snprintf(line, sizeof line, "L%s %s %s %g\n", id.c_str(), pin(part, 0).c_str(), pin(part, 1).c_str(), IR.value("inductance", 1e-4));
         else if (sim == "battery") {
-            double voltage = parseSI(part.prop("voltage"), 9);
+            double voltage = IR.value("voltage", 9);
             if (!spicePositive(voltage)) { result.warnings.push_back(part.label + ": invalid battery voltage"); continue; }
             bool selected = opt.dcSource.empty() || opt.dcSource == "battery" || opt.dcSource == part.label || opt.dcSource == id;
             std::snprintf(line, sizeof line, "V%s %s %s DC %g%s\n", id.c_str(), node(part, "plus").c_str(), node(part, "minus").c_str(), voltage, opt.analysis == SpiceOptions::AC && selected ? " AC 1" : "");
@@ -767,7 +833,7 @@ SpiceNetlist buildSpice(const Document& doc, const Connectivity& conn, const Spi
             if (sim == "led") {
                 // The real-time engine models an LED as a fixed forward drop plus 15 Ω. Give every
                 // colour its own diode parameters so the exported netlist lands on the same point.
-                const double rs = 15, is = 1e-20, typical = 0.015, vt = 0.025852;
+                const double rs = IR.constant("ron", 15), is = 1e-20, typical = 0.015, vt = 0.025852;
                 double vf = ledForwardVoltage(part.prop("color"));
                 double n = vf / (vt * std::log(typical / is));
                 char body[96];
@@ -783,21 +849,20 @@ SpiceNetlist buildSpice(const Document& doc, const Connectivity& conn, const Spi
             model(name, sim == "npn" ? "NPN(BF=200 IS=1e-14)" : "PNP(BF=200 IS=1e-14)");
             std::snprintf(line, sizeof line, "Q%s %s %s %s %s\n", id.c_str(), node(part, "C").c_str(), node(part, "B").c_str(), node(part, "E").c_str(), name.c_str());
         } else if (sim == "nmos") {
-            model("nmos_model", "NMOS(LEVEL=1 VTO=2 KP=2)");
+            model("nmos_model", "NMOS(LEVEL=1 VTO=" + std::to_string(IR.value("VTH", 2)) + " KP=2)");
             std::snprintf(line, sizeof line, "M%s %s %s %s %s nmos_model\n", id.c_str(), node(part, "D").c_str(), node(part, "G").c_str(), node(part, "S").c_str(), node(part, "S").c_str());
         } else if (sim == "potentiometer") {
-            double resistance = parseSI(part.prop("resistance"), 10000), wiper = std::atof(part.prop("wiper").c_str()) / 100.0;
-            wiper = std::max(0.0, std::min(1.0, wiper));
+            double resistance = IR.value("resistance", 10000), wiper = std::max(0.0, std::min(1.0, IR.value("wiper", 50) / 100.0));
             std::snprintf(line, sizeof line, "R%s_a %s %s %g\nR%s_b %s %s %g\n", id.c_str(), node(part, "leg1").c_str(), node(part, "wiper").c_str(), std::max(0.5, resistance * wiper), id.c_str(), node(part, "wiper").c_str(), node(part, "leg2").c_str(), std::max(0.5, resistance * (1 - wiper)));
         } else if (sim == "switch" || sim == "pushbutton") {
-            bool on = part.prop("pressed") == "yes" || part.prop("pressed") == "true" || part.prop("position") == "left";
+            const bool on = sim == "switch" ? IR.text("position", "left") != "right"
+                                             : (IR.text("pressed") == "yes" || IR.text("pressed") == "true");
             std::snprintf(line, sizeof line, "R%s %s %s %g\n", id.c_str(), sim == "switch" ? node(part, "common").c_str() : node(part, "pin1").c_str(), sim == "switch" ? node(part, "a").c_str() : node(part, "pin2").c_str(), on ? 0.1 : 1e12);
         } else if (sim == "reg") {
-            std::string in = node(part, spiceParam(*part.def, "IN", "1")), ground = node(part, spiceParam(*part.def, "GND", "2")), output = node(part, spiceParam(*part.def, "OUT", "3"));
-            double target = parseSI(part.prop("voltage"), 5), drop = parseSI(spiceParam(*part.def, "DROP", "0"), 0);
+            std::string in = node(part, "IN"), ground = node(part, "GND"), output = node(part, "OUT");
+            double target = IR.value("voltage", 5), drop = IR.value("DROP", 2);
             std::snprintf(line, sizeof line, "B%s %s %s V=min(max(V(%s,%s)-%g,0),%g)\nR%s %s %s 1Meg\n", id.c_str(), output.c_str(), ground.c_str(), in.c_str(), ground.c_str(), drop, target, id.c_str(), output.c_str(), ground.c_str());
         } else if (sim == "board") {
-            std::map<std::string, std::string> params = spiceParams(*part.def);
             if (!opt.externalDigital) {
                 result.skipped.push_back(part.label + ": board firmware omitted");
                 continue;
@@ -813,10 +878,10 @@ SpiceNetlist buildSpice(const Document& doc, const Connectivity& conn, const Spi
                     std::string pinName = entry.substr(0, eq);
                     std::string source = "Vext_" + id + "_" + clean(pinName);
                     std::string net = node(part, pinName);
-                    double rail = parseSI(params.count("IO") ? params["IO"] : "5", 5);
+                    double rail = IR.value("IO", 5);
                     out += "V" + source + " " + net + " 0 DC " + std::to_string(rail) + " external\n";
-                    out += "R" + source + " " + net + " 0 " + (params.count("ROUT") ? params["ROUT"] : "25") + "\n";
-                    result.externals.push_back({source, part.id, part.def->pinIndex(pinName), parseSI(params.count("ROUT") ? params["ROUT"] : "25", 25)});
+                    out += "R" + source + " " + net + " 0 " + std::to_string(IR.value("ROUT", 25)) + "\n";
+                    result.externals.push_back({source, part.id, part.def->pinIndex(pinName), IR.value("ROUT", 25)});
                 }
                 if (end == std::string::npos) break;
                 start = end + 1;
@@ -824,16 +889,14 @@ SpiceNetlist buildSpice(const Document& doc, const Connectivity& conn, const Spi
             result.skipped.push_back(part.label + ": board firmware omitted; external outputs exported");
             continue;
         } else if (sim == "photocell") {
-            double light = std::atof(part.prop("light").c_str());
-            if (light < 0) light = 0;
-            if (light > 100) light = 100;
-            double r = 1e6 * std::pow(10.0, -3 * light / 100);
+            double light = std::clamp(IR.value("light", 50), 0.0, 100.0);
+            double r = IR.constant("r_dark", 1e6) * std::pow(10.0, -IR.constant("decades", 3) * light / 100);
             std::snprintf(line, sizeof line, "R%s %s %s %g\n", id.c_str(), pin(part, 0).c_str(), pin(part, 1).c_str(), r);
             result.skipped.push_back(part.label + ": light-dependent resistor exported");
         } else if (sim == "relay" || sim == "motor" || sim == "buzzer" || sim == "meter" || sim == "tl431" || sim == "opto" || sim == "seg7" || sim == "rgbled" || sim == "leds") {
             result.skipped.push_back(part.label + ": " + sim + " exported as approximation");
             std::snprintf(line, sizeof line, "R%s %s %s 1Meg\n", id.c_str(), pin(part, 0).c_str(), pin(part, 1).c_str());
-        } else if (sim == "logic" || sim == "555" || sim == "mcu" || sim.empty()) {
+        } else if (sim == "logic" || sim == "555" || sim == "mcu") {
             result.skipped.push_back(part.label + ": digital/unknown model omitted");
             continue;
         } else {
@@ -841,6 +904,13 @@ SpiceNetlist buildSpice(const Document& doc, const Connectivity& conn, const Spi
             continue;
         }
         out += line;
+    }
+    // Non-primary islands: tie their reference to node 0 with a 0 V source. No
+    // element bridges two islands, so no current flows between them; each island
+    // keeps its own reference constraint in one common deck.
+    for (const auto& island : islands.islands) {
+        if (island.index == primaryIsland || island.referenceNet < 0) continue;
+        out += "Vref" + std::to_string(island.index + 1) + " gnd" + std::to_string(island.index + 1) + " 0 DC 0\n";
     }
     if (opt.analysis == SpiceOptions::TRAN) {
         if (!spicePositive(opt.tstep) || !spicePositive(opt.tstop) || opt.tstep >= opt.tstop) result.warnings.push_back("invalid transient parameters");

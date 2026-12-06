@@ -1,0 +1,124 @@
+{
+ "format": "designElectronics",
+ "version": 1,
+ "app": "designElectronics 0.8.0",
+ "title": "Legacy symbol case",
+ "rules": {
+  "traceWidth": 24,
+  "clearance": 12,
+  "viaPad": 40,
+  "viaDrill": 20
+ },
+ "nextId": 10,
+ "parts": [
+  {
+   "id": 1,
+   "type": "ground_upper",
+   "label": "G1",
+   "props": {
+    "ground": "GND"
+   },
+   "views": {
+    "schematic": {
+     "at": [
+      0,
+      0
+     ]
+    }
+   }
+  },
+  {
+   "id": 2,
+   "type": "ground_lower",
+   "label": "G2",
+   "props": {
+    "ground": "gnd"
+   },
+   "views": {
+    "schematic": {
+     "at": [
+      300,
+      0
+     ]
+    }
+   }
+  }
+ ],
+ "wires": [],
+ "library": [
+  {
+   "type": "ground_upper",
+   "title": "Ground",
+   "category": "Power",
+   "labelPrefix": "G",
+   "views": [
+    "schematic"
+   ],
+   "netProp": "ground",
+   "properties": {
+    "ground": "GND"
+   },
+   "propertyDefs": [],
+   "pins": [
+    {
+     "id": "g1",
+     "name": "g1",
+     "breadboard": [
+      0,
+      0
+     ],
+     "schematic": [
+      0,
+      0
+     ],
+     "pcb": [
+      0,
+      0
+     ],
+     "pad": 70,
+     "drill": 38
+    }
+   ],
+   "buses": [],
+   "holes": [],
+   "graphics": {}
+  },
+  {
+   "type": "ground_lower",
+   "title": "Ground",
+   "category": "Power",
+   "labelPrefix": "G",
+   "views": [
+    "schematic"
+   ],
+   "netProp": "ground",
+   "properties": {
+    "ground": "GND"
+   },
+   "propertyDefs": [],
+   "pins": [
+    {
+     "id": "g1",
+     "name": "g1",
+     "breadboard": [
+      0,
+      0
+     ],
+     "schematic": [
+      0,
+      0
+     ],
+     "pcb": [
+      0,
+      0
+     ],
+     "pad": 70,
+     "drill": 38
+    }
+   ],
+   "buses": [],
+   "holes": [],
+   "graphics": {}
+  }
+ ]
+}

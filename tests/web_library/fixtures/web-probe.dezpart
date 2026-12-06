@@ -1,0 +1,53 @@
+{
+  "format": "designElectronics-part",
+  "version": 2,
+  "meta": {
+    "id": "webprobe",
+    "name": "Web Probe",
+    "category": "Custom",
+    "author": "T16 web library test",
+    "created": "2026-12-06",
+    "source": "json",
+    "tags": ["web", "persistence", "probe"],
+    "notes": "Pinout-only part used by tests/web_library to prove that an imported model survives a reload.",
+    "replaces": false
+  },
+  "part": {
+    "type": "webprobe",
+    "title": "Web Probe",
+    "category": "Custom",
+    "description": "Two pinout-only contacts; no simulator model, so it can be wired but not simulated.",
+    "silkscreen": "WEBPROBE",
+    "labelPrefix": "TP",
+    "views": ["breadboard", "schematic", "pcb"],
+    "properties": {},
+    "propertyDefs": [],
+    "pins": [
+      {
+        "id": "1",
+        "name": "A",
+        "breadboard": [-100, 0],
+        "schematic": [-300, 0],
+        "pcb": [-100, 0],
+        "pad": 70,
+        "drill": 30
+      },
+      {
+        "id": "2",
+        "name": "B",
+        "breadboard": [100, 0],
+        "schematic": [300, 0],
+        "pcb": [100, 0],
+        "pad": 70,
+        "drill": 30
+      }
+    ],
+    "buses": [],
+    "holes": [],
+    "graphics": {
+      "breadboard": [{ "k": "rect", "a": [-150, -100], "b": [150, 100], "fill": "#2b2b30" }],
+      "schematic": [{ "k": "circle", "c": [0, 0], "r": 200, "stroke": "#202020", "w": 10 }],
+      "pcb": [{ "k": "circle", "c": [0, 0], "r": 120, "fill": "#1a1a1e" }]
+    }
+  }
+}

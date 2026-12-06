@@ -128,6 +128,8 @@ std::string entryTitle(const LibEntry& e);
 const std::vector<LibEntry>& partLibrary();
 const std::vector<std::string>& partCategories();
 bool isKnownType(const std::string& type);
+// Only the trusted embedded generator table; ignores custom registrations.
+bool isBuiltinPartType(const std::string& type);
 // Custom models that are currently registered (imported or installed).
 std::vector<LibEntry> customPartEntries();
 

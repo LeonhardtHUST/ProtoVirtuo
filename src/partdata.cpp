@@ -8,11 +8,13 @@
 // property picks the part number printed on it.
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <cstring>
 #include <set>
 
 #include "packages.h"
 #include "partlib_internal.h"
+#include "resources/electrical_model.h"
 
 extern "C" const unsigned char de_partdata[];
 extern "C" const unsigned long de_partdata_size;
@@ -233,9 +235,14 @@ void schematicBox(PartDef& d, const std::string& title, const std::string& sch, 
                 if (w == "-") { side[k].push_back(-1); continue; }  // gap
                 int found = -1;
                 for (int i : visible) if (!placed.count(i) && d.pins[(size_t)i].name == w) { found = i; break; }
-                if (found < 0 && std::all_of(w.begin(), w.end(), [](char ch) { return std::isdigit((unsigned char)ch) != 0; })) {
-                    int n = std::atoi(w.c_str()) - 1;
-                    if (n >= 0 && n < (int)d.pins.size() && !placed.count(n)) found = n;
+                if (found < 0) {
+                    // Only unmatched names are candidates for one-based pad numbers.
+                    int number = 0;
+                    const auto* end = w.data() + w.size();
+                    const auto parsed = std::from_chars(w.data(), end, number);
+                    if (parsed.ec == std::errc{} && parsed.ptr == end && number > 0 &&
+                        static_cast<size_t>(number) <= d.pins.size() && !placed.count(number - 1))
+                        found = number - 1;
                 }
                 if (found >= 0) { side[k].push_back(found); placed.insert(found); }
             }
@@ -584,6 +591,14 @@ std::vector<std::string> checkDataParts() {
     }
     for (auto& dp : loaded().parts) {
         std::string where = dp.file + ":" + std::to_string(dp.line) + ": " + dp.part;
+        // T09: the electrical description in parts/*.txt is validated against the
+        // controlled model table; an unknown model, an unresolvable pin role or an
+        // out-of-range value fails the data check instead of degrading silently.
+        if (PartDefPtr def = getPartDef(dp.type, {})) {
+            pv::ValidationReport report;
+            pv::validateElectricalDefinition(*def, report, "/part", true);
+            for (const auto& issue : report.issues) out.push_back(where + ": " + issue.code + ": " + issue.message);
+        }
         for (auto& spec : dp.packages) {
             Package pk;
             std::string err;
