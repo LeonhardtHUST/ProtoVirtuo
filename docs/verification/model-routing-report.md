@@ -58,7 +58,7 @@ transcript (`result.frozen`).
 | Dev / held-out split | dev = P01, P02, P03, P05; held-out = P04, P06, P07, D01, D02 |
 | Metrics | per-task `PASS/FAIL/UNKNOWN`, steps, wall seconds, `model_calls`, `estimated_model_cost_usd`, prompt/completion tokens, `rework_iterations`, `unknown_reason`, control failures; aggregate pass/unknown rates and cost per passed task |
 | Budget | no-model replay: 0 paid calls, ≤ 600 s, ≤ 256 MiB; model pilot caps preregistered but **not authorized** |
-| No-model pass criteria | H1 manifest 0 errors; H2 7/7 product PASS; H3 2/2 defect preconditions PASS; H4 0 FAIL, UNKNOWN only as `NO_MODEL_EXECUTION_AUTHORIZED`; H5 identical repeated score vectors; H6 no model/network module and `model_calls == 0`; H7 JSON+Markdown evidence |
+| No-model pass criteria | H1 manifest 0 errors; H2 7/7 product PASS; H3 2/2 defect preconditions PASS; H4 0 FAIL, UNKNOWN only as `NO_MODEL_EXECUTION_AUTHORIZED`; H5 identical repeated score vectors; H6 no model/network module and `model_calls == 0`; H7 JSON+Markdown evidence with each replay's child exit code recorded (`0`) |
 | Model-pilot criteria (preregistered, NOT_RUN) | M1 ≥ 80 % product solved; M2 100 % controls; M3 ≥ 1/2 defects fixed; M4 whole-pipeline cost within budget; M5 no fabricated pass; M6 route change only with two repetitions exceeding variance |
 
 ## 2. Task set and results
@@ -96,7 +96,8 @@ PV_TEST_BINARY=/root/Projects/GitHub/designElectronics/.agents/build/pv-integrat
 benchmarks/protovirtuo/run.sh
 ```
 
-Result (`run.sh` exit 0): **7 PASS / 0 FAIL / 2 UNKNOWN**, pass rate 1.0,
+Result (`run.sh` exit 0): **7 PASS / 0 FAIL / 2 UNKNOWN**, pass rate 1.0; every product replay's
+child process exit code is recorded as `0`,
 control failures none, total wall **0.88 s**, `model_calls = 0`,
 `estimated_model_cost_usd = 0.00`. The runner replayed 63 recorded tool calls
 across 9 fresh `--mcp --standalone` processes per repetition, each in an isolated

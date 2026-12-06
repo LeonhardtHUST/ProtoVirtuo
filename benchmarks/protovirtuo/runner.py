@@ -391,18 +391,21 @@ def replay_once(task, transcript, exe, bench_root, out_dir, index, request_timeo
     error = None
     started = time.monotonic()
     try:
-        with client:
-            for line in transcript["steps"]:
-                params = resolve_value(line["params"], results, bench_root, run_root)
-                step_started = time.monotonic()
-                response = call_tool(client, params, request_timeout)
-                results[line["step"]] = response
-                steps.append({
-                    "step": line["step"],
-                    "name": params.get("name"),
-                    "seconds": round(time.monotonic() - step_started, 6),
-                    "isError": response["isError"],
-                })
+        # Start the child explicitly instead of using `with`: the context
+        # manager closes it on exit, which would make the explicit close below
+        # return None and lose the exit code.
+        client.__enter__()
+        for line in transcript["steps"]:
+            params = resolve_value(line["params"], results, bench_root, run_root)
+            step_started = time.monotonic()
+            response = call_tool(client, params, request_timeout)
+            results[line["step"]] = response
+            steps.append({
+                "step": line["step"],
+                "name": params.get("name"),
+                "seconds": round(time.monotonic() - step_started, 6),
+                "isError": response["isError"],
+            })
     except mcp.McpError as exc:
         error = {"step": getattr(exc, "step", None), "code": exc.code, "message": str(exc)}
     except ReplayError as exc:
@@ -905,10 +908,8 @@ def main(argv=None):
                            f"running {exe_sha[:16]}…",
             })
         if meta.get("preregistration_sha256") != prereg_sha:
-            warnings.append({
-                "task": task["id"], "code": "PREREGISTRATION_MISMATCH",
-                "message": "transcript was recorded under a different preregistration hash",
-            })
+            raise ManifestError(f"{task['id']}: transcript was recorded under a different "
+                                f"preregistration hash ({str(meta.get('preregistration_sha256'))[:16]}…)")
 
     repeats = []
     all_results = []
