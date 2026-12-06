@@ -24,8 +24,8 @@ jobs:
 
       - name: Fetch SDL3 and SDL3_ttf sources
         run: |
-          git clone --depth 1 -b release-3.4.x https://github.com/libsdl-org/SDL.git external/SDL
-          git clone --depth 1 --recursive -b release-3.2.x https://github.com/libsdl-org/SDL_ttf.git external/SDL_ttf
+          git clone --depth 1 -b release-3.4.20 https://github.com/libsdl-org/SDL.git external/SDL
+          git clone --depth 1 --recursive -b release-3.2.2 https://github.com/libsdl-org/SDL_ttf.git external/SDL_ttf
 
       - uses: mymindstorm/setup-emsdk@v14
         with:

@@ -21,8 +21,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  SDL_BRANCH: release-3.4.x
-  SDL_TTF_BRANCH: release-3.2.x
+  SDL_BRANCH: release-3.4.20
+  SDL_TTF_BRANCH: release-3.2.2
 
 jobs:
   build:
