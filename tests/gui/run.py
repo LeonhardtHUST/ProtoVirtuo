@@ -808,7 +808,10 @@ def verdict_s7_undo_revision(log_lines, run_dir):
             "readouts report revision=0->0, i.e. Document::liveRevision restarts at 0 after the "
             "restore. App::undo/redo restore through Document::deserialize (App::restoreSnapshot), "
             "which builds a fresh Document and drops the live revision stamp, so the next "
-            "transaction reports revision=0->1 (a rewind). Observed lines: "
+            "transaction reports revision=0->1 (a rewind). The GUI insert line also does not "
+            "print host_nets_merged (that field exists only in the MCP command result), so the "
+            "insertion evidence here is objects/applied/partition/revision/undo plus the "
+            "product's own accepted/refused hole checks. Observed lines: "
             + after_undo.strip() + " | " + after_redo.strip())
     return FAIL, label, f"unexpected revision readout: undo {undo_rev}, redo {redo_rev}"
 

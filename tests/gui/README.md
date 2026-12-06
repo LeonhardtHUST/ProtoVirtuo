@@ -285,13 +285,14 @@ example's origin is refused, not silently accepted.
 
 ## Recorded results
 
-Three consecutive full runs on this exact tree (binary `0a23d556…e4863`,
-scratch `/tmp/pv-s7-full1`, `/tmp/pv-s7-full2`, `/tmp/pv-s7-full3`, the third one
-after the README was finished) all report `SUMMARY PASS=6 FAIL=0 BLOCKED=1` and
-exit code `2` — every scenario except the undo/redo revision half passes, and
-that half is the BLOCKED item documented below (never a fake pass). The earlier
-six-scenario runs on the previous binary (`/tmp/pv-xtest-3` …
-`/tmp/pv-xtest-10`) all passed `PASS=6 FAIL=0 BLOCKED=0` with exit code 0.
+Five consecutive full runs on this tree (binary `0a23d556…e4863`:
+`/tmp/pv-s7-full1` … `/tmp/pv-s7-full3`, then `/tmp/pv-s7-final1` and
+`/tmp/pv-s7-final2` after the last wording-only edit) all report
+`SUMMARY PASS=6 FAIL=0 BLOCKED=1` and exit code `2` — every scenario except the
+undo/redo revision half passes, and that half is the BLOCKED item documented
+below (never a fake pass). The earlier six-scenario runs on the previous binary
+(`/tmp/pv-xtest-3` … `/tmp/pv-xtest-10`) all passed `PASS=6 FAIL=0 BLOCKED=0`
+with exit code 0.
 
 Run A — `/tmp/pv-s7-full1`:
 
@@ -318,6 +319,10 @@ PASS s6-occupied-hole-rejected: 22 XTEST commands, PNG 75966 bytes
 BLOCKED s7-two-inserts-undo: the GUI undoes and redoes the document, but not with a new monotonic revision: both readouts report revision=0->0 …
 SUMMARY PASS=6 FAIL=0 BLOCKED=1
 ```
+
+The last two runs (`/tmp/pv-s7-final1`, `/tmp/pv-s7-final2`) repeat the same
+line-up (26/10/14/14/22/22/90 XTEST commands, same BLOCKED detail including the
+`host_nets_merged` coverage note), exit code `2`.
 
 Per-scenario detail (run B, from `report.json`):
 
