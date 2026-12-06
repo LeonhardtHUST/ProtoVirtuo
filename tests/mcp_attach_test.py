@@ -9,8 +9,13 @@ Uses a fake app listening on 127.0.0.1, so no real window is needed. The record
 folder is pointed at a temp dir with DE_LIVE_DIR, which is also what keeps this
 test out of the user's own MCP sessions.
 """
-import json, os, socket, subprocess, sys, tempfile, threading
+import base64, json, os, socket, subprocess, sys, tempfile, threading
 import time
+
+# 1x1 transparent PNG: the fake app "draws" this, so the proxy path can be checked
+# without a real window. The stdio server must hand it back as an image block.
+TINY_PNG = base64.b64decode(
+    b"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
 
 exe = sys.argv[1]
 tmp = tempfile.mkdtemp(prefix="de-attach-")
@@ -43,6 +48,9 @@ def fake_app():
                 else:
                     ok = req.get("token") == "tok-attach"
                     resp = {"isError": not ok, "text": json.dumps({"fromApp": req["name"], "title": "Live Design"})}
+                    if ok and req.get("name") == "look":
+                        resp["text"] = json.dumps({"view": "breadboard", "image": "attached (PNG)", "bytes": len(TINY_PNG)})
+                        resp["image"] = base64.b64encode(TINY_PNG).decode()
                 f.write((json.dumps(resp) + "\n").encode())
                 f.flush()
         except Exception:
@@ -87,16 +95,17 @@ def run(args, env_extra=None):
     except subprocess.TimeoutExpired:
         p.kill()
     text = call["result"]["content"][0]["text"]
+    raw_call = call
     try:
         body = json.loads(text)
     except json.JSONDecodeError:
         body = {"raw": text}
-    return init, body, p.stderr.read()
+    return init, body, p.stderr.read(), raw_call
 
 
 # 1. a live-looking record: the server must talk to the fake app
 record(PID, port, "tok-attach", int(time.time() * 1000))
-init, body, err = run([])
+init, body, err, _raw = run([])
 attached = body.get("fromApp") == "get_design" and body.get("title") == "Live Design"
 said_live = "live on their screen" in init["result"].get("instructions", "")
 print("attach:    get_design came from the app:", attached, "| instructions mention the open app:", said_live)
@@ -104,14 +113,14 @@ print("           app saw:", seen[0] if seen else None)
 
 # 2. --standalone must ignore the record
 before = len(seen)
-init2, body2, _ = run(["--standalone"])
+init2, body2, _, _raw2 = run(["--standalone"])
 standalone_ok = body2.get("standalone") is True and len(seen) == before
 print("standalone: own design:", body2.get("standalone"), "| app not contacted:", len(seen) == before)
 
 # 3. a stale record (dead pid, closed port) must not stop the server
 os.remove(os.path.join(instances, "%d.json" % PID))
 record(999999999, 1, "dead", 0)
-init3, body3, _ = run([])
+init3, body3, _, _raw3 = run([])
 stale_ok = body3.get("standalone") is True
 
 # 4. --attach refuses to run without an app
@@ -148,10 +157,44 @@ def lock_test():
     return body.get("title") == "Private Design" and body.get("standalone") is True
 
 
+def look_test():
+    os.remove(os.path.join(instances, "%d.json" % PID)) if os.path.exists(os.path.join(instances, "%d.json" % PID)) else None
+    for f in os.listdir(instances):
+        os.remove(os.path.join(instances, f))
+    record(PID, port, "tok-attach", int(time.time() * 1000))
+    p = subprocess.Popen([exe, "--mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                         stderr=subprocess.PIPE, text=True, env=dict(os.environ, DE_LIVE_DIR=instances))
+    n = 0
+
+    def rpc(method, params):
+        nonlocal n
+        n += 1
+        p.stdin.write(json.dumps({"jsonrpc": "2.0", "id": n, "method": method, "params": params}) + "\n")
+        p.stdin.flush()
+        return json.loads(p.stdout.readline())
+
+    rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}})
+    r = rpc("tools/call", {"name": "look", "arguments": {"view": "breadboard"}})
+    p.stdin.close()
+    try:
+        p.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        p.kill()
+    content = r["result"]["content"]
+    images = [c for c in content if c.get("type") == "image"]
+    same = bool(images) and base64.b64decode(images[0]["data"]) == TINY_PNG and images[0].get("mimeType") == "image/png"
+    body = json.loads(content[0]["text"])
+    print("look:      picture came back as an image block:", same,
+          "| text says:", body.get("image"), "| blocks:", len(content))
+    return same
+
+
+looked = look_test()
+
 locked = lock_test()
 
 print("stale:     falls back to the private design:", stale_ok)
 print("--attach:  refuses to start without the app:", refused, "(exit %d)" % p.returncode)
-ok = attached and said_live and standalone_ok and stale_ok and refused and locked
+ok = attached and said_live and standalone_ok and stale_ok and refused and locked and looked
 print("MCP attach test", "passed" if ok else "FAILED")
 sys.exit(0 if ok else 1)

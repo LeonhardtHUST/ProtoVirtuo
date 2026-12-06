@@ -15,6 +15,12 @@ public:
     ~McpSession();
     // Run one tool; returns its text result and whether it failed.
     std::string callTool(const std::string& name, const Json& args, bool& isError);
+    // The picture the last call produced, as base64 PNG (`look`); empty otherwise.
+    // The in-app bridge forwards it beside the text result.
+    const std::string& lastImageB64() const;
+    // Where `look` draws: the app sets this to its off-screen view renderer. A
+    // session without one (a standalone stdio server) has no window to draw.
+    std::function<bool(int view, std::string& png, std::string& err)> render;
     // Hooks for the app: before/after a tool that changes the design (undo, redraw),
     // and when the whole design was replaced (fit the view).
     std::function<void()> beforeEdit, afterEdit, onReplaced;
