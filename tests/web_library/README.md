@@ -55,9 +55,9 @@ cmake --build .agents/build/pv-t16-web --parallel 3
 
 * **Single-writer CAS:** the commit transaction reads the snapshot head in the
   same readwrite transaction and aborts with `STALE_GENERATION` when another tab
-  committed first, so no tab can clear another tab's committed tree. The next
-  flush in the stale tab re-mounts the newer generation instead of retrying
-  blindly.
+  committed first, so no tab can clear another tab's committed tree. The stale
+  tab fails closed: the refusal writes nothing and stays failed until the page
+  reloads onto the newer generation; there is no automatic rebase.
 * **Fail-closed digest:** a snapshot written with a digest algorithm this page
   cannot recompute (an `http` library reopened over `https`) is refused with
   `DIGEST_UNSUPPORTED`; it is never materialised unverified.
