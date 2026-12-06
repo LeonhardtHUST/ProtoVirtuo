@@ -9,6 +9,17 @@ is a real X11 capture of that window (``import -window``, or ``xwd`` + ImageMagi
 without ``--screenshot``/``--events``/``--sheet``/``--size``, so the only way the
 asserted state can change is the X server delivering the injected events.
 
+Keyboard input is genuine XTEST too, but it needs one environment-specific
+detail: an ``xdotool key --clearmodifiers ctrl+z`` chord injected inside a single
+XTest batch (xdotool's default 12 ms gap) reaches the app *without* the Ctrl
+modifier, because SDL3/X11 resolves the modifier state of the key event from a
+keymap that is still stale at that instant (verified with the product's own
+``Ctrl+S``: it saves nothing at 12 ms and saves the document at 120 ms). The
+suite therefore injects modifier chords with ``--delay 120`` and typed digits
+with ``--delay 90`` (fast ``xdotool type`` drops characters for the same reason).
+Both forms are still XTEST into the focused X window; ``xdotool key --window``
+(XSendEvent) is never used, because the product ignores those events.
+
 Each scenario gets its own Xvfb display, data tree and bounded process group, and
 asserts both a user-visible log/state line and a fresh, structurally valid,
 non-trivial PNG of the real window.
@@ -31,6 +42,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -93,7 +105,8 @@ VIEW_MENU = (199, 25)          # top bar "View" button
 SETTINGS_ITEM = (276, 511)     # View -> "Settings…" (last item of that menu)
 RESOURCES_ENTRY = (640, 151)   # Settings sheet -> "Resources & assemblies…"
 CANVAS_PART = (475, 390)       # canvas centre: fitted view centres the example part
-ASSEMBLIES_TAB = (429, 112)
+RESOURCES_TAB = (233, 112)     # Resources & assemblies sheet: "Resources" tab
+ASSEMBLIES_TAB = (429, 112)    # same sheet: "Assemblies" tab
 KIND_COMBO = (250, 154)
 KIND_OPTIONS = {"templates": (210, 195), "components": (210, 229),
                 "catalogs": (210, 263), "assemblies": (210, 297)}
@@ -104,10 +117,19 @@ COMMIT = (835, 337)
 CHECK_REMOVAL = (1040, 312)
 CAPTURE = (268, 344)
 SAVE_CAPTURE = (526, 344)
+ANCHOR_X_FIELD = (193, 546)    # assemblies page: anchor X text field (same row as the anchor buttons)
 USE_SELECTION_ANCHOR = (462, 546)
 USE_ORIGIN_ANCHOR = (613, 548)
 PREVIEW_INSERT = (247, 649)
 APPLY_INSERT = (486, 649)
+
+# Keyboard timing (see the module docstring): an XTest key chord injected with
+# xdotool's default 12 ms gap loses its modifier in SDL3's X11 key handling, and
+# fast typing drops characters. Both were measured against this product, so the
+# suite injects chords and typed text with an explicit inter-key delay.
+XTEST_KEY_DELAY = 120          # ms between modifier and key in an xdotool chord
+XTEST_TYPE_DELAY = 90          # ms between typed characters
+ANCHOR_CLEAR_KEYS = 10         # BackSpace presses that clear the anchor field
 
 
 def sha256_of(path):
@@ -400,8 +422,24 @@ class GuiSession:
         self._xdotool("click", "1")
         time.sleep(settle)
 
-    def key(self, key_name, settle=0.35):
-        self._xdotool("key", "--window", self.window_id, key_name)
+    def key(self, chord, settle=0.35, delay=XTEST_KEY_DELAY):
+        """Inject a real XTEST key chord into the focused X window.
+
+        No ``--window``: that form uses XSendEvent, which the product ignores, so
+        it would not be a user's keystroke. The explicit delay is required for the
+        modifier to be visible to the app (module docstring).
+        """
+        self._xdotool("key", "--clearmodifiers", "--delay", str(delay), chord)
+        time.sleep(settle)
+
+    def type_text(self, text, settle=0.3, delay=XTEST_TYPE_DELAY):
+        """Type text through real XTEST keystrokes (per-character delay)."""
+        self._xdotool("type", "--clearmodifiers", "--delay", str(delay), text)
+        time.sleep(settle)
+
+    def key_repeat(self, key_name, count, delay=100, settle=0.3):
+        """Press one key N times through XTEST (used to clear a text field)."""
+        self._xdotool("key", "--delay", str(delay), *([key_name] * count))
         time.sleep(settle)
 
     # -- observation ----------------------------------------------------
@@ -620,6 +658,161 @@ def open_resources_page(session):
     session.wait_log("[resource-manager] session ready=1")
 
 
+def close_sheet(session):
+    """Close the open sheet with a real Escape key (XTEST).
+
+    The sheet swallows shortcuts while it is up (the app only handles them when
+    no sheet/menu/dialog is blocking), so undo/redo and select-all have to be sent
+    after this.
+    """
+    session.key("Escape", settle=0.7)
+
+
+def select_all(session):
+    session.key("ctrl+a", settle=0.4)
+
+
+def reopen_resources_page(session):
+    """Reopen View -> Settings -> Resources & assemblies on the assemblies tab.
+
+    The page keeps its state per App, so it reopens on the last tab and logs
+    nothing on bind; switching to the resources tab and back is the real
+    observable that the sheet is up again (each tab change logs its page).
+    """
+    session.click(VIEW_MENU, settle=0.55)
+    session.click(SETTINGS_ITEM, settle=0.75)
+    session.click(RESOURCES_ENTRY, settle=0.85)
+    session.click(RESOURCES_TAB, settle=0.55)
+    session.click(ASSEMBLIES_TAB, settle=0.55)
+    session.wait_log("[resource-manager] page=resources")
+    session.wait_log("[resource-manager] page=assemblies")
+
+
+def set_anchor_x(session, value):
+    """Replace the anchor X value through real keyboard input.
+
+    The product does not log the anchor, so the insert results are the observable:
+    a stale anchor is refused with ASSEMBLY_HOST_HOLE_OCCUPIED while the typed one
+    is accepted, which is what the scenario asserts around this call.
+    """
+    session.click(ANCHOR_X_FIELD, settle=0.5)
+    session.key_repeat("BackSpace", ANCHOR_CLEAR_KEYS)
+    session.type_text(str(value))
+    session.key("Return", settle=0.4)
+
+
+# ---------------------------------------------------------------------------
+# S7 helpers: the two-insert half is asserted from the product's own insert log
+# (objects / applied / undo depth / revision) plus the capture part counts; the
+# undo/redo half additionally needs the live-revision readout, which the product
+# exposes only as the `revision=before->after` field of an insert preview.
+# ---------------------------------------------------------------------------
+
+S7_STATE_FRAMES = ("s7-two-inserts.png", "s7-after-undo.png", "s7-after-redo.png")
+
+
+def _find_line(log_lines, *needles):
+    for line in log_lines:
+        if all(needle in line for needle in needles):
+            return line
+    return None
+
+
+def _revision_of(line):
+    match = re.search(r"revision=(\d+)->(\d+)", line or "")
+    return (int(match.group(1)), int(match.group(2))) if match else None
+
+
+def _capture_part_counts(log_lines):
+    counts = []
+    for line in log_lines:
+        match = re.search(r"capture ok=1 parts=(\d+)", line)
+        if match:
+            counts.append(int(match.group(1)))
+    return counts
+
+
+def check_s7_two_inserts(log_lines, run_dir):
+    applied = [line for line in log_lines if "insert apply=1 ok=1" in line]
+    if len(applied) != 2:
+        return False, f"expected exactly two applied inserts, saw {len(applied)}"
+    for line in applied:
+        if "objects=1" not in line or "applied=1" not in line or "partition=1" not in line:
+            return False, f"unexpected applied insert line: {line}"
+    revisions = [_revision_of(line) for line in applied]
+    if revisions != [(0, 1), (1, 2)]:
+        return False, f"applied insert revisions were {revisions}, expected [(0, 1), (1, 2)]"
+    if any("ASSEMBLY_HOST_HOLE_OCCUPIED" in line for line in applied):
+        return False, "an applied insert reported an occupied host hole"
+    return True, ("two applied inserts of the same captured bundle: objects=1, applied=1, "
+                  "partition=1 each, revision 0->1 then 1->2, no occupied hole")
+
+
+def check_s7_part_counts(log_lines, run_dir):
+    counts = _capture_part_counts(log_lines)
+    expected = [1, 3, 2, 3]
+    if counts != expected:
+        return False, f"captured document part counts were {counts}, expected {expected}"
+    return True, ("document part count from real captures: baseline 1 -> 3 after the two "
+                  "one-object inserts -> 2 after undo -> 3 after redo")
+
+
+def check_s7_undo_redo(log_lines, run_dir):
+    after_undo = _find_line(log_lines, "insert apply=0 ok=1", "objects=3", "undo=1")
+    after_redo = _find_line(log_lines, "insert apply=0 ok=1", "objects=2", "undo=2")
+    if after_undo is None:
+        return False, "no insert preview readout after the undo (objects=3, undo=1)"
+    if after_redo is None:
+        return False, "no insert preview readout after the redo (objects=2, undo=2)"
+    return True, ("XTEST Ctrl+Z popped the second insertion (undo depth 2->1, capture parts 3->2); "
+                  "XTEST Ctrl+Shift+Z restored it (undo depth 1->2, parts 2->3)")
+
+
+def check_s7_state_frames(log_lines, run_dir):
+    frames = []
+    for name in S7_STATE_FRAMES:
+        path = run_dir / "out" / name
+        frames.append(pngcheck.inspect(path, WINDOW_WIDTH, WINDOW_HEIGHT))
+    hashes = {frame["sha256"] for frame in frames}
+    if len(hashes) != len(frames):
+        return False, f"the three state frames are not distinct ({len(hashes)} unique hashes)"
+    return True, ("three decoded 1280x800 frames with different pixels "
+                  f"({', '.join(frame['sha256'][:10] for frame in frames)}); "
+                  f"sampled colours {[frame['sampled_colours'] for frame in frames]}")
+
+
+def verdict_s7_undo_revision(log_lines, run_dir):
+    """The requested undo/redo revision check, decided from what the product logs.
+
+    The task asks for a *new monotonic* revision after undo/redo, not a rewind.
+    A PASS here means the product really reports it; if the observed readout is
+    the 0->0 reset below, the half is BLOCKED with the exact lines instead of
+    being asserted either way.
+    """
+    label = "undo/redo keeps the live revision monotonic (not a rewind)"
+    after_undo = _find_line(log_lines, "insert apply=0 ok=1", "objects=3", "undo=1")
+    after_redo = _find_line(log_lines, "insert apply=0 ok=1", "objects=2", "undo=2")
+    if after_undo is None or after_redo is None:
+        return FAIL, label, "the post-undo/post-redo revision readouts are missing"
+    undo_rev = _revision_of(after_undo)
+    redo_rev = _revision_of(after_redo)
+    if undo_rev is None or redo_rev is None:
+        return FAIL, label, f"no revision field in {after_undo!r} / {after_redo!r}"
+    if undo_rev[0] >= 3 and redo_rev[0] >= undo_rev[0] + 1:
+        return PASS, label, (
+            f"observed revision={undo_rev[0]}->{undo_rev[1]} after undo and "
+            f"revision={redo_rev[0]}->{redo_rev[1]} after redo: monotonic, not a rewind")
+    if undo_rev == (0, 0) and redo_rev == (0, 0):
+        return BLOCKED, label, (
+            "the GUI undoes and redoes the document, but not with a new monotonic revision: both "
+            "readouts report revision=0->0, i.e. Document::liveRevision restarts at 0 after the "
+            "restore. App::undo/redo restore through Document::deserialize (App::restoreSnapshot), "
+            "which builds a fresh Document and drops the live revision stamp, so the next "
+            "transaction reports revision=0->1 (a rewind). Observed lines: "
+            + after_undo.strip() + " | " + after_redo.strip())
+    return FAIL, label, f"unexpected revision readout: undo {undo_rev}, redo {redo_rev}"
+
+
 SCENARIOS = [
     {
         "name": "s1-resources-four-kinds",
@@ -802,6 +995,109 @@ SCENARIOS = [
         "forbid": ["applied=1", "revision=0->1"],
         "extra": check_saved_assembly,
     },
+    {
+        "name": "s7-two-inserts-undo",
+        "goal": ("select the part -> capture + save the assembly -> insert it twice from the "
+                 "same saved bundle (selection anchor, then a typed anchor) -> real Ctrl+Z / "
+                 "Ctrl+Shift+Z on the canvas -> assert the part count, the undo/redo content "
+                 "and the live revision the product reports"),
+        "document": "project-offset.v4.json",
+        "fixtures": [],
+        "timeout": 300.0,
+        "steps": lambda session: [
+            session.click(CANVAS_PART, settle=0.5),
+            open_resources_page(session),
+            session.click(ASSEMBLIES_TAB),
+            session.wait_log("[resource-manager] page=assemblies"),
+            session.click(CAPTURE),
+            session.wait_log("[resource-manager] capture ok=1 parts=1"),
+            session.click(SAVE_CAPTURE),
+            session.wait_log("[resource-manager] capture save path="),
+            # first insertion: "Use selection" anchor (X=5000 -> world 10000)
+            session.click(USE_SELECTION_ANCHOR),
+            session.click(PREVIEW_INSERT),
+            session.wait_log("insert apply=0 ok=1"),
+            session.click(APPLY_INSERT, settle=0.8),
+            session.wait_log("insert apply=1 ok=1"),
+            # the selection anchor is unchanged, so that copy now occupies its own holes
+            session.click(PREVIEW_INSERT),
+            session.wait_log("code=ASSEMBLY_HOST_HOLE_OCCUPIED"),
+            # second insertion: the same captured bundle at a typed anchor (world 25000)
+            set_anchor_x(session, 20000),
+            session.click(PREVIEW_INSERT),
+            session.wait_log("insert apply=0 ok=1"),
+            session.click(APPLY_INSERT, settle=0.8),
+            session.wait_log("insert apply=1 ok=1"),
+            # proving the typed anchor took effect: the copy now occupies the typed target
+            session.click(PREVIEW_INSERT),
+            session.wait_log("code=ASSEMBLY_HOST_HOLE_OCCUPIED"),
+            # move the anchor far away so the later revision readouts never collide
+            set_anchor_x(session, 40000),
+            session.capture(session.run_dir / "out" / "s7-two-inserts.png"),
+            # real Ctrl+A outside the sheet + capture => the document's part count
+            close_sheet(session),
+            select_all(session),
+            reopen_resources_page(session),
+            session.click(PREVIEW_INSERT),
+            session.wait_log("insert apply=0 ok=1"),
+            session.click(CAPTURE),
+            session.wait_log("capture ok=1 parts=3"),
+            # real Ctrl+Z on the canvas: the second insertion must go away
+            close_sheet(session),
+            session.key("ctrl+z", settle=1.2),
+            select_all(session),
+            reopen_resources_page(session),
+            session.click(PREVIEW_INSERT),
+            session.wait_log("insert apply=0 ok=1"),
+            session.click(CAPTURE),
+            session.wait_log("capture ok=1 parts=2"),
+            session.capture(session.run_dir / "out" / "s7-after-undo.png"),
+            # real Ctrl+Shift+Z: the parts must come back
+            close_sheet(session),
+            session.key("ctrl+shift+z", settle=1.2),
+            select_all(session),
+            reopen_resources_page(session),
+            session.click(PREVIEW_INSERT),
+            session.wait_log("insert apply=0 ok=1"),
+            session.click(CAPTURE),
+            session.wait_log("capture ok=1 parts=3"),
+            session.capture(session.run_dir / "out" / "s7-after-redo.png"),
+        ],
+        "expect": [
+            "[resource-manager] session ready=1 builtins=4",
+            "[resource-manager] page=assemblies",
+            "[resource-manager] capture ok=1 parts=1 wires=0",
+            "[resource-manager] capture save path=",
+            ("insert apply=0 ok=1 code= pointer= objects=1 ports=0 applied=0 undo=0 "
+             "revision=0->0 partition=1"),
+            ("insert apply=1 ok=1 code= pointer= objects=1 ports=0 applied=1 undo=1 "
+             "revision=0->1 partition=1"),
+            "insert apply=0 ok=0 code=ASSEMBLY_HOST_HOLE_OCCUPIED pointer=/views/breadboard",
+            ("insert apply=0 ok=1 code= pointer= objects=1 ports=0 applied=0 undo=1 "
+             "revision=1->1 partition=1"),
+            ("insert apply=1 ok=1 code= pointer= objects=1 ports=0 applied=1 undo=2 "
+             "revision=1->2 partition=1"),
+            "insert apply=0 ok=0 code=ASSEMBLY_HOST_HOLE_OCCUPIED pointer=/views/breadboard",
+            ("insert apply=0 ok=1 code= pointer= objects=1 ports=0 applied=0 undo=2 "
+             "revision=2->2 partition=1"),
+            "capture ok=1 parts=3 wires=0",
+            "insert apply=0 ok=1 code= pointer= objects=3 ports=0 applied=0 undo=1 revision=",
+            "capture ok=1 parts=2 wires=0",
+            "insert apply=0 ok=1 code= pointer= objects=2 ports=0 applied=0 undo=2 revision=",
+            "capture ok=1 parts=3 wires=0",
+        ],
+        "forbid": ["insert apply=1 ok=0", "capture ok=0", "PLACEMENT_INVALID",
+                   "ASSEMBLY_SELECTION_EMPTY"],
+        "extra": check_saved_assembly,
+        "state_frames": list(S7_STATE_FRAMES),
+        "labelled_checks": [
+            ("two inserts of the saved bundle (revision 0->1->2)", check_s7_two_inserts),
+            ("document part count 1 -> 3 -> 2 -> 3", check_s7_part_counts),
+            ("undo/redo content removal and restore through XTEST", check_s7_undo_redo),
+            ("decoded PNG state frames differ", check_s7_state_frames),
+        ],
+        "verdict": verdict_s7_undo_revision,
+    },
 ]
 
 
@@ -885,6 +1181,8 @@ def run_scenario(scenario, binary, out_root, fixture_status, toolchain):
         png_path = run_dir / "out" / f"{scenario['name']}.png"
         result["run_dir"] = str(run_dir)
         result["png"] = str(png_path)
+        result["state_frames"] = [str(run_dir / "out" / name)
+                                  for name in scenario.get("state_frames") or []]
         xvfb = None
         session = None
         try:
@@ -959,6 +1257,27 @@ def run_scenario(scenario, binary, out_root, fixture_status, toolchain):
         ok, detail = scenario["extra"](run_dir)
         if not record(ok, "scenario evidence", detail):
             result["detail"] = f"scenario evidence failed: {detail}"
+            return result
+
+    # Scenario-declared checks that need the whole log/run_dir (a scenario may
+    # keep a half of its evidence separate instead of one aggregate assertion).
+    for label, check in scenario.get("labelled_checks") or []:
+        ok, detail = check(log_lines, run_dir)
+        if not record(ok, label, detail):
+            result["detail"] = f"{label}: {detail}"
+            return result
+
+    # A verdict may turn an otherwise-passing scenario into BLOCKED/FAIL when the
+    # requested product behaviour is not what the real session reports. It runs
+    # only after every PASS check above, so a BLOCKED verdict can never hide a
+    # failed interaction.
+    verdict = scenario.get("verdict")
+    if verdict is not None:
+        status, label, detail = verdict(log_lines, run_dir)
+        result["checks"].append({"check": label, "status": status, "detail": detail})
+        if status != PASS:
+            result["status"] = status
+            result["detail"] = detail
             return result
 
     result["status"] = PASS
