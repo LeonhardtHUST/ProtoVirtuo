@@ -13,6 +13,12 @@
 #include "app.h"
 #include "i18n.h"
 #include "logo.h"
+#include "partmodels.h"
+// The Web durable-library adapter. CMakeLists.txt compiles a fixed source list
+// and is outside this task's lease, so the adapter is header-only and its TU
+// slot is included here; see src/storage/web_storage.cpp for the one-line
+// build-system handoff that makes this include unnecessary.
+#include "storage/web_storage.cpp"
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
@@ -111,6 +117,121 @@ std::string base64url(const std::string& data) {
 }
 
 App* g_webApp = nullptr;
+
+// The browser's durable library (IndexedDB through docs/app/loader.js). Only the
+// Web build opens it: the native targets keep pv::LibraryStore behind
+// PV_NATIVE_STORAGE, and this adapter refuses to run without Emscripten.
+std::unique_ptr<pv::web::WebLibraryStore> g_webStore;
+
+std::string webDataDir() {
+#ifdef __EMSCRIPTEN__
+    char* pref = SDL_GetPrefPath("designElectronics", "designElectronics");
+    if (!pref) return std::string();
+    std::string path = pref;
+    SDL_free(pref);
+    while (path.size() > 1 && path.back() == '/') path.pop_back();
+    return path;
+#else
+    return std::string();
+#endif
+}
+
+void collectDurableFiles(const std::string& root, const std::string& relative, Json& out) {
+    for (const auto& entry : pv::web::detail::readDir(relative.empty() ? root : pv::web::detail::joinPath(root, relative))) {
+        const std::string child = relative.empty() ? entry.name : relative + "/" + entry.name;
+        if (entry.directory) {
+            collectDurableFiles(root, child, out);
+            continue;
+        }
+        Json file = Json::object();
+        file.set("path", child);
+        file.set("size", (double)entry.size);
+        out.push(file);
+    }
+}
+
+// Storage + library + app state in one JSON document: the loader handshake and
+// the headless tests read exactly this, so there is no second source of truth.
+Json webStateJson() {
+    Json out = Json::object();
+    App* app = g_webApp;
+    Json storage = Json::object();
+    Json library = Json::object();
+    storage.set("state", "disabled");
+    storage.set("ready", false);
+    if (g_webStore) {
+        Json store = g_webStore->toJson();
+        storage = store["storage"];
+        library.set("rootId", g_webStore->report().root_id);
+        library.set("root", g_webStore->report().root);
+        Json files = Json::array();
+        if (!g_webStore->report().data_dir.empty())
+            collectDurableFiles(g_webStore->report().data_dir, std::string(), files);
+        library.set("files", files);
+    }
+    Json parts = Json::array();
+    for (const auto& entry : customPartEntries()) {
+        Json part = Json::object();
+        part.set("type", entry.type);
+        part.set("title", entry.title);
+        part.set("category", entry.category);
+        const std::string path = partModelPathFor(entry.type);
+        if (!path.empty()) part.set("path", path);
+        parts.push(part);
+    }
+    library.set("parts", parts);
+    out.set("storage", storage);
+    out.set("library", library);
+    Json appJson = Json::object();
+    appJson.set("present", app != nullptr);
+    if (app) {
+        appJson.set("embedMode", app->embedMode);
+        appJson.set("readOnly", app->readOnly);
+        appJson.set("startScreen", app->startScreen);
+        appJson.set("startupCompleted", app->startupCompleted);
+        appJson.set("autosaveAvailable", app->autosaveAvailable);
+        appJson.set("title", app->doc.title);
+        appJson.set("filePath", app->filePath);
+        appJson.set("view", app->view);
+        appJson.set("parts", (double)app->doc.parts.size());
+        appJson.set("wires", (double)app->doc.wires.size());
+        appJson.set("revision", (double)app->doc.revision);
+        appJson.set("savedRevision", (double)app->savedRevision);
+        appJson.set("dirty", app->dirty());
+    }
+    out.set("app", appJson);
+    return out;
+}
+
+// Strings handed to JavaScript must stay alive while the page copies them.
+std::string g_stateJsonBuffer;
+
+// One flush request, with a receipt callback that only ever claims what the
+// IndexedDB commit confirmed. Failures are logged and surfaced as a toast on the
+// next frame (the callback runs inside a browser task, not inside a frame).
+void webStorageFlush(const std::string& reason) {
+#ifdef __EMSCRIPTEN__
+    if (!g_webStore) return;
+    App* app = g_webApp;
+    g_webStore->requestFlush(reason, [app](const pv::web::FlushReceipt& receipt) {
+        if (receipt.saved()) {
+            SDL_Log("web library: %s receipt=%s generation=%llu",
+                    receipt.reason.empty() ? "flush" : receipt.reason.c_str(),
+                    pv::web::receiptStateName(receipt.state),
+                    static_cast<unsigned long long>(receipt.after_generation));
+            return;
+        }
+        const std::string message = std::string("Library not saved: ") +
+                                    pv::web::storeErrorCodeName(receipt.error.code) + " — " +
+                                    receipt.error.detail;
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s", message.c_str());
+        if (!app) return;
+        app->runOnMain([app, message]() { app->ui.toast(message, 8); });
+    });
+#else
+    (void)reason;
+#endif
+}
 
 }  // namespace
 
@@ -455,7 +576,15 @@ extern "C" EMSCRIPTEN_KEEPALIVE void de_web_opened(const char* path) {
     if (!g_webApp) return;
     std::string p = path;
     App* app = g_webApp;
-    app->runOnMain([app, p]() { app->confirmDiscard([app, p]() { app->loadFile(p); }); });
+    app->runOnMain([app, p]() {
+        app->confirmDiscard([app, p]() {
+            // Opening a project writes nothing to the library, but importing a
+            // .dezpart installs a model under <data>/parts — commit that now
+            // instead of waiting for the write detector's quiet period.
+            app->loadFile(p);
+            webStorageFlush("import");
+        });
+    });
 }
 
 // A picture picked in the browser: imported straight away, no discard prompt (nothing is
@@ -466,12 +595,70 @@ extern "C" EMSCRIPTEN_KEEPALIVE void de_web_opened_image(const char* path) {
     App* app = g_webApp;
     app->runOnMain([app, p]() { app->insertImageFile(p); });
 }
+
+// ---------------------------------------------------------------------------
+// Durable-library handshake with docs/app/loader.js
+//
+// The page owns the platform half (IndexedDB + the virtual FS) and reports the
+// mount before main() runs; these entry points are the C++ half:
+//   de_web_storage_flush_complete — IndexedDB committed (1) or failed (0)
+//   de_web_storage_info           — storage+library+app state as JSON
+//   de_web_library_flush          — request a commit; 1 accepted, 0 refused
+//   de_web_library_tick           — page timer: write detection + flush timeout
+// Nothing here ever turns a failed commit into a saved one.
+// ---------------------------------------------------------------------------
+
+extern "C" EMSCRIPTEN_KEEPALIVE void de_web_storage_flush_complete(int ok, const char* result_json) {
+    if (!g_webStore) return;
+    g_webStore->completeFromJs(ok, result_json ? std::string(result_json) : std::string());
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE const char* de_web_storage_info() {
+    g_stateJsonBuffer = webStateJson().dump();
+    return g_stateJsonBuffer.c_str();
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE int de_web_library_flush(const char* reason) {
+    if (!g_webStore) return 0;
+    // A refused store still answers with a typed receipt (never a success), and
+    // a request during an in-flight commit is coalesced into one follow-up.
+    webStorageFlush(reason && *reason ? std::string(reason) : std::string("manual"));
+    return 1;
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE void de_web_library_tick() {
+    if (g_webStore) g_webStore->tick();
+}
 #endif
 
 void webRegisterApp(App* app) {
     g_webApp = app;
 #ifdef __EMSCRIPTEN__
     installNativeEdit(app->ui);
+    // Called from App::init() after the window exists and before the part
+    // library is scanned, so a mounted durable tree is what the app loads.
+    // The page populated the virtual FS before main(), so this is a validation
+    // of an already-materialised root, not an asynchronous wait.
+    if (app->readOnly) {
+        SDL_Log("web library: disabled for the read-only viewer");
+    } else {
+        pv::web::StoreOptions options;
+        options.data_dir = webDataDir();
+        std::string failure;
+        g_webStore = pv::web::WebLibraryStore::open(options, &failure);
+        const auto& report = g_webStore->report();
+        if (!report.error.ok()) {
+            const std::string message = std::string("Library storage unavailable (") +
+                                        pv::web::storeErrorCodeName(report.error.code) + "): " +
+                                        report.error.detail;
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s", message.c_str());
+            // ui is not laid out yet: tell the user on the first frame.
+            app->runOnMain([app, message]() { app->ui.toast(message, 10); });
+        } else {
+            SDL_Log("Library startup complete (web, generation %llu, persistence %s)",
+                    static_cast<unsigned long long>(report.generation), report.persistence.c_str());
+        }
+    }
 #endif
 }
 
