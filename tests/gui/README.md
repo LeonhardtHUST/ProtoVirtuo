@@ -147,8 +147,10 @@ literal example's origin is refused, not silently accepted.
 
 ## Recorded results
 
-Two consecutive full runs on the committed code, both `SUMMARY PASS=6 FAIL=0
-BLOCKED=0` with exit code 0. Their evidence paths are quoted below:
+Two consecutive full runs on the final code, both `SUMMARY PASS=6 FAIL=0
+BLOCKED=0` with exit code 0 (runs A and B below), plus a third confirmation
+run of the committed tree (`7d0e03a`, `SUMMARY PASS=6 FAIL=0 BLOCKED=0`, exit 0,
+scratch `/tmp/pv-gui-run10`).
 
 Run A — documented default command:
 `PV_TEST_BINARY=…/pv-integration/designElectronics bash tests/gui/run.sh`
