@@ -181,3 +181,10 @@ Typical loop for a new chip:
 2. Change the id, title, datasheet, pin names and `simParams`.
 3. `import_part_model {"json": …, "overwrite": true}`.
 4. `add_part {"type": "74hc99"}`, wire it, `simulate`.
+
+## Model versions
+
+A `.dezpart` model is `{"format":"designElectronics-part","version":N,...}`. Version 2
+is the classic format. Version 3 is written when the definition uses imported MESH
+artwork (Fritzing fills with holes): older builds reject the file with
+`UNSUPPORTED_VERSION` instead of silently dropping the fills they cannot draw.

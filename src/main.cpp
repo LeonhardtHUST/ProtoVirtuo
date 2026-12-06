@@ -3824,7 +3824,7 @@ int g_frame = 0;
 // --import-fritzing FILE [--as-look] [--select R1,LED1] [--in design.dez] [--out out.dez]
 // Headless import for scripts and CI: the same code paths the GUI uses.
 bool fritzingCli(const std::string& partFile, const std::string& inFile, std::string& outFile, bool asLook,
-                 const std::vector<std::string>& selects) {
+                 const std::vector<std::string>& selects, bool install = false) {
     Document doc;
     std::string err;
     if (!inFile.empty()) {
@@ -3841,6 +3841,9 @@ bool fritzingCli(const std::string& partFile, const std::string& inFile, std::st
         fprintf(stderr, "%s\n", err.c_str());
         return false;
     }
+    // Artwork that could not be converted is reported, not silently dropped: scripts
+    // and CI can then decide whether the part is good enough.
+    for (const auto& warning : fz.warnings) fprintf(stderr, "warning: %s\n", warning.c_str());
     if (asLook) {
         std::set<int> targets;
         for (auto& token : selects) {
@@ -3867,11 +3870,29 @@ bool fritzingCli(const std::string& partFile, const std::string& inFile, std::st
         }
         printf("%s\n", report.c_str());
     } else {
-        if (!addFritzingPart(doc, fz, {0, 0}, &err)) {
+        PartInst* part = addFritzingPart(doc, fz, {0, 0}, &err);
+        if (!part) {
             fprintf(stderr, "%s\n", err.c_str());
             return false;
         }
         printf("added %s\n", fz.title.c_str());
+        if (install) {
+            PartModel model;
+            model.meta.id = part->def->type;
+            model.meta.name = fz.title;
+            model.meta.category = "Custom";
+            model.meta.author = fz.author;
+            model.meta.source = fz.file;
+            model.meta.notes = "Imported from " + fz.file + " - breadboard drawing and connections only.";
+            model.def = *part->def;
+            std::string installError;
+            std::vector<std::string> warnings;
+            if (!installPartModel(model, false, &installError, &warnings)) {
+                fprintf(stderr, "%s\n", installError.c_str());
+                return false;
+            }
+            printf("installed %s\n", model.meta.id.c_str());
+        }
     }
     if (outFile.empty()) {
         outFile = partFile;
@@ -3918,16 +3939,17 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
         if (a == "--import-fritzing") {
             const std::string partFile = next();
             std::string inFile, outFile;
-            bool asLook = false;
+            bool asLook = false, install = false;
             std::vector<std::string> selects;
             for (int k = i + 1; k < argc; k++) {
                 std::string opt = argv[k];
                 if (opt == "--as-look") asLook = true;
+                else if (opt == "--install") install = true;
                 else if (opt == "--in" && k + 1 < argc) inFile = argv[++k];
                 else if (opt == "--out" && k + 1 < argc) outFile = argv[++k];
                 else if (opt == "--select" && k + 1 < argc) selects.push_back(argv[++k]);
             }
-            return fritzingCli(partFile, inFile, outFile, asLook, selects) ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
+            return fritzingCli(partFile, inFile, outFile, asLook, selects, install) ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
         }
         if (a == "--export-logo") return exportLogo(next()) == 0 ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
         if (a == "--github-selftest") return githubSelftest() == 0 ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
