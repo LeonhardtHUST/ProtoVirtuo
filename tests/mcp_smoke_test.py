@@ -62,6 +62,15 @@ d = tool("get_design")
 print("routing:", d["routing"])
 print("LED1 brightness:", sim["ledBrightness"])
 
+# --- living specs: a requirement saved in the design, checked by the simulator ---
+spec_added = tool("add_spec", signal="LED1", check="mean", min=0.05, note="the LED is lit")
+specs = tool("check_specs")
+tool("remove_spec", index=0)
+specs_after = tool("check_specs")
+spec_ok = (spec_added and specs and "/1 specs pass" in specs.get("summary", "")
+           and specs["specs"][0]["pass"] and specs_after and specs_after.get("summary") == "0/0 specs pass")
+print("living specs:", "ok" if spec_ok else "FAILED")
+
 # --- part models: import a datasheet block, use it, export it, delete it ---
 block = ("[SMOKECHIP]\ntitle = Smoke Chip\ncategory = Logic\ndesc = Made by the smoke test.\n"
          "package = DIP-8\npins = A B C D E F G H\nsim = logic\nsimParams = NAND 1,2>3\n")
@@ -78,6 +87,7 @@ model_ok = bool(imported and imported.get("ok") and full and full.get("meta", {}
 print("part models:", "ok" if model_ok else "FAILED")
 
 p.stdin.close(); p.wait()
-ok = sim["ledBrightness"].get("LED1", 0) > 0.2 and all(v["connectionsToRoute"] == 0 for v in d["routing"].values()) and model_ok
+ok = (sim["ledBrightness"].get("LED1", 0) > 0.2 and all(v["connectionsToRoute"] == 0 for v in d["routing"].values())
+      and model_ok and spec_ok)
 print("MCP smoke test", "passed" if ok else "FAILED")
 sys.exit(0 if ok else 1)

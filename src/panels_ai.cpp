@@ -109,6 +109,45 @@ void App::drawAIPanel(Rect r) {
         cx += bw + 4 * s;
     }
     y += 34 * s;
+
+    // ---- living specs: what the design has to keep doing (see probe.h) ----
+    if (!doc.specs.empty()) {
+        const Uint64 now = SDL_GetTicks();
+        if (doc.revision != specRev && specDueAt == 0) specDueAt = now + 350;  // settle after an edit
+        if (specDueAt && now >= specDueAt) {
+            Connectivity conn;
+            conn.build(doc);
+            specRes = checkSpecs(doc, conn);
+            specRev = doc.revision;
+            specDueAt = 0;
+        }
+        int pass = 0;
+        for (const auto& r : specRes) if (r.pass) pass++;
+        const int shown = std::min<int>((int)doc.specs.size(), 3);
+        const float lineH = 18 * s;
+        const float blockH = 24 * s + shown * lineH + (doc.specs.size() > (size_t)shown ? lineH : 0);
+        g.fillRoundRect(Rect(x, y, w, blockH), 8 * s, th.field);
+        g.text({x + 8 * s, y + 12 * s}, trf("ai.specs.title", {std::to_string(pass), std::to_string(doc.specs.size())}),
+               12 * s, th.textDim, 0);
+        float sy = y + 26 * s;
+        for (int i = 0; i < shown; i++) {
+            const Spec& spec = doc.specs[(size_t)i];
+            const SpecResult* r = i < (int)specRes.size() ? &specRes[(size_t)i] : nullptr;
+            const bool ok = r && r->pass;
+            const bool bad = r && (!r->pass || r->error);
+            g.text({x + 8 * s, sy + lineH / 2}, ok ? "\u2713" : bad ? "\u2717" : "\u00b7", 13 * s,
+                   ok ? th.ok : bad ? th.danger : th.textDim, 0);
+            std::string line = specDescribe(spec);
+            if (r && !r->measured.empty()) line += " \u00b7 " + r->measured;
+            line = g.ellipsize(line, 12 * s, w - 30 * s);
+            g.text({x + 24 * s, sy + lineH / 2}, line, 12 * s, bad ? th.danger : th.text, 0);
+            sy += lineH;
+        }
+        if (doc.specs.size() > (size_t)shown)
+            g.text({x + 8 * s, sy + lineH / 2}, trf("ai.specs.more", {std::to_string(doc.specs.size() - shown)}), 11.5f * s, th.textDim, 0);
+        y += blockH + 8 * s;
+    }
+
     bool ready = agentKind == "custom" ? !agentCustomCommand.empty() : paths.count(agentKind) > 0;
 
     // ---- setup notes when the chosen agent is missing ----

@@ -348,6 +348,51 @@ private:
         return c;
     }
 
+    // The specs stored in the design (no simulation): what a client sees in get_design.
+    Json specsStoredJson() const {
+        Json arr = Json::array();
+        for (size_t i = 0; i < doc_.specs.size(); i++) {
+            const Spec& s = doc_.specs[i];
+            Json o = Json::object();
+            o.set("index", (int)i);
+            o.set("signal", s.signal);
+            o.set("check", s.check);
+            o.set("min", s.lo);
+            o.set("max", s.hi);
+            o.set("description", specDescribe(s));
+            if (!s.note.empty()) o.set("note", s.note);
+            if (!s.author.empty()) o.set("author", s.author);
+            arr.push(o);
+        }
+        return arr;
+    }
+    // The specs checked against one simulation run: pass/FAIL, measured value, waveform.
+    Json specsCheckedJson() const {
+        Connectivity c = conn();
+        const auto res = checkSpecs(doc_, c);
+        Json arr = Json::array();
+        int pass = 0;
+        for (size_t i = 0; i < doc_.specs.size(); i++) {
+            const Spec& s = doc_.specs[i];
+            Json o = Json::object();
+            o.set("index", (int)i);
+            o.set("signal", s.signal);
+            o.set("check", s.check);
+            o.set("description", specDescribe(s));
+            o.set("pass", res[i].pass);
+            if (res[i].error) o.set("error", true);
+            o.set("measured", res[i].measured);
+            if (!res[i].wave.empty()) o.set("waveform", res[i].wave);
+            if (!s.note.empty()) o.set("note", s.note);
+            arr.push(o);
+            if (res[i].pass) pass++;
+        }
+        Json out = Json::object();
+        out.set("summary", std::to_string(pass) + "/" + std::to_string(doc_.specs.size()) + " specs pass");
+        out.set("specs", arr);
+        return out;
+    }
+
     // A probe's summary as JSON (see probe.h): rounded so the text stays readable.
     static Json traceJson(const Trace& t) {
         Json j = Json::object();
@@ -959,6 +1004,7 @@ Json Server::callImpl(const std::string& name, const Json& a) {
         }
         if (!doc_.notesText.empty()) j.set("notes", doc_.notesText);
         if (!path_.empty()) j.set("path", path_);
+        if (!doc_.specs.empty()) j.set("specs", specsStoredJson());
         Json parts = Json::array();
         for (auto& p : doc_.parts) parts.push(partSummary(p));
         j.set("parts", parts);
@@ -1313,6 +1359,51 @@ Json Server::callImpl(const std::string& name, const Json& a) {
         j.set("image", "attached (PNG)");
         j.set("bytes", (int)png.size());
         return j;
+    }
+    if (name == "add_spec") {
+        // Living specs (upstream 6dd6f19 / e768690): a requirement saved in the design,
+        // checked against the simulator now and re-checked whenever the circuit changes.
+        Spec sp;
+        sp.check = lower(a["check"].str("frequency"));
+        static const std::set<std::string> checks = {"frequency", "duty", "mean", "range", "swing", "no_damage"};
+        if (!checks.count(sp.check)) fail("unknown check '" + sp.check + "' (frequency, duty, mean, range, swing, no_damage)");
+        sp.signal = sp.check == "no_damage" ? "circuit" : a["signal"].str();
+        if (sp.signal.empty()) fail("give the signal to check, e.g. \"LED1\" or \"U1.OUT\"");
+        if (sp.check != "no_damage") {
+            std::string err;
+            Connectivity c = conn();
+            if (!probeResolve(doc_, c, sp.signal, &err)) fail(err);
+        }
+        sp.lo = a["min"].num(0);
+        sp.hi = a["max"].num(0);
+        if (sp.check == "range" && sp.hi <= sp.lo) fail("range needs min and max");
+        sp.note = a["note"].str();
+        sp.author = "ai";
+        stage(pv::CommandKind::AddSpec, [sp](Document& d) { d.specs.push_back(sp); });
+        Json j = Json::object();
+        j.set("added", specDescribe(sp));
+        j.set("specs", specsStoredJson());
+        return j;
+    }
+    if (name == "remove_spec") {
+        const int index = isInt(a["index"]) ? (int)a["index"].i() : -1;
+        if (index < 0 || index >= (int)doc_.specs.size())
+            fail("no spec at index " + std::to_string(index) + " (the design has " + std::to_string(doc_.specs.size()) + ")");
+        stage(pv::CommandKind::RemoveSpec, [index](Document& d) { d.specs.erase(d.specs.begin() + index); });
+        Json j = Json::object();
+        j.set("removed", index);
+        j.set("specs", specsStoredJson());
+        return j;
+    }
+    if (name == "check_specs") {
+        if (doc_.specs.empty()) {
+            Json j = Json::object();
+            j.set("summary", "0/0 specs pass");
+            j.set("specs", Json::array());
+            j.set("note", "The design has no specs yet: add one with add_spec.");
+            return j;
+        }
+        return specsCheckedJson();
     }
     if (name == "autoroute") {
         bool hasBoard = false;

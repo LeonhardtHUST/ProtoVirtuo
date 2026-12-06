@@ -360,3 +360,22 @@ model are listed as "Not simulated (pinout only)".
 * Built-in part types are regenerated from their properties on load. The
   embedded definition is used only when the reader doesn't know the type
   (or the type is a custom part).
+
+## Living specs
+
+A design may carry `specs`: requirements the simulator checks. They are optional -
+files without them load exactly as before - and they survive undo, autosave and
+every version. `signal` is a part label (`"LED1"`), a pin (`"U1.OUT"`) or a net
+name; `check` is `frequency` (Hz), `duty` (fraction 0-1), `mean`, `range` (every
+sample inside min-max), `swing` (max - min at least min) or `no_damage` (no part
+overloaded; signal is ignored). `max` at or below 0 means "at least min".
+
+```jsonc
+"specs": [
+  {"signal": "LED1", "check": "frequency", "min": 1.5, "max": 2.5,
+   "note": "blinks about twice a second", "author": "ai"}
+]
+```
+
+The app and the MCP tools (`add_spec`, `check_specs`, `remove_spec`) write them;
+`--selftest` checks a blinking example against such a spec.

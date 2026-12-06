@@ -437,6 +437,8 @@
   "acct.token_note": "令牌只保存在本机，只有你可读。断开连接会删除它。",
   "acct.checking": "校验中…",
   "acct.connect": "连接",
+  "ai.specs.title": "规格 · {0}/{1} 通过",
+  "ai.specs.more": "另有 {0} 条",
   "ai.title": "AI 助手",
   "ai.agent.custom": "自定义",
   "ai.tip.not_installed": "{0} 尚未安装",
