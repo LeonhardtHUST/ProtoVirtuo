@@ -457,6 +457,24 @@ inline const std::vector<ToolSpec>& toolSpecs() {
                           {"content", prop("string", "Inline export text when no path was given")}}),
             kFilesystemWrite | kLongCompute);
 
+        // Ported from upstream designElectronics (6dd6f19): agents could only see one
+        // `simulate` snapshot, so "does the LED blink, and how fast?" was unanswerable.
+        add("measure",
+            "Watch signals over time, like an oscilloscope. Simulates `seconds` after a short start-up and returns for each signal "
+            "its min/max/mean, frequency_hz and duty when it oscillates, and a waveform sparkline. Signals: a part label for its "
+            "output (\"LED1\" brightness, a motor/buzzer's activity), a pin for its net voltage (\"U1.OUT\", \"D1.anode\") or a net "
+            "name. Use it to verify timing (blink rates, PWM) instead of guessing from one simulate snapshot.",
+            objectSchema({{"signals", arrayOf("string", "Signals to watch, e.g. [\"LED1\", \"U1.OUT\", \"C1.plus\"]")},
+                          {"seconds", prop("number", "How long to watch (default 2, max 30)")},
+                          {"settle", prop("number", "Start-up time ignored first (default 0.5)")},
+                          {"pressed", arrayOf("string", "Buttons held down during the run")}},
+                         {"signals"}),
+            outputSchema({{"watched_seconds", prop("number", "Simulated seconds traced")},
+                          {"signals", prop("object", "Per signal: unit, min, max, mean, frequency_hz, duty, waveform")},
+                          {"damaged", prop("array", "Damaged part labels")},
+                          {"warnings", prop("array", "Electrical warnings")}}),
+            kLongCompute);
+
         return t;
     }();
     return specs;

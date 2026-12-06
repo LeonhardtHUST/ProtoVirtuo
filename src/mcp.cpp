@@ -15,6 +15,7 @@
 #include <exception>
 #include <iostream>
 #include <limits>
+#include <map>
 #include <memory>
 #include <optional>
 #include <random>
@@ -45,6 +46,7 @@
 #include "mcp/mcp_schemas.h"
 #include "net.h"
 #include "partmodels.h"
+#include "probe.h"
 #include "tools.h"
 
 namespace {
@@ -339,6 +341,25 @@ private:
         return c;
     }
 
+    // A probe's summary as JSON (see probe.h): rounded so the text stays readable.
+    static Json traceJson(const Trace& t) {
+        Json j = Json::object();
+        auto r3 = [](double v) { return std::round(v * 1000) / 1000; };
+        j.set("unit", t.unit);
+        j.set("min", r3(t.min));
+        j.set("max", r3(t.max));
+        j.set("mean", r3(t.mean));
+        if (t.freq > 0) {
+            j.set("frequency_hz", r3(t.freq));
+            j.set("duty", std::round(t.duty * 100) / 100);
+            j.set("cycles_seen", t.cycles);
+        } else {
+            j.set("oscillating", false);
+        }
+        j.set("waveform", t.wave);
+        return j;
+    }
+
     // ---- JSON views of the model ----
     static Json pinList(const PartDef& d) {
         Json a = Json::array();
@@ -558,6 +579,36 @@ Json Server::callImpl(const std::string& name, const Json& a) {
             if (e > i) words.push_back(q.substr(i, e - i));
             i = e + 1;
         }
+        // Words people (and agents) search with that parts don't spell out, ported from
+        // upstream 8bc5c0c: "imu" must find the MPU-6050, "drone" the flight controller.
+        static const std::map<std::string, std::vector<std::string>> synonyms = {
+            {"imu", {"gyro", "accel", "imu", "motion"}},     {"motion", {"gyro", "accel", "motion", "pir"}},
+            {"gyroscope", {"gyro"}},                          {"accelerometer", {"accel"}},
+            {"baro", {"pressure", "barometer", "baro"}},      {"barometer", {"pressure", "barometer"}},
+            {"altitude", {"pressure", "altitude"}},           {"compass", {"compass", "magnet"}},
+            {"magnetometer", {"magnet", "compass"}},          {"esc", {"esc", "speed controller"}},
+            {"brushless", {"brushless", "bldc"}},             {"bldc", {"brushless", "bldc"}},
+            {"lipo", {"lipo", "li-po", "lithium polymer"}},  {"battery", {"battery", "cell", "lipo"}},
+            {"drone", {"drone", "quadcopter", "flight", "multirotor"}}, {"quadcopter", {"drone", "quadcopter", "flight"}},
+            {"servo", {"servo"}},                             {"temperature", {"temperature", "thermo"}},
+            {"distance", {"distance", "ultrasonic", "range", "lidar"}}, {"mcu", {"microcontroller", "mcu"}},
+            {"microcontroller", {"microcontroller", "mcu", "arduino", "esp32", "stm32"}},
+        };
+        auto has = [](const std::string& hay, const std::string& w) {  // at the start of a word: "imu" must not match "simulated"
+            for (size_t pos = hay.find(w); pos != std::string::npos; pos = hay.find(w, pos + 1))
+                if (pos == 0 || !std::isalnum((unsigned char)hay[pos - 1])) return true;
+            return false;
+        };
+        auto matches = [&](const std::string& hay) {
+            for (auto& w : words) {
+                bool hit = has(hay, w);
+                if (!hit)
+                    if (auto it = synonyms.find(w); it != synonyms.end())
+                        for (auto& alt : it->second) if (has(hay, alt)) { hit = true; break; }
+                if (!hit) return false;
+            }
+            return true;
+        };
         Json out = Json::array();
         int total = 0;
         std::set<std::string> seen;
@@ -567,9 +618,9 @@ Json Server::callImpl(const std::string& name, const Json& a) {
             Props mp = mergedProps(e.type, e.props);  // part numbers are searchable too ("NE555")
             auto pt = mp.find("part");
             if (pt != mp.end()) hay += " " + lower(pt->second);
-            bool ok = true;
-            for (auto& w : words) if (hay.find(w) == std::string::npos) ok = false;
-            if (!ok) continue;
+            if (!words.empty())
+                if (PartDefPtr d = getPartDef(e.type, e.props)) hay += " " + lower(d->description);
+            if (!words.empty() && !matches(hay)) continue;
             seen.insert(e.type);
             if (++total > 80) continue;
             Json j = Json::object();
@@ -589,10 +640,8 @@ Json Server::callImpl(const std::string& name, const Json& a) {
             if (seen.count(e.type)) continue;
             if (!cat.empty() && lower(e.category) != cat) continue;
             PartDefPtr d = getPartDef(e.type, {});
-            std::string hay = lower(e.title + " " + e.type + " " + e.category + (d ? " " + d->tags : ""));
-            bool ok = true;
-            for (auto& w : words) if (hay.find(w) == std::string::npos) ok = false;
-            if (!ok) continue;
+            std::string hay = lower(e.title + " " + e.type + " " + e.category + (d ? " " + d->tags + " " + d->description : ""));
+            if (!matches(hay)) continue;
             if (++total > 80) continue;
             Json j = Json::object();
             j.set("type", e.type);
@@ -1208,6 +1257,38 @@ Json Server::callImpl(const std::string& name, const Json& a) {
                 cs.set(label(kv.first), x);
             }
             j.set("programs", cs);
+        }
+        return j;
+    }
+    if (name == "measure") {
+        // Over time, not one snapshot: this is what tells an agent whether an LED
+        // blinks and how fast (ported from upstream's probes, see probe.h).
+        Connectivity c = conn();
+        std::vector<std::string> refs;
+        for (auto& s : a["signals"].items()) {
+            std::string err;
+            if (!probeResolve(doc_, c, s.str(), &err)) fail(err);
+            refs.push_back(s.str());
+        }
+        if (refs.empty()) fail("give signals to watch, e.g. [\"LED1\", \"U1.OUT\"]");
+        std::set<int> pressed;
+        for (auto& b : a["pressed"].items()) pressed.insert(findPart(b).id);
+        double secs = a["seconds"].num(2), settle = a["settle"].num(0.5);
+        ProbeRun run = probe(doc_, c, refs, secs, settle, pressed);
+        Json j = Json::object();
+        j.set("watched_seconds", std::clamp(secs, 0.05, 30.0));
+        Json sig = Json::object();
+        for (auto& t : run.traces) sig.set(t.ref, traceJson(t));
+        j.set("signals", sig);
+        if (!run.damaged.empty()) {
+            Json d = Json::array();
+            for (auto& x : run.damaged) d.push(x);
+            j.set("damaged", d);
+        }
+        if (!run.warnings.empty()) {
+            Json w = Json::array();
+            for (auto& x : run.warnings) w.push(x);
+            j.set("warnings", w);
         }
         return j;
     }
