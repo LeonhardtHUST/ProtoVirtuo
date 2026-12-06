@@ -68,6 +68,7 @@ set(DE_SOURCES
   src/drc.cpp
   src/sim.cpp
   src/probe.cpp
+  src/fritzing.cpp
   src/arduino.cpp
   src/export.cpp
   src/spice_tests.cpp
@@ -280,6 +281,11 @@ if(NOT CMAKE_CROSSCOMPILING)
     add_executable(pv_contract_types_test tests/contracts/types.cpp)
     target_include_directories(pv_contract_types_test PRIVATE src)
     add_test(NAME pv_contract_types COMMAND pv_contract_types_test)
+
+    add_executable(pv_fritzing_parser_test tests/fritzing/main.cpp src/fritzing.cpp)
+    target_include_directories(pv_fritzing_parser_test PRIVATE src)
+    add_test(NAME pv_fritzing_parser COMMAND pv_fritzing_parser_test)
+    set_tests_properties(pv_fritzing_parser PROPERTIES TIMEOUT 60)
 
     add_executable(pv_json_roundtrip_test tests/json/roundtrip.cpp src/json.cpp)
     target_include_directories(pv_json_roundtrip_test PRIVATE src)
