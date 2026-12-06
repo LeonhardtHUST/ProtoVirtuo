@@ -230,6 +230,11 @@ jobs:
           # a tag push already has its tag; a manual run creates it here
           extra=""
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then extra="--target $GITHUB_SHA"; fi
-          gh release create "$TAG" dist/* $extra \
-            --title "designElectronics ${TAG#v}" \
+          # Dist also receives the headless-GUI evidence artifact; only regular
+          # files are release assets.
+          assets=()
+          for f in dist/*; do [ -f "$f" ] && assets+=("$f"); done
+          if [ ${#assets[@]} -eq 0 ]; then echo "no release assets found" >&2; exit 1; fi
+          gh release create "$TAG" "${assets[@]}" $extra \
+            --title "ProtoVirtuo ${TAG#v}" \
             --notes-file .github/release-notes.md
