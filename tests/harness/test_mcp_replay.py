@@ -11,6 +11,7 @@ returned inside its wall-clock budget, so a regression that hangs fails instead
 of blocking the suite.
 """
 
+import contextlib
 import os
 import tempfile
 import time
@@ -23,6 +24,35 @@ HERE = Path(__file__).resolve().parent
 ACCEPTANCE = HERE.parent / "fixtures" / "acceptance"
 FAKE_SERVER = ACCEPTANCE / "fake_mcp_server.py"
 REPLAY = ACCEPTANCE / "replay"
+
+# ``initialize`` is session setup, not the behaviour under test.  The fake
+# server is a fresh Python interpreter per scenario, and the fault scenarios
+# deliberately use a tight per-request deadline (0.4 s for ``delay_timeout``
+# and ``lost_response``).  The bounded client applies that same per-session
+# timeout to the handshake, so on a loaded runner the interpreter cold start
+# can consume the deadline and the replay fails at ``initialize`` before the
+# injected fault is ever consumed.  Give only the handshake a generous budget;
+# every scenario step keeps the deadline from its config.
+HANDSHAKE_TIMEOUT = 15.0
+
+
+class _HandshakeTolerantClient(mcp_replay.ScenarioClient):
+    """Replay client whose one-off ``initialize`` gets a settled-start budget."""
+
+    def initialize(self):
+        return self.request("initialize", {"protocolVersion": self.protocol_version},
+                            timeout=HANDSHAKE_TIMEOUT)
+
+
+@contextlib.contextmanager
+def handshake_settled():
+    """Scope :class:`_HandshakeTolerantClient` to one replay, then restore it."""
+    original = mcp_replay.ScenarioClient
+    mcp_replay.ScenarioClient = _HandshakeTolerantClient
+    try:
+        yield
+    finally:
+        mcp_replay.ScenarioClient = original
 
 
 def scenario(name):
@@ -38,13 +68,23 @@ class ReplayHarnessTests(unittest.TestCase):
     def run_scenario(self, name, *, exe=None, timeout=None):
         report_path = self.root / f"{name}.json"
         started = time.monotonic()
-        report = mcp_replay.run_scenario(exe or str(FAKE_SERVER), str(scenario(name)),
-                                         str(report_path), root=self.root / name,
-                                         request_timeout=timeout)
+        with handshake_settled():
+            report = mcp_replay.run_scenario(exe or str(FAKE_SERVER), str(scenario(name)),
+                                            str(report_path), root=self.root / name,
+                                            request_timeout=timeout)
         elapsed = time.monotonic() - started
         self.assertTrue(report_path.is_file())
         self.assertLess(elapsed, float(report["max_seconds"]) + 15.0,
                         "replay exceeded a sane wall-clock bound")
+        if report["status"] == "failed":
+            steps = report["steps"]
+            fault_fired = any(hit.get("mode") for hit in report.get("fault_hits") or [])
+            if steps and steps[0].get("type") == "initialize" and not fault_fired:
+                self.fail(f"{name}: the replay session failed during its initialize "
+                          f"handshake, before any scenario step ran "
+                          f"({steps[0].get('classification')}: {steps[0].get('message')}); "
+                          f"the handshake was given {HANDSHAKE_TIMEOUT:.0f}s, so this is a "
+                          "harness/environment failure, not the behaviour under test")
         return report
 
     @unittest.skipUnless(FAKE_SERVER.is_file() and os.access(FAKE_SERVER, os.X_OK),
@@ -73,7 +113,7 @@ class ReplayHarnessTests(unittest.TestCase):
                          "fake MCP server fixture is not executable")
     def test_delayed_response_past_deadline_is_timeout(self):
         report = self.run_scenario("delay_timeout")
-        self.assertEqual(report["status"], "ok")
+        self.assertEqual(report["status"], "ok", report)
         step = report["steps"][0]
         self.assertEqual(step["classification"], "TIMEOUT")
         # The deadline is 0.4 s: the answer is due after 1.5 s, so the harness

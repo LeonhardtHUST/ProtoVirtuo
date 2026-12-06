@@ -372,9 +372,10 @@ bool validateLegacyDocumentPcbSubstrate(const Json& part, ResourceIssues& issues
     return checkSubstratePart(part, issues, pointer, false);
 }
 
-ValidatedResource::ValidatedResource(DefinitionRef ref, Json doc, std::string bytes, bool overrideReview, bool documentOnly)
+ValidatedResource::ValidatedResource(DefinitionRef ref, Json doc, std::string bytes, bool overrideReview, bool documentOnly,
+                                     bool derived)
     : ref_(std::move(ref)), projection_(std::move(doc)), canonical_(std::move(bytes)),
-      legacyOverride_(overrideReview), documentOnly_(documentOnly) {}
+      legacyOverride_(overrideReview), documentOnly_(documentOnly), derived_(derived) {}
 
 class ResourceValidator {
 public:
@@ -451,10 +452,36 @@ public:
         if (!variant.has("id")) variant.set("id","default");
         const std::string variantId = variant["id"].str();
         c_.require(logicalId(variantId),pointerChild(vp,"id"),"VARIANT_ID");
-        if (variant.has("kind")) c_.require(variant["kind"].str() == "resolved",pointerChild(vp,"kind"),"VARIANT_KIND");
+        bool derived = false;
+        if (variant.has("kind")) {
+            const std::string variantKind = variant["kind"].str();
+            if (variantKind == "derived") {
+                if (!options_.allowDocumentDerivedComponent || closureRow || legacy || kind != ResourceKind::Component) {
+                    issues_.add("DERIVED_COMPONENT_DOCUMENT_ONLY", pointerChild(vp,"kind"));
+                    return {};
+                }
+                derived = true;
+            } else if (variantKind != "resolved") {
+                c_.require(false,pointerChild(vp,"kind"),"VARIANT_KIND");
+                return {};
+            }
+        }
         if (variant.has("editable_properties")) c_.strings(variant["editable_properties"],pointerChild(vp,"editable_properties"));
         if (variant.has("geometry_properties")) c_.props(variant["geometry_properties"],pointerChild(vp,"geometry_properties"));
         descriptor.set("variant",variant);
+        if (derived) {
+            // A derived component is the base part's behaviour and schematic/PCB
+            // geometry with imported breadboard artwork. The base reference is
+            // resolved and compared inside the document closure (checkDerivedClosure).
+            DefinitionRef base;
+            c_.require(readDefinitionRef(variant["base"], base) && base.kind == ResourceKind::Component,
+                       pointerChild(vp,"base"), "DERIVED_BASE_REQUIRED");
+            c_.require(variant["skin"].isObject(), pointerChild(vp,"skin"), "DERIVED_SKIN_REQUIRED");
+            for (auto field : {"id","title","author","source","license"})
+                c_.optional(variant["skin"], field, Json::String, pointerChild(vp,"skin"));
+            c_.require(variant["geometry_properties"].isObject(), pointerChild(vp,"geometry_properties"), "DERIVED_VARIANT");
+            c_.require(!descriptor.has("compatibility"), cp, "DERIVED_COMPONENT_COMPATIBILITY");
+        }
         const bool substrate = kind == ResourceKind::Component && !legacy && documentSubstrate(descriptor);
         std::vector<ResourceSnapshot> dependencies;
         if (bundle) checkBundle(descriptor,kind,p,dependencies);
@@ -475,6 +502,12 @@ public:
                 c_.require(frozen[key].isString() && frozen[key].str() == part["properties"][key].str(),
                            pointerChild(pointerChild(vp,"geometry_properties"),key), "PCB_SUBSTRATE_VARIANT");
             checkSubstratePart(part, issues_, pointerChild(p,"part"), true);
+        } else if (derived) {
+            // Behaviour (electrical block, sim, schematic/PCB) is the base's and is
+            // compared across the document closure; the descriptor still has to be
+            // valid on its own.
+            validateRawPart(descriptor["part"],kind,false,issues_,pointerChild(p,"part"));
+            checkElectrical(descriptor,p);
         } else {
             validateRawPart(descriptor["part"],kind,false,issues_,pointerChild(p,"part"));
             if (kind == ResourceKind::Component) checkElectrical(descriptor,p);
@@ -490,7 +523,9 @@ public:
         std::string canonical;
         if (!descriptor.canonicalize(canonical)) { c_.require(false,p,"CANONICAL_JSON"); return {}; }
         const auto contentHash = sha256(canonical);
-        return {ResourceSnapshot(new ValidatedResource({kind,id,contentHash,variantId}, std::move(descriptor), std::move(canonical), legacyOverride, substrate)), std::move(dependencies)};
+        return {ResourceSnapshot(new ValidatedResource({kind,id,contentHash,variantId}, std::move(descriptor), std::move(canonical),
+                                                       legacyOverride, substrate || derived, derived)),
+                std::move(dependencies)};
     }
 
 private:
@@ -667,6 +702,52 @@ private:
     }
 };
 
+namespace {
+bool sameJson(const Json& a, const Json& b) {
+    std::string x, y;
+    return a.canonicalize(x) && b.canonicalize(y) && x == y;
+}
+}  // namespace
+
+bool checkDerivedClosure(const Json& derivedDescriptor, const Json& baseDescriptor, std::string* code, std::string* pointer) {
+    auto fail = [&](const char* c, const std::string& ptr) {
+        if (code) *code = c;
+        if (pointer) *pointer = ptr;
+        return false;
+    };
+    for (auto key : {"electrical","block"})
+        if (!sameJson(derivedDescriptor[key], baseDescriptor[key])) return fail("DERIVED_BEHAVIOR_MISMATCH", std::string("/") + key);
+    // The geometry knobs decide what an instance may override; a look must not change them.
+    for (auto key : {"geometry_properties","editable_properties"})
+        if (!sameJson(derivedDescriptor["variant"][key], baseDescriptor["variant"][key]))
+            return fail("DERIVED_VARIANT_MISMATCH", std::string("/variant/") + key);
+    const Json& derivedPart = derivedDescriptor["part"];
+    const Json& basePart = baseDescriptor["part"];
+    if (derivedPart["type"].str() != basePart["type"].str()) return fail("DERIVED_TYPE_MISMATCH", "/part/type");
+    // Behaviour and the non-breadboard geometry belong to the base part.
+    // Wire-format names, not C++ member names: propertyDefs / properties are what the
+    // descriptor carries, and they decide electrical values (defaults) and the editor.
+    for (auto key : {"views","sim","simParams","holes","buses","propertyDefs","properties","labelPrefix","isBreadboard",
+                     "isBoard","netProp","valueProp","silkscreen","tags"})
+        if (!sameJson(derivedPart[key], basePart[key]))
+            return fail("DERIVED_BEHAVIOR_MISMATCH", std::string("/part/") + key);
+    for (auto view : {"schematic","pcb"})
+        if (!sameJson(derivedPart["graphics"][view], basePart["graphics"][view]))
+            return fail("DERIVED_GRAPHICS_MISMATCH", std::string("/part/graphics/") + view);
+    const auto& dp = derivedPart["pins"];
+    const auto& bp = basePart["pins"];
+    if (dp.size() != bp.size()) return fail("DERIVED_PIN_MISMATCH", "/part/pins");
+    for (size_t i = 0; i < dp.size(); ++i) {
+        const auto& d = dp[i];
+        const auto& b = bp[i];
+        if (d["id"].str() != b["id"].str()) return fail("DERIVED_PIN_MISMATCH", "/part/pins/" + std::to_string(i) + "/id");
+        for (auto key : {"name","schematic","pcb","pad","drill","padH","square"})
+            if (!sameJson(d[key], b[key]))
+                return fail("DERIVED_PIN_MISMATCH", "/part/pins/" + std::to_string(i) + "/" + key);
+    }
+    return true;
+}
+
 ValidatedInput validateResource(const Json& document, ResourceIssues& issues, const ResourceValidationOptions& options, const std::string& pointer) {
     return ResourceValidator(issues,options).run(document,pointer);
 }
@@ -739,6 +820,7 @@ ResourceSnapshot rewriteResourceIdentity(const ResourceSnapshot& source, std::st
     std::string canonical;
     if (!doc.canonicalize(canonical)) { issues.add("CANONICAL_JSON",""); return {}; }
     const auto hash = sha256(canonical);
-    return ResourceSnapshot(new ValidatedResource({old.kind,std::move(id),hash,old.variant},std::move(doc),std::move(canonical),source->legacyOverride_,false));
+    return ResourceSnapshot(new ValidatedResource({old.kind,std::move(id),hash,old.variant},std::move(doc),std::move(canonical),
+                                                   source->legacyOverride_,false,false));
 }
 } // namespace pv

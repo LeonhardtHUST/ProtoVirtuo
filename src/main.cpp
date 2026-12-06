@@ -27,6 +27,8 @@
 #include <cstdlib>
 
 #include "app.h"
+#include "fritzing.h"
+#include "fritzing_import.h"
 #include "colorcode.h"
 #include "history.h"
 #include "i18n.h"
@@ -1830,6 +1832,109 @@ void meshPrimTests(int& failures) {
     check(!partDefFromJson(bad, broken, &err), "a mesh with a partial triangle is rejected on load", failures);
 }
 
+// Derived components (imported breadboard look): a document-only resource that must
+// survive save/load, keep its base row, stay version 5, and never change behaviour.
+void derivedResourceTests(int& failures) {
+    printf("Derived components\n");
+    Document d;
+    PartInst& basePart = d.addPart("resistor", {}, {0, 0});
+    pv::ResourceSnapshot base;
+    std::string err;
+    check(d.freezePartResource(basePart, base, &err), ("freeze the base definition: " + err).c_str(), failures);
+    if (!base) return;
+    auto deriveDescriptor = [&]() {
+        Json descriptor = base->projection();
+        descriptor.erase("compatibility");  // a look never carries the legacy alias
+        Json meta = descriptor["meta"];
+        meta.set("id", "fz_selftest_look");
+        meta.set("name", "Selftest look");
+        descriptor.set("meta", meta);
+        Json variant = descriptor["variant"];
+        variant.set("kind", "derived");
+        variant.set("base", pv::definitionRefJson(base->ref()));
+        Json skin = Json::object();
+        skin.set("id", "fz-1");
+        skin.set("title", "Selftest artwork");
+        skin.set("license", "CC0");
+        variant.set("skin", skin);
+        descriptor.set("variant", variant);
+        Json part = descriptor["part"];
+        Json graphics = part["graphics"];
+        Json prims = Json::array();
+        Json mesh = Json::object();
+        mesh.set("k", "mesh");
+        Json pts = Json::array();
+        for (Vec2 point : {Vec2{0, 0}, Vec2{100, 0}, Vec2{0, 100}}) {
+            Json q = Json::array();
+            q.push(Json(point.x));
+            q.push(Json(point.y));
+            pts.push(q);
+        }
+        mesh.set("pts", pts);
+        mesh.set("fill", "#c81e1e");
+        prims.push(mesh);
+        graphics.set("breadboard", prims);
+        part.set("graphics", graphics);
+        descriptor.set("part", part);
+        return descriptor;
+    };
+    pv::ResourceIssues issues;
+    auto derived = pv::validateResource(deriveDescriptor(), issues, documentResourceOptions()).root;
+    check(derived && derived->derived() && derived->documentOnly(),
+          "a derived descriptor validates and is document-only", failures);
+    if (!derived) return;
+    check(basePart.bindSnapshot(derived, &err), ("bind the look: " + err).c_str(), failures);
+    d.storeResource(base);
+    d.storeResource(derived);
+    const std::string saved = d.serialize();
+    Json savedJson = Json::parse(saved);
+    check(savedJson["version"].i() == 5, "a design with a derived look is written as version 5", failures);
+    Document back;
+    check(back.deserialize(saved, &err), ("a design with a derived look loads: " + err).c_str(), failures);
+    check(back.parts.size() == 1 && back.parts[0].definition && back.parts[0].definition->derived(),
+          "the look survives save and load", failures);
+    const auto* storedBase = back.storedResource(base->ref());
+    check(storedBase != nullptr, "the base row is kept even though no part binds it", failures);
+    if (storedBase) {
+        check(back.parts[0].bindSnapshot(*storedBase, &err), "the part can take its own look back", failures);
+        Json plain = Json::parse(back.serialize());
+        check(plain["version"].i() == 4, "without the look the design is version 4 again", failures);
+    }
+    {
+        Json drifted = deriveDescriptor();
+        Json part = drifted["part"];
+        Json props = part["properties"];
+        props.set("resistance", "1M");
+        part.set("properties", props);
+        drifted.set("part", part);
+        pv::ResourceIssues driftIssues;
+        auto drift = pv::validateResource(drifted, driftIssues, documentResourceOptions()).root;
+        check(drift != nullptr, "the drifted descriptor is valid on its own", failures);
+        if (drift) {
+            Json rows = Json::array();
+            Json r1 = pv::definitionRefJson(base->ref());
+            r1.set("document", base->projection());
+            rows.push(r1);
+            Json r2 = pv::definitionRefJson(drift->ref());
+            r2.set("document", drift->projection());
+            rows.push(r2);
+            pv::DocumentResources resources;
+            pv::ResourceIssues closureIssues;
+            check(!resources.load(rows, closureIssues, documentResourceOptions()),
+                  "the closure rejects a look that changes properties", failures);
+        }
+    }
+    {
+        Json aliased = deriveDescriptor();
+        Json compat = Json::object();
+        compat.set("legacy_type", "resistor");
+        aliased.set("compatibility", compat);
+        pv::ResourceIssues aliasIssues;
+        check(!pv::validateResource(aliased, aliasIssues, documentResourceOptions()).root,
+              "a look cannot carry compatibility", failures);
+    }
+}
+
 // Living specs (probe.h): a requirement is checked against a real simulation run, and
 // it has to survive a save/load round trip.
 void specTests(int& failures) {
@@ -2027,6 +2132,7 @@ int selftest() {
     tidyTests(failures);
     videoTests(failures);
     meshPrimTests(failures);
+    derivedResourceTests(failures);
     specTests(failures);
     printf(failures ? "\n%d FAILURE(S)\n" : "\nAll tests passed.\n", failures);
     return failures ? 1 : 0;
@@ -3715,6 +3821,72 @@ int g_frame = 0;
 
 }  // namespace
 
+// --import-fritzing FILE [--as-look] [--select R1,LED1] [--in design.dez] [--out out.dez]
+// Headless import for scripts and CI: the same code paths the GUI uses.
+bool fritzingCli(const std::string& partFile, const std::string& inFile, std::string& outFile, bool asLook,
+                 const std::vector<std::string>& selects) {
+    Document doc;
+    std::string err;
+    if (!inFile.empty()) {
+        const std::string text = readTextFile(inFile);
+        if (text.empty() || !doc.deserialize(text, &err)) {
+            fprintf(stderr, "cannot read %s: %s\n", inFile.c_str(), err.c_str());
+            return false;
+        }
+    } else {
+        doc.title = "Imported part";
+    }
+    FzPart fz;
+    if (!loadFritzingPart(partFile, fz, &err)) {
+        fprintf(stderr, "%s\n", err.c_str());
+        return false;
+    }
+    if (asLook) {
+        std::set<int> targets;
+        for (auto& token : selects) {
+            size_t start = 0;
+            while (start <= token.size()) {
+                size_t comma = token.find(',', start);
+                if (comma == std::string::npos) comma = token.size();
+                std::string want = token.substr(start, comma - start);
+                start = comma + 1;
+                if (want.empty()) continue;
+                for (auto& p : doc.parts) {
+                    if (p.label == want || std::to_string(p.id) == want) { targets.insert(p.id); break; }
+                }
+            }
+        }
+        if (targets.empty()) {
+            fprintf(stderr, "no part matched --select (use labels such as R1,LED1)\n");
+            return false;
+        }
+        std::string report;
+        if (!applyFritzingLook(doc, fz, targets, &report)) {
+            fprintf(stderr, "%s\n", report.c_str());
+            return false;
+        }
+        printf("%s\n", report.c_str());
+    } else {
+        if (!addFritzingPart(doc, fz, {0, 0}, &err)) {
+            fprintf(stderr, "%s\n", err.c_str());
+            return false;
+        }
+        printf("added %s\n", fz.title.c_str());
+    }
+    if (outFile.empty()) {
+        outFile = partFile;
+        size_t dot = outFile.find_last_of('.');
+        if (dot != std::string::npos) outFile = outFile.substr(0, dot);
+        outFile += ".dez";
+    }
+    if (!writeTextFile(outFile, doc.serialize())) {
+        fprintf(stderr, "cannot write %s\n", outFile.c_str());
+        return false;
+    }
+    printf("wrote %s\n", outFile.c_str());
+    return true;
+}
+
 SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
     std::vector<char*> rest;
     rest.push_back(argv[0]);
@@ -3742,6 +3914,20 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
                 printf("%s\n", tmp.shareFragment().c_str());
             }
             return SDL_APP_SUCCESS;
+        }
+        if (a == "--import-fritzing") {
+            const std::string partFile = next();
+            std::string inFile, outFile;
+            bool asLook = false;
+            std::vector<std::string> selects;
+            for (int k = i + 1; k < argc; k++) {
+                std::string opt = argv[k];
+                if (opt == "--as-look") asLook = true;
+                else if (opt == "--in" && k + 1 < argc) inFile = argv[++k];
+                else if (opt == "--out" && k + 1 < argc) outFile = argv[++k];
+                else if (opt == "--select" && k + 1 < argc) selects.push_back(argv[++k]);
+            }
+            return fritzingCli(partFile, inFile, outFile, asLook, selects) ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
         }
         if (a == "--export-logo") return exportLogo(next()) == 0 ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
         if (a == "--github-selftest") return githubSelftest() == 0 ? SDL_APP_SUCCESS : SDL_APP_FAILURE;

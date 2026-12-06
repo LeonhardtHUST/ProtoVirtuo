@@ -94,6 +94,7 @@ std::vector<MenuItem> App::fileMenu() {
         MenuItem::sep(),
         sub(tr("menu.file.export"), exp),
         item(tr("menu.file.import_part"), [this]() { importPartDialog(); }),
+        item(tr("menu.file.import_fritzing"), [this]() { importFritzingDialog(false); }),
     };
 #if !defined(SDL_PLATFORM_IOS) && !defined(SDL_PLATFORM_ANDROID)
     m.push_back(MenuItem::sep());
@@ -145,6 +146,9 @@ std::vector<MenuItem> App::partMenu() {
         MenuItem::sep(),
         item(tr("menu.part.export_def"), [this]() { exportFile("part"); }, "", selParts.size() == 1),
         item(tr("menu.part.import"), [this]() { importPartDialog(); }),
+        MenuItem::sep(),
+        item(tr("menu.part.use_look"), [this]() { importFritzingDialog(true); }, "", selectionCanTakeLook()),
+        item(tr("menu.part.own_look"), [this]() { removeLookFromSelection(); }, "", selectionHasLook()),
     };
 }
 

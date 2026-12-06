@@ -84,6 +84,31 @@ bool PartInst::bindDefinition(const pv::DocumentDefinition& exact) {
     return true;
 }
 
+bool PartInst::bindSnapshot(const pv::ResourceSnapshot& snapshot, std::string* err) {
+    if (!snapshot || !snapshot->projection()["part"].isObject()) {
+        if (err) *err = "resource has no part definition";
+        return false;
+    }
+    auto model = std::make_shared<PartDef>();
+    if (!partDefFromJson(snapshot->projection()["part"], *model)) {
+        if (err) *err = "resource part definition is unreadable";
+        return false;
+    }
+    definition = snapshot;
+    def = std::move(model);
+    type = def->type;
+    return true;
+}
+
+const pv::ResourceSnapshot* Document::storedResource(const pv::DefinitionRef& ref) const {
+    auto it = storedResources.find(ref);
+    return it == storedResources.end() ? nullptr : &it->second;
+}
+
+void Document::storeResource(const pv::ResourceSnapshot& snapshot) {
+    if (snapshot) storedResources.emplace(snapshot->ref(), snapshot);
+}
+
 Document::Document() : uid(newIdentity()), epoch_(newIdentity()) {}
 
 void Document::touch() { revision = revision == std::numeric_limits<int>::max() ? 0 : revision + 1; }
@@ -424,6 +449,20 @@ PartInst& Document::addPart(const std::string& type, const Props& props, Vec2 po
     return *part(p.id);
 }
 
+PartInst& Document::addBoundPart(const pv::ResourceSnapshot& snapshot, Vec2 pos) {
+    PartInst p;
+    p.id = newId();
+    std::string err;
+    if (!p.bindSnapshot(snapshot, &err)) throw std::runtime_error("BOUND_PART_INVALID: " + err);
+    p.label = nextLabel(p.def ? p.def->labelPrefix : "U");
+    for (int v = 0; v < NUM_VIEWS; v++) p.place[v].pos = pos;
+    if (p.def && (p.def->isBoard || p.def->isBreadboard)) parts.insert(parts.begin(), p);
+    else parts.push_back(p);
+    storeResource(snapshot);
+    touch();
+    return *part(p.id);
+}
+
 void Document::removeMembership(AssemblyInstance::ObjectKind kind, int id) {
     for (auto& assembly : assemblyInstances) {
         auto& ids = assembly.members[kind];
@@ -718,6 +757,7 @@ pv::ResourceValidationOptions documentOptions() {
     auto options = pv::classicPartResourceOptions();
     options.allowResolvedLegacy = true;
     options.allowDocumentPcbSubstrate = true;
+    options.allowDocumentDerivedComponent = true;
     options.normalizeTemplate = normalizeDocumentTemplate;
     return options;
 }
@@ -785,6 +825,9 @@ std::pair<const char*, std::string> substrateInstanceIssue(const PartInst& p) {
 
 pv::ResourceSnapshot freezeClassic(const PartInst& part, Vec2& anchor, pv::ResourceIssues& issues,
                                    const std::string& path) {
+    // A derived component is document-only too, but it is an ordinary part wearing
+    // imported artwork: the substrate checks below do not apply to it.
+    if (part.definition && part.definition->derived()) return part.definition;
     if ((part.definition && part.definition->documentOnly()) || (!part.definition && part.type == "pcb_board")) {
         const auto [code, field] = substrateInstanceIssue(part);
         if (code) { issues.add(code, path + field); return {}; }
@@ -844,6 +887,21 @@ pv::ResourceSnapshot freezeClassic(const PartInst& part, Vec2& anchor, pv::Resou
 }
 } // namespace
 
+bool Document::freezePartResource(const PartInst& part, pv::ResourceSnapshot& out, std::string* err) const {
+    pv::ResourceIssues issues;
+    Vec2 anchor;
+    auto resource = freezeClassic(part, anchor, issues, "/parts");
+    if (!resource) {
+        if (err) *err = issues.report().issues.empty() ? std::string("DEFINITION_UNRESOLVED")
+                                                       : issues.report().issues.front().code;
+        return false;
+    }
+    out = std::move(resource);
+    return true;
+}
+
+pv::ResourceValidationOptions documentResourceOptions() { return documentOptions(); }
+
 Json Document::encode(bool legacyV3, bool timestamp) const {
     Json j = Json::object();
     j.set("format", legacyV3 ? pv::kLegacyProjectFormat : kFileFormat);
@@ -877,6 +935,7 @@ Json Document::encode(bool legacyV3, bool timestamp) const {
 
     Json parr = Json::array();
     std::map<pv::DefinitionRef, pv::ResourceSnapshot> resources;
+    std::vector<pv::DefinitionRef> partRefs;
     std::map<int, Json> groups;
     pv::ResourceIssues issues;
     for (auto& p : parts) {
@@ -892,6 +951,7 @@ Json Document::encode(bool legacyV3, bool timestamp) const {
             auto resource = freezeClassic(p, anchor, issues, "/parts");
             if (!resource) throw std::runtime_error(issues.report().issues.front().code + ": " + p.type);
             resources.emplace(resource->ref(), resource);
+            partRefs.push_back(resource->ref());
             o.set("definition", pv::definitionRefJson(resource->ref()));
             o.set("properties", stringProps(p.props));
             if (!p.def->netProp.empty()) o.set("net_scope", scopeJson(p.netScope));
@@ -921,6 +981,40 @@ Json Document::encode(bool legacyV3, bool timestamp) const {
     }
     j.set("parts", parr);
     if (!legacyV3) {
+        // Save exactly what the parts reference, plus the base row a derived look borrows
+        // (a derived row is invalid without its base in the same closure). Stored rows
+        // that nothing references are dropped, so removing a part also drops its look.
+        std::map<pv::DefinitionRef, pv::ResourceSnapshot> keep;
+        for (auto& ref : partRefs) {
+            auto it = resources.find(ref);
+            if (it != resources.end()) keep.emplace(it->first, it->second);
+        }
+        for (auto& ref : partRefs) {
+            auto it = keep.find(ref);
+            if (it == keep.end()) continue;
+            const auto& projection = it->second->projection();
+            if (projection["variant"]["kind"].str() != "derived") continue;
+            pv::DefinitionRef base;
+            if (!pv::readDefinitionRef(projection["variant"]["base"], base)) continue;
+            auto stored = storedResources.find(base);
+            if (stored != storedResources.end()) keep.emplace(stored->first, stored->second);
+        }
+        resources.swap(keep);
+        // Version 5 is written only when the file needs it: a derived look or imported
+        // MESH artwork. Everything else stays at 4 so older 0.9.x builds keep opening it.
+        bool needsV5 = false;
+        for (auto& kv : resources) {
+            const auto& projection = kv.second->projection();
+            if (projection["variant"]["kind"].str() == "derived") { needsV5 = true; break; }
+            const auto& gfx = projection["part"]["graphics"];
+            for (auto view : {"breadboard", "schematic", "pcb"}) {
+                for (auto& prim : gfx[view].items())
+                    if (prim["k"].str() == "mesh") { needsV5 = true; break; }
+                if (needsV5) break;
+            }
+            if (needsV5) break;
+        }
+        j.set("version", needsV5 ? pv::kProjectVersionMax : pv::kProjectVersionMin);
         Json rows = Json::array(), displayGroups = Json::array();
         for (const auto& row : resources) {
             Json o = pv::definitionRefJson(row.first);
@@ -1136,7 +1230,7 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
     const bool native = j["format"].str() == pv::kProjectFormat;
     if (!j.isObject() || (!native && j["format"].str() != pv::kLegacyProjectFormat))
         return fail("PROJECT_MARKER_UNSUPPORTED", "/format");
-    if (!j["parts"].isArray() || (native && !integer(j["version"], 4, 4)) ||
+    if (!j["parts"].isArray() || (native && !integer(j["version"], pv::kProjectVersionMin, pv::kProjectVersionMax)) ||
         (!native && j.has("version") && !integer(j["version"], 1, 4)))
         return fail("PROJECT_VERSION_OR_SHAPE", "/version");
     const int version = j.has("version") ? j["version"].i() : 1;
@@ -1176,6 +1270,7 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
 
     pv::DocumentResources resources;
     if (native && !resources.load(j["resources"], issues, documentOptions())) return resourceFailure();
+    for (const auto& snapshot : resources.snapshots()) d.storeResource(snapshot);
     std::map<std::string, PartDefPtr> embedded;
     const Json* embeddedBreadboard = nullptr;
     if (!native) {
@@ -1310,7 +1405,7 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
         p.group = native ? 0 : o["group"].i();
         p.code = o["code"].str();
         if (!native && p.code.empty() && p.props.count("code")) { p.code = p.props["code"]; p.props.erase("code"); }
-        if ((p.definition && p.definition->documentOnly()) || (!native && p.type == "pcb_board")) {
+        if ((p.definition && p.definition->documentOnly() && !p.definition->derived()) || (!native && p.type == "pcb_board")) {
             auto [code, field] = substrateInstanceIssue(p);
             if (!native && field.rfind("/properties/", 0) == 0) field.replace(0, 11, "/props");
             if (code) return fail(code, path + field);
