@@ -60,7 +60,7 @@ existing download URLs and checksums stay valid until the authorized migration.
 | G1 | PASS | Frozen contract, reviewed configuration, MCP boundary |
 | G2 | PASS (scoped, WSL2) | Resource embed/export/reload with connectivity and electrical preservation |
 | G3 | PASS (scoped, WSL2) | Both bundles: atomic import, exact closure, isolated insertion |
-| G4 | NOT RUN | Needs every new feature through GUI **and** MCP with shared diagnostics plus real interaction evidence for all affected paths; T15 source rename, `tests/gui/**` adoption and two orchestrations (GUI inline vs MCP) remain |
+| G4 | NOT RUN | The committed `tests/gui` suite now drives six resource/bundle scenarios through real XTEST input and real X11 capture (6/6, twice), and the MCP surface is contract-tested, but G4 needs **every** new feature through both layers (settings/placement/undo GUI paths), shared-diagnostic parity for all of them, and a CI run; T15 source rename and the two commit orchestrations also remain |
 | G5 | NOT RUN | Needs cross-platform fault/recovery and the full legacy migration; only WSL2 Linux + Web/WASM were executed |
 | G6 | NOT RUN | Needs release packages, the authorized rename/Pages migration, updater logs and release notes |
 
@@ -96,6 +96,7 @@ No **P0** (data loss, silent corruption, protocol incompatibility, crash) was fo
 | Firefox/Safari and true private mode | Headless Chromium only; private mode simulated with a storage failpoint |
 | `--spice-xcheck` | No `libngspice` on the host; the backend reports `error` and circuits are skipped |
 | Web/cross-platform live bridge | No path executed |
+| GUI clean quit | The XTEST suite ends sessions with SIGTERM (SIGKILL when the unsaved-changes dialog appears); the GUI ready/quit adapter gap is unchanged |
 | `tests/gui/**` pointer suite at final head | Suite does not exist; T13/T17 interaction evidence comes from the private Xvfb harness |
 | Remote rename, Pages/URL migration, tag/release, package publication, updater activation | **No authorization in this session**; see [BRAND_RENAME](../BRAND_RENAME.md) and [RELEASE_PROTO_VIRTUO](../RELEASE_PROTO_VIRTUO.md) |
 | A18 model pilot, token/cost/quality comparison | No separate model budget authorization; the AU reference is already exceeded; recorded as NOT_RUN |
