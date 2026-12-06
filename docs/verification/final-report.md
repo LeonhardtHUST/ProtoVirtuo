@@ -5,7 +5,7 @@ published.** Remote rename, push/tag, Pages migration, package publishing and up
 were **not** executed: the plan reserves them for an explicitly authorized release step, and this
 session carried no such authorization.
 
-- Integrated branch: `feat-protovirtuo` (head at the time of writing: `e4e7b64` plus this report).
+- Integrated branch: `feat-protovirtuo`; product tree under test is `edbc946` (the `bind()` reset) plus this report.
 - Product tree under test: same branch; helper commits in `docs/implementation/execution.md`.
 - Per-item evidence: [acceptance-matrix](acceptance-matrix.md); per-task status:
   [execution ledger](../implementation/execution.md); A-row status:
@@ -24,8 +24,8 @@ session carried no such authorization.
 | Geometry, templates, electrical (T07–T09) | Integrated; 669 electrical checks | [electrical log](../../../../evidence/protovirtuo/t09-fix2-1796489426/electrical.log) |
 | Shared conductive graph (T10) | Integrated; T12/T09 consume it | `pv_connectivity`, `pv_assembly` |
 | Catalog bundle (T11) | Integrated; atomic install, replay, export | `pv_catalog_bundle`, [Xvfb commit log](../../../../evidence/protovirtuo/t13-import-fix-7L1E/catalog.log) |
-| Assembly bundle (T12) | Integrated; capture, insert, one undo, ports | `pv_assembly` (199 + 260 checks) |
-| Resource manager UI (T13) | Integrated; real Xvfb pointer runs | [import logs](../../../../evidence/protovirtuo/t13-import-fix-7L1E/), [scenes](../../../../evidence/protovirtuo/t13-merged-1796508435/gui.log) |
+| Assembly bundle (T12) | Integrated; capture, insert, one document transaction/undo at `Document::restoreSnapshot` level, ports (app-side undo-stack integration is a handoff) | `pv_assembly` (199 + 260 checks) |
+| Resource manager UI (T13) | Integrated; real Xvfb pointer runs (harness at `98db574`, pre-final evidence) | [import logs](../../../../evidence/protovirtuo/t13-import-fix-7L1E/), [scenes](../../../../evidence/protovirtuo/t13-merged-1796508435/gui.log) |
 | MCP core + 19 new tools (T14A/B) | Integrated; 42 tools, same services | [resource suite](../../../../evidence/protovirtuo/t14b-verify-MH3JU4/resources.log), `pv_mcp_contract` |
 | Live attach and recovery (T14C) | Integrated; 69 PASS / 0 FAIL / 2 BLOCKED | [live2.log](../../../../evidence/protovirtuo/t14c-merged-1796475541/live2.log) |
 | Rename inventory + platform display names (T15) | Integrated (display scope) | [BRAND_RENAME](../BRAND_RENAME.md) |
@@ -34,7 +34,7 @@ session carried no such authorization.
 | Agent evaluation scaffold (T18) | Integrated; no-model replay 7 PASS / 0 FAIL / 2 UNKNOWN | [model-routing report](model-routing-report.md) |
 
 Merged-tree verification at the final integration head: native **CTest 14/14**
-([log](../../../../evidence/protovirtuo/t16-merged-native-1796518752/ctest.log)), `--selftest`
+([log](../../../../evidence/protovirtuo/t19-final-Dx3t/ctest-postfix.log) after the final `bind()` fix; the earlier merged run is [here](../../../../evidence/protovirtuo/t16-merged-native-1796518752/ctest.log)), `--selftest`
 659 lines ending `All tests passed.`, `i18n --strict` 0/0, harness **44 tests** +
 **11** GUI lifecycle tests, MCP gate probe 12/12, Web **43/43** browser checks against a rebuild
 of the merged tree.
@@ -47,7 +47,7 @@ of the merged tree.
 | Package content | binary + `assets/fonts`; the Web loader (`docs/app/loader.js`) is shipped separately with the WASM artifacts |
 | Package self-test | exit 0, `All tests passed.` ([log](../../../../evidence/protovirtuo/local-release-HGRL/pkg-selftest.log)) |
 | Web artifacts | `designElectronics.js` / `.wasm` / `.data`, built locally with Emscripten 7.0.3 ([baseline](../../../../evidence/protovirtuo/web-build-yuSB/)) |
-| MCP startup | `tools/list` returns 42 tools; `initialize` advertises the frozen protocol `2025-06-18` |
+| MCP startup (packaged binary) | `tools/list` returns 42 tools and `initialize` advertises the frozen protocol `2025-06-18` ([transcript](../../../../evidence/protovirtuo/t19-final-Dx3t/mcp-tools-list.log)) |
 
 This package is **not published**. Its name deliberately keeps the pre-rename artifact name so
 existing download URLs and checksums stay valid until the authorized migration.
@@ -75,8 +75,9 @@ No **P0** (data loss, silent corruption, protocol incompatibility, crash) was fo
   (`src/document_session.h`) has no production call site; the GUI sets `savedRevision` directly
   (`src/app.cpp`). The guarantee is exercised in tests only and must be wired before saves become
   asynchronous.
-- **P1 — latent dangling plan pointer.** `ResourceManager::bind()` resets `service_` but not
-  `planService_`/`trustedService_`; today `hasPlan_` guards use, so it is latent, not observed.
+- ~~**P1 — latent dangling plan pointer.**~~ **Fixed** at `edbc946`: `bind()` now resets
+  `trustedService_`, `planService_`, the plan and pending choices; the post-fix CTest run is the
+  one linked above.
 - **P2 — rejected assembly apply still returns speculative inserted IDs** (T18 `D01` records it as
   a development defect with passing preconditions).
 - **P2 — two commit orchestrations.** The GUI pins/commits inline while MCP uses
