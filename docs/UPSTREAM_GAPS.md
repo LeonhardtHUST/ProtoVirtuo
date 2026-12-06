@@ -28,7 +28,7 @@ macOS-15 CI、Windows 复制 SDL 运行时 DLL。
 
 ### 1. Fritzing `.fzpz` 导入（上游 `0d0b690`，2151 行）
 
-社区零件库价值最大的缺口。需要：
+社区零件库价值最大的缺口。**可行性与落地方案已出：[FRITZING_IMPORT.md](FRITZING_IMPORT.md)**（推荐把「借用外观」实现为文档内派生组件资源，MESH 图元，`.dez` 读取 4–5 / 按内容写 4/5）。需要：
 
 - `Prim::Kind` 增加 `MESH`（`gfx.cpp` 三角形填充、canvas/export 绘制、doc 序列化）；
 - `PartSkin`（外观借用）：`partlib.h` 注册表 + `skinToJson`/`skinFromJson` + `.dez` 持久化 + `PartInst::skin`；
