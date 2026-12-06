@@ -1,0 +1,4 @@
+# Per-run scratch roots (isolated data directories, saved artifacts, stderr
+# logs). The scored evidence is result.json/result.md next to this file; the
+# scratch roots are reproducible by re-running run.sh.
+*/runs/

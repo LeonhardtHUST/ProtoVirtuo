@@ -786,7 +786,7 @@ def render_markdown(result):
             for item in row["assertions"] + (row["precondition"] or []):
                 if not item["ok"]:
                     lines.append(f"- assertion `{item['id']}` ({item['description']}): "
-                                 f"{item['step']}{item['path']} {item['op']} "
+                                 f"{item['step']} {item['path']} {item['op']} "
                                  f"expected={item['expected']!r} actual={item['actual']!r}")
             lines.append("")
     unknowns = [row for row in result["tasks"] if row["score"] == "UNKNOWN"]
