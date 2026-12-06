@@ -127,6 +127,17 @@ struct DesignRules {
     float viaPad = 40, viaDrill = 20;
 };
 
+// A living spec: a requirement the design must keep meeting, checked against the
+// simulator (see probe.h). Written by the user or by an agent, saved in the design,
+// re-checked whenever the circuit changes.
+struct Spec {
+    std::string signal;        // "LED1", "U1.OUT" or a net name; ignored for no_damage
+    std::string check;         // frequency, duty, mean, range, swing, no_damage
+    double lo = 0, hi = 0;     // limits: hi <= 0 means "at least lo"
+    std::string note;          // what the user asked for, in their words
+    std::string author;        // "ai" when an agent wrote it
+};
+
 // Where a design is kept on GitHub (empty repo = not linked).
 struct GitLink {
     std::string repo;    // "owner/name"
@@ -153,6 +164,9 @@ public:
     std::vector<Junction> junctions;
     std::vector<DocumentPort> ports;
     std::vector<AssemblyInstance> assemblyInstances;
+    // Living specs (see probe.h). They hold no object ids: they name signals, so
+    // they survive renumbering and edits, and ride along in snapshots and saves.
+    std::vector<Spec> specs;
     // Pictures used by image annotations, keyed by their content hash (imageKey).
     // Immutable in a session: importing the same picture twice stores it once.
     // Full, compact, and undo payloads carry the entries their annotations reference.

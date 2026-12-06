@@ -487,6 +487,38 @@ inline const std::vector<ToolSpec>& toolSpecs() {
                           {"image", prop("string", "The picture travels as an image content block")},
                           {"bytes", prop("integer", "PNG size in bytes")}}),
             kNoEffects);
+        // Living specs (upstream 6dd6f19 / e768690): requirements saved in the design,
+        // checked against the simulator and re-checked by the app on every edit.
+        add("add_spec",
+            "Add a living spec: a requirement the design must keep meeting, saved in the design and checked by the simulator. "
+            "It is checked right away (pass/FAIL with the measured value) and re-checked by the app whenever the circuit "
+            "changes. Write the spec for what the user asked for before or while building, then iterate until it passes. "
+            "Checks: frequency (Hz), duty (a fraction 0–1), mean, range (every sample inside min–max), swing "
+            "(max - min at least min), no_damage (no part overloaded; signal ignored).",
+            objectSchema({{"signal", prop("string", "\"LED1\", \"U1.OUT\" or a net name; ignored for no_damage")},
+                          {"check", enumProp("string", "What to check", {"frequency", "duty", "mean", "range", "swing", "no_damage"})},
+                          {"min", prop("number", "Lower limit")},
+                          {"max", prop("number", "Upper limit (omit for 'at least min')")},
+                          {"note", prop("string", "What the user asked for, in their words")}},
+                         {"check"}),
+            outputSchema({{"added", prop("string", "The spec, described")},
+                          {"specs", prop("array", "Every spec in the design")}}),
+            kDocumentWrite | kLongCompute);
+
+        add("remove_spec", "Remove a living spec by its index (see check_specs or get_design).",
+            objectSchema({{"index", prop("integer", "Spec index, from 0")}}, {"index"}),
+            outputSchema({{"removed", prop("integer", "Removed spec index")},
+                          {"specs", prop("array", "Remaining specs")}}),
+            kDocumentWrite);
+
+        add("check_specs",
+            "Check every living spec of the design against the simulator: pass/FAIL, the measured value and a waveform per "
+            "spec, plus a summary. Use it after changing values or wiring to see whether the design still does what was asked.",
+            objectSchema({}),
+            outputSchema({{"summary", prop("string", "How many specs pass")},
+                          {"specs", prop("array", "Per spec: description, pass, measured, waveform")},
+                          {"note", prop("string", "Present when the design has no specs")}}),
+            kLongCompute);
 
         return t;
     }();

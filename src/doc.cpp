@@ -1019,6 +1019,22 @@ Json Document::encode(bool legacyV3, bool timestamp) const {
     }
     j.set(legacyV3 ? "annos" : "annotations", aarr);
 
+    // Living specs (see probe.h / doc.h). Optional: files without them load as before.
+    if (!specs.empty()) {
+        Json sa = Json::array();
+        for (const auto& spec : specs) {
+            Json o = Json::object();
+            o.set("signal", spec.signal);
+            o.set("check", spec.check);
+            o.set("min", spec.lo);
+            o.set("max", spec.hi);
+            if (!spec.note.empty()) o.set("note", spec.note);
+            if (!spec.author.empty()) o.set("author", spec.author);
+            sa.push(std::move(o));
+        }
+        j.set("specs", std::move(sa));
+    }
+
     // Snapshots and share payloads are self-contained too.
     {
         std::set<std::string> used;
@@ -1454,6 +1470,27 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
         else d.netLabels[inserted.first->second] = std::move(label);
     }
     if (native) {
+        if (j.has("specs")) {
+            if (!j["specs"].isArray()) return fail("PROJECT_ARRAY_REQUIRED", "/specs");
+            static const std::set<std::string> checks = {"frequency", "duty", "mean", "range", "swing", "no_damage"};
+            for (size_t i = 0; i < j["specs"].size(); ++i) {
+                const auto& o = j["specs"][i];
+                const auto path = pv::pointerChild("/specs", i);
+                Spec spec;
+                if (!o.isObject() || !o["signal"].isString() || !o["check"].isString() || !checks.count(o["check"].str()))
+                    return fail("SPEC_INVALID", path);
+                spec.signal = o["signal"].str();
+                spec.check = o["check"].str();
+                if (!real(o["min"], -1e6, 1e6) || !real(o["max"], -1e6, 1e6)) return fail("SPEC_INVALID", path + "/min");
+                spec.lo = o["min"].f();
+                spec.hi = o["max"].f();
+                if (o.has("note") && !o["note"].isString()) return fail("SPEC_INVALID", path + "/note");
+                if (o.has("author") && !o["author"].isString()) return fail("SPEC_INVALID", path + "/author");
+                spec.note = o["note"].str();
+                spec.author = o["author"].str();
+                d.specs.push_back(std::move(spec));
+            }
+        }
         for (size_t i = 0; i < j["ports"].size(); ++i) {
             const auto& o = j["ports"][i]; const auto path = pv::pointerChild("/ports", i);
             DocumentPort p;

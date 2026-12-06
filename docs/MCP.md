@@ -98,6 +98,8 @@ Then ask things like:
 | `simulate` | Run the simulator: LED brightness, display segments, meter readings, motor activity, damaged parts, warnings, net voltages, plus each board's Serial output and program errors. |
 | `measure` | Watch signals over time, like an oscilloscope: `signals` (`"LED1"` for brightness, `"U1.OUT"` or a net name for volts), `seconds` (default 2, max 30) and `settle` (start-up skipped first). Returns min/max/mean, `frequency_hz`, `duty`, the cycle count and a waveform sparkline per signal, plus damaged parts and warnings. Use it to check blink rates and PWM instead of reading one `simulate` snapshot. |
 | `look` | See a view as a PNG picture with part labels drawn in (`breadboard`, `schematic` or `pcb`). Needs the running app: it works through the app's AI tab, or from `--mcp` while the app is open. Use it to check wiring and placement the way the user sees them. |
+| `add_spec` / `remove_spec` | **Living specs**: requirements saved in the design (`LED1` frequency 1.5–2.5 Hz, a pin's swing, `no_damage`…), checked against the simulator right away and shown in the app as a live ✓/✗ list that re-checks on every edit. `remove_spec {index}` drops one. |
+| `check_specs` | Check every spec against the simulator: pass/FAIL, the measured value and a waveform per spec, plus a summary. Use it after changing values or wiring. |
 | `autoroute` | Route the PCB (needs a `pcb_board` part under the components in the PCB view). |
 | `run_drc` | Design rules check. |
 | `export` | `gerber` (zip), `svg`, `bom`, `netlist`, `spice`, written to a file or returned inline. |

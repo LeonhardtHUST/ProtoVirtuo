@@ -287,6 +287,8 @@ inline const char* documentCommandId(const std::string& tool) {
         {"connect", "document.connect"},
         {"remove_wire", "document.remove_wire"},
         {"autoroute", "document.autoroute"},
+        {"add_spec", "document.add_spec"},
+        {"remove_spec", "document.remove_spec"},
         {"save_design", "document.save_design"},
     };
     for (const auto& row : kTable)

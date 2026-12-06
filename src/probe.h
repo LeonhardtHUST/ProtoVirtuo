@@ -35,3 +35,18 @@ bool probeResolve(const Document& doc, const Connectivity& c, const std::string&
 // Simulate `seconds` (after `settle` seconds of start-up) and trace every signal.
 ProbeRun probe(const Document& doc, const Connectivity& c, const std::vector<std::string>& refs, double seconds, double settle,
                const std::set<int>& pressed = {});
+
+// ---- living specs (Document::specs) ----
+struct SpecResult {
+    bool pass = false;
+    bool error = false;       // the spec cannot be evaluated (unknown signal, bad check)
+    std::string measured;     // "1.98 Hz", "0–8.9 V", "overloaded: LED1"
+    std::string wave;         // sparkline of the same run
+    std::vector<float> shape; // ~48 points 0–1, for drawing the waveform
+    double value = 0;         // the number the check compares (Hz, fraction, volts …)
+    std::string unit;         // of `value`: " Hz", "%", " V", ""
+};
+std::string specDescribe(const Spec& s);  // "LED1 blinks at 1.5–2.5 Hz"
+// Check every spec of the design with one simulation run.
+std::vector<SpecResult> checkSpecs(const Document& doc, const Connectivity& c);
+std::string fmtValue(double v, const std::string& unit);  // "2.13 Hz"

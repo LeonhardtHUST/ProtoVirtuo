@@ -15,6 +15,7 @@
 #include "gfx.h"
 #include "history.h"
 #include "keys.h"
+#include "probe.h"
 #include "tools.h"
 #include "ui.h"
 #include "wiregrid.h"
@@ -433,6 +434,11 @@ public:
     };
     struct AgentState;
     std::shared_ptr<AgentState> agent;
+    // Living specs (see probe.h): results of the last check, and when to run the next
+    // one. Every document change bumps doc.revision, which schedules a re-check.
+    std::vector<SpecResult> specRes;
+    int specRev = -1;              // doc.revision the cached results describe
+    Uint64 specDueAt = 0;          // SDL_GetTicks() deadline for the next check
     std::string agentKind = "claude", agentCustomCommand, agentInput;
     bool drawerAI = false;
     size_t agentSeen = 0;  // messages already scrolled to

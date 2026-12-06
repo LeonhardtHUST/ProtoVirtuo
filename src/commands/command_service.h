@@ -40,6 +40,8 @@ enum class CommandKind {
     Connect,
     RemoveWire,
     Autoroute,
+    AddSpec,
+    RemoveSpec,
     SaveDesign,
 };
 
@@ -59,6 +61,8 @@ inline const char* commandName(CommandKind kind) noexcept {
         case CommandKind::Connect: return "document.connect";
         case CommandKind::RemoveWire: return "document.remove_wire";
         case CommandKind::Autoroute: return "document.autoroute";
+        case CommandKind::AddSpec: return "document.add_spec";
+        case CommandKind::RemoveSpec: return "document.remove_spec";
         case CommandKind::SaveDesign: return "document.save_design";
     }
     return "document.unknown";
