@@ -10,7 +10,7 @@ was run against a remote.
 | Step | Required authorization | State in this session |
 | --- | --- | --- |
 | Build and test locally | none (already granted) | **DONE** — local package + self-test |
-| Create a local package | none (already granted) | **DONE** — `designElectronics-Linux-x86_64-local.tar.gz`, SHA-256 `7ea02fd4…` |
+| Create a local package | none (already granted) | **DONE** — `designElectronics-Linux-x86_64-local.tar.gz`, SHA-256 `0714d70eab0aa26e335391357ec5114513655b75509a1bab8cb5ddfb4188a4ab` (binary SHA-256 `72134a069f4f6fb340e7bcc7ef70b3d1f6c447501a89576e363b7db973a0d9f8`) |
 | Push a branch or tag | explicit remote authorization | **NOT RUN** |
 | Rename the GitHub repository / Pages paths | explicit remote authorization | **NOT RUN** — inventory and exact file list in [BRAND_RENAME](BRAND_RENAME.md) |
 | Publish a GitHub Release / upload assets | explicit release authorization | **NOT RUN** |
@@ -49,7 +49,7 @@ PV_WEB_BUILD=$PWD/build-web node tests/web_library/run.mjs   # 43/43
 ```
 
 Recorded result: package self-test exit 0, `All tests passed.`; evidence in
-`.agents/evidence/protovirtuo/local-release-HGRL/` and [final report](verification/final-report.md).
+`.agents/evidence/protovirtuo/local-release-Dx3t/` and [final report](verification/final-report.md).
 
 ## 3. Remote release procedure (NOT RUN — needs owner authorization)
 
