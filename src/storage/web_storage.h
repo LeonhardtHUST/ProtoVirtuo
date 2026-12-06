@@ -659,6 +659,10 @@ inline bool WebLibraryStore::mount(std::string* failure) {
         if (failure) *failure = report_.error.detail;
         return false;
     }
+    // Baseline the fingerprint *before* the root file may be created: creating
+    // it is a real change that the first flush must publish, otherwise a
+    // boot-only session would regenerate the root id on every reload.
+    persisted_fingerprint_ = fingerprint();
     refreshRootId();
     // The persisted index is the app's view of what the last committed
     // generation contains; a missing index is a fresh (generation 0) library.
@@ -671,7 +675,6 @@ inline bool WebLibraryStore::mount(std::string* failure) {
     state_ = CacheState::Ready;
     report_.state = state_;
     report_.mount_ms = nowMs() - started;
-    persisted_fingerprint_ = fingerprint();  // a fresh mount is not a pending commit
     SDL_Log("web library: mounted %s (generation %llu, %llu files, %llu bytes, persistence %s)",
             report_.root.c_str(), static_cast<unsigned long long>(report_.generation),
             static_cast<unsigned long long>(report_.files), static_cast<unsigned long long>(report_.bytes),

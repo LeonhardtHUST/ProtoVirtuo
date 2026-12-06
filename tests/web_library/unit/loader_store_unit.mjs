@@ -545,6 +545,65 @@ async function run() {
     assert.equal(loader.store.lastReceipt.saved, false);
   }
 
+  // 9. single-writer CAS: a second tab cannot clear another tab's committed tree.
+  {
+    const idb = createFakeIndexedDB();
+    const tabA = await loadLoader({ indexedDB: idb });
+    await tabA.startRuntime();
+    const tabB = await loadLoader({ indexedDB: idb });
+    await tabB.startRuntime();
+    tabA.fs.writeFile(`${DATA_ROOT}/parts/a.dezpart`, encode('a'));
+    const receiptA = await tabA.store.beginFlush(JSON.stringify({ generation: 1, reason: 'tab-a' }));
+    assert.equal(receiptA.ok, true);
+    tabB.fs.writeFile(`${DATA_ROOT}/parts/b.dezpart`, encode('b'));
+    const receiptB = await tabB.store.beginFlush(JSON.stringify({ generation: 1, reason: 'tab-b' }));
+    assert.equal(receiptB.ok, false);
+    assert.equal(receiptB.error.code, 'STALE_GENERATION');
+    const dump = idb.dump(DB);
+    assert.ok(dump.files['parts/a.dezpart'], 'the first tab keeps its committed file');
+    assert.equal(dump.files['parts/b.dezpart'], undefined, 'the stale tab wrote nothing');
+    assert.equal(dump.manifest.generation, 1);
+  }
+  results.push({ name: 'single-writer CAS: a stale tab is refused without deleting committed files', ok: true });
+  console.log('PASS single-writer CAS: a stale tab is refused without deleting committed files');
+
+  // 10. an unverifiable digest algorithm fails closed instead of materialising.
+  {
+    const idb = createFakeIndexedDB();
+    seedDatabase(idb, DB, { 'parts/x.dezpart': { data: encode('x'), size: 1, mtime: 1 } }, {
+      generation: 2,
+      digest: '00112233',
+      digestAlgo: 'fnv1a64',
+      files: 1,
+      bytes: 1,
+    });
+    const loader = await loadLoader({ indexedDB: idb });
+    await loader.startRuntime();
+    assert.equal(loader.store.state, 'refused');
+    assert.equal(loader.store.error.code, 'DIGEST_UNSUPPORTED');
+    assert.deepEqual(loader.fs.listAll(), [], 'an unverifiable snapshot must not become the library');
+  }
+  results.push({ name: 'unverifiable digest algorithm: fail closed', ok: true });
+  console.log('PASS unverifiable digest algorithm: fail closed');
+
+  // 11. the durable root id survives a reload even when nothing else was written.
+  {
+    const idb = createFakeIndexedDB();
+    const first = await loadLoader({ indexedDB: idb });
+    await first.startRuntime();
+    // The C++ side owns the root identity file; the loader must publish it.
+    const rootPath = `${DATA_ROOT}/library/library-root.v1.json`;
+    first.fs.writeFile(rootPath, encode(JSON.stringify({ root_id: 'a'.repeat(32) })));
+    const receipt = await first.store.beginFlush(JSON.stringify({ generation: 1, reason: 'boot' }));
+    assert.equal(receipt.ok, true);
+    const second = await loadLoader({ indexedDB: idb });
+    await second.startRuntime();
+    const restored = JSON.parse(new TextDecoder().decode(second.fs.readFile(rootPath)));
+    assert.equal(restored.root_id, 'a'.repeat(32), 'the root id is stable across reloads');
+  }
+  results.push({ name: 'boot-only session: the durable root id survives a reload', ok: true });
+  console.log('PASS boot-only session: the durable root id survives a reload');
+
   results.push({ name: 'published receipt: committed is saved, failed is not', ok: true });
   console.log('PASS published receipt: committed is saved, failed is not');
 

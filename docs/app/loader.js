@@ -166,6 +166,7 @@
       persistence: 'unknown',
       supported: typeof indexedDB !== 'undefined' && !!indexedDB,
       generation: 0,
+      expectedGeneration: 0, // the generation this page mounted; CAS'd on commit
       digest: '',
       digestAlgo: 'sha256',
       files: 0,
@@ -249,11 +250,22 @@
           // Verify before materialising: a torn/partial snapshot must not become
           // the library the app trusts. Refuse, keep the records untouched.
           const computed = await digestSnapshot(snapshot.records);
-          if (manifest.digest && manifest.digestAlgo === computed.algo && manifest.digest !== computed.digest) {
-            return refuse({
-              code: 'CORRUPT',
-              detail: 'the persisted snapshot does not match its manifest digest',
-            });
+          if (manifest.digest) {
+            // Fail closed: a snapshot written with another digest algorithm
+            // (an http session opened over https later) must not be trusted
+            // unverified just because this page cannot recompute that digest.
+            if (manifest.digestAlgo && manifest.digestAlgo !== computed.algo) {
+              return refuse({
+                code: 'DIGEST_UNSUPPORTED',
+                detail: `the persisted snapshot uses ${manifest.digestAlgo}; this page can verify ${computed.algo}`,
+              });
+            }
+            if (manifest.digest !== computed.digest) {
+              return refuse({
+                code: 'CORRUPT',
+                detail: 'the persisted snapshot does not match its manifest digest',
+              });
+            }
           }
           try {
             materialize(snapshot.records);
@@ -261,6 +273,7 @@
             return refuse(mapStorageError(e, 'READ_FAILED'));
           }
           store.generation = Number(manifest.generation) || 0;
+          store.expectedGeneration = store.generation;
           store.digest = String(manifest.digest || '');
           store.digestAlgo = String(manifest.digestAlgo || computed.algo);
           store.files = Number(manifest.files) || snapshot.records.size;
@@ -554,27 +567,58 @@
           return;
         }
         const injected = fault === 'quota' || fault === 'write-failed' || fault === 'abort';
+        // Single-writer precondition: another tab may have committed a newer
+        // generation since this page mounted. Clearing the whole tree then
+        // would silently delete that tab's parts, so compare inside the same
+        // readwrite transaction and abort as STALE_GENERATION on a mismatch.
+        let stale = false;
         try {
-          const filesStore = tx.objectStore(STORE_FILES);
-          let bytes = 0;
-          filesStore.clear();
-          for (const [path, record] of snapshot) {
-            filesStore.put({ data: record.data, size: record.size, mtime: record.mtime }, path);
-            bytes += record.size;
-          }
-          tx.objectStore(STORE_META).put(
-            {
-              generation,
-              digest: computed.digest,
-              digestAlgo: computed.algo,
-              files: snapshot.size,
-              bytes,
-              savedAt: Date.now(),
-              rootId: null,
-            },
-            MANIFEST_KEY,
-          );
-          if (injected) tx.abort(); // the whole transaction rolls back
+          const metaStore = tx.objectStore(STORE_META);
+          const head = metaStore.get(MANIFEST_KEY);
+          head.onsuccess = () => {
+            const current = head.result;
+            const currentGeneration = current ? Number(current.generation) || 0 : 0;
+            if (currentGeneration !== store.expectedGeneration) {
+              stale = true;
+              store.sync = 'save-failed';
+              announceState();
+              try { tx.abort(); } catch (e) { /* already settling */ }
+              resolve(fail('STALE_GENERATION',
+                           `another session committed generation ${currentGeneration}; this page held ${store.expectedGeneration}`));
+              return;
+            }
+            try {
+              const filesStore = tx.objectStore(STORE_FILES);
+              let bytes = 0;
+              filesStore.clear();
+              for (const [path, record] of snapshot) {
+                filesStore.put({ data: record.data, size: record.size, mtime: record.mtime }, path);
+                bytes += record.size;
+              }
+              metaStore.put(
+                {
+                  generation,
+                  digest: computed.digest,
+                  digestAlgo: computed.algo,
+                  files: snapshot.size,
+                  bytes,
+                  savedAt: Date.now(),
+                  rootId: null,
+                },
+                MANIFEST_KEY,
+              );
+              if (injected) tx.abort(); // the whole transaction rolls back
+            } catch (e) {
+              store.sync = 'save-failed';
+              announceState();
+              resolve(fail('WRITE_FAILED', String((e && e.message) || e)));
+            }
+          };
+          head.onerror = () => {
+            store.sync = 'save-failed';
+            announceState();
+            resolve(fail('READ_FAILED', 'could not read the snapshot head inside the commit transaction'));
+          };
         } catch (e) {
           store.sync = 'save-failed';
           announceState();
@@ -585,6 +629,7 @@
           let bytes = 0;
           for (const record of snapshot.values()) bytes += record.size;
           store.generation = generation;
+          store.expectedGeneration = generation;
           store.digest = computed.digest;
           store.digestAlgo = computed.algo;
           store.files = snapshot.size;
@@ -602,6 +647,7 @@
           });
         };
         tx.onabort = () => {
+          if (stale) return; // the CAS failure already resolved with its own code
           store.sync = 'save-failed';
           announceState();
           const error = injected
