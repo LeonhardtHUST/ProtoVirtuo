@@ -299,7 +299,10 @@ if(NOT CMAKE_CROSSCOMPILING)
       src/partmodels.cpp src/partlib.cpp src/partdata.cpp src/catalog.cpp src/packages.cpp
       src/i18n.cpp src/colorcode.cpp src/toml.cpp src/json.cpp src/resources/resource_validation.cpp)
     target_include_directories(pv_resource_adapter_test PRIVATE src)
-    target_link_libraries(pv_resource_adapter_test PRIVATE SDL3::SDL3 Threads::Threads de_model_blobs)
+    # partmodels.cpp reaches gfx.h, which includes SDL3_ttf; with a vendored SDL
+    # build that header is not on the SDL3 include path.
+    target_link_libraries(pv_resource_adapter_test PRIVATE SDL3::SDL3 SDL3_ttf::SDL3_ttf
+      Threads::Threads de_model_blobs)
     if(MSVC)
       target_compile_options(pv_resource_test PRIVATE /utf-8)
       target_compile_options(pv_resource_adapter_test PRIVATE /utf-8)
