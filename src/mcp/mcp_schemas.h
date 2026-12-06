@@ -475,6 +475,19 @@ inline const std::vector<ToolSpec>& toolSpecs() {
                           {"warnings", prop("array", "Electrical warnings")}}),
             kLongCompute);
 
+        // Ported from upstream designElectronics (6dc6582): the agent can see the view it
+        // is editing, so "the LED sits on the wrong pin" is answerable without coordinates.
+        add("look",
+            "See a view as a PNG picture with the part labels drawn in, the way the user sees it. Works when the server is "
+            "attached to the running app (the AI tab, or --mcp while the app is open); a standalone server has no window to "
+            "draw, so it says so instead. Use it after wiring or moving parts to check the result.",
+            objectSchema({{"view", enumProp("string", "View to draw (default breadboard)", {"breadboard", "schematic", "pcb"})}},
+                         {}),
+            outputSchema({{"view", prop("string", "View drawn")},
+                          {"image", prop("string", "The picture travels as an image content block")},
+                          {"bytes", prop("integer", "PNG size in bytes")}}),
+            kNoEffects);
+
         return t;
     }();
     return specs;

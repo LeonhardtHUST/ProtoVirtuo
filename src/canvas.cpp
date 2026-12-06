@@ -1742,31 +1742,82 @@ void App::drawCanvas(int v, const Camera& c, Rect vp, bool exporting) {
     g.setClip(nullptr);
 }
 
-bool App::renderViewPng(int v, const std::string& path, std::string* msg) {
+// Draws one view off-screen at up to 3000 px and returns it as a surface (the caller
+// frees it). Shared by the PNG export and by `look`, so both show the same drawing.
+// Reference designators over each part, drawn in screen space so they stay readable
+// at any output size. `look` asks for them: an agent has to be able to say "R1" later.
+static void drawPartLabels(App& app, int v, const Camera& cam, Rect vp) {
+    for (auto& part : app.doc.parts) {
+        if (!part.inView(v) || part.label.empty()) continue;
+        Rect b = part.worldBounds(v);
+        Vec2 c = cam.pan + Vec2(b.center().x, b.y) * cam.zoom;
+        const std::string& label = part.label;
+        // Scale with the picture so a 3000 px drawing still reads on a chat window.
+        float px = std::clamp(vp.w / 90.f, 12.f, 34.f);
+        float w = app.g.textWidth(label, px), h = px + 4;
+        Rect chip(c.x - w / 2 - 5, c.y - h - 6, w + 10, h);
+        if (!chip.overlaps(vp)) continue;
+        app.g.fillRect(chip, rgba(18, 20, 26, 225));
+        app.g.text({chip.center().x, chip.center().y}, label, px, rgba(245, 247, 252), 1);
+    }
+}
+
+static SDL_Surface* renderViewSurface(App& app, int v, std::string* msg, bool labels = false) {
     bool any;
-    Rect b = worldExtent(doc, v, &any);
-    if (!any) { if (msg) *msg = "This view is empty."; return false; }
+    Rect b = worldExtent(app.doc, v, &any);
+    if (!any) { if (msg) *msg = "This view is empty."; return nullptr; }
     b = Rect(b.x - 150, b.y - 150, b.w + 300, b.h + 300);
     float zoom = std::min({3000 / b.w, 3000 / b.h, 1.0f});
     int w = std::max(16, (int)(b.w * zoom)), h = std::max(16, (int)(b.h * zoom));
-    SDL_Texture* tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, w, h);
-    if (!tex) { if (msg) *msg = SDL_GetError(); return false; }
-    g.flush();
-    SDL_SetRenderTarget(ren, tex);
+    SDL_Texture* tex = SDL_CreateTexture(app.ren, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, w, h);
+    if (!tex) { if (msg) *msg = SDL_GetError(); return nullptr; }
+    app.g.flush();
+    SDL_SetRenderTarget(app.ren, tex);
     Camera c;
     c.zoom = zoom;
     c.pan = Vec2(-b.x * zoom, -b.y * zoom);
     c.valid = true;
-    float savedScale = ui.s;
-    drawCanvas(v, c, Rect(0, 0, (float)w, (float)h), true);
-    g.flush();
-    SDL_Surface* surf = SDL_RenderReadPixels(ren, nullptr);
-    SDL_SetRenderTarget(ren, nullptr);
+    float savedScale = app.ui.s;
+    app.drawCanvas(v, c, Rect(0, 0, (float)w, (float)h), true);
+    // Schematic symbols and PCB footprints already print "R1 220" themselves; the
+    // breadboard drawing carries no designator, so that is where the chips belong.
+    if (labels && v == BB) drawPartLabels(app, v, c, Rect(0, 0, (float)w, (float)h));
+    app.g.flush();
+    SDL_Surface* surf = SDL_RenderReadPixels(app.ren, nullptr);
+    SDL_SetRenderTarget(app.ren, nullptr);
     SDL_DestroyTexture(tex);
-    ui.s = savedScale;
-    if (!surf) { if (msg) *msg = SDL_GetError(); return false; }
+    app.ui.s = savedScale;
+    if (!surf && msg) *msg = SDL_GetError();
+    return surf;
+}
+
+bool App::renderViewPng(int v, const std::string& path, std::string* msg) {
+    SDL_Surface* surf = renderViewSurface(*this, v, msg);
+    if (!surf) return false;
     bool ok = SDL_SavePNG(surf, path.c_str());
     if (!ok && msg) *msg = SDL_GetError();
     SDL_DestroySurface(surf);
     return ok;
+}
+
+bool App::renderViewPngBytes(int v, std::string& png, std::string* msg) {
+    SDL_Surface* surf = renderViewSurface(*this, v, msg, /*labels=*/true);
+    if (!surf) return false;
+    SDL_IOStream* io = SDL_IOFromDynamicMem();
+    if (!io) { if (msg) *msg = SDL_GetError(); SDL_DestroySurface(surf); return false; }
+    bool ok = SDL_SavePNG_IO(surf, io, false);
+    SDL_DestroySurface(surf);
+    if (!ok) { if (msg) *msg = SDL_GetError(); SDL_CloseIO(io); return false; }
+    Sint64 size = SDL_GetIOSize(io);
+    // SDL_SeekIO returns the new offset (0 here is success), -1 on error.
+    if (size <= 0 || SDL_SeekIO(io, 0, SDL_IO_SEEK_SET) < 0) {
+        if (msg) *msg = SDL_GetError();
+        SDL_CloseIO(io);
+        return false;
+    }
+    png.assign((size_t)size, '\0');
+    size_t got = SDL_ReadIO(io, png.data(), (size_t)size);
+    SDL_CloseIO(io);
+    if (got != (size_t)size) { if (msg) *msg = "couldn't read the picture back"; png.clear(); return false; }
+    return true;
 }

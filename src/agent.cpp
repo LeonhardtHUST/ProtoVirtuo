@@ -281,6 +281,17 @@ void App::ensureAgentBridge() {
         selParts.clear(); selWires.clear(); selNotes.clear(); selAnnos.clear();
         codeOpen = false;
     };
+    // `look`: draw the view the user is looking at, off-screen, for the agent. Bridge
+    // tool calls are staged on the GUI thread, so SDL is safe to touch here.
+    st.session->render = [this](int v, std::string& png, std::string& err) {
+        std::string msg;
+        bool ok = renderViewPngBytes(v, png, &msg);
+        if (!ok) {
+            SDL_Log("look: view %d could not be drawn: %s", v, msg.empty() ? "(no message)" : msg.c_str());
+            err = msg.empty() ? std::string("couldn't draw the view") : msg;
+        }
+        return ok;
+    };
     std::random_device rd;
     char tok[33];
     snprintf(tok, sizeof tok, "%08x%08x%08x%08x", rd(), rd(), rd(), rd());
@@ -552,12 +563,17 @@ void App::ensureAgentBridge() {
                                 // response still carries the current target.
                                 auto text = std::make_shared<std::string>();
                                 auto error = std::make_shared<bool>(false);
+                                auto image = std::make_shared<std::string>();
                                 auto target = std::make_shared<pv::DocumentTarget>();
                                 auto stage = std::make_shared<MainStage>();
-                                app->runOnMain([stp, runTool, text, error, target, stage]() {
+                                app->runOnMain([stp, runTool, text, error, image, target, stage]() {
                                     const pv::ToolCallResult result = runTool();
                                     *text = result.text;
                                     *error = result.isError;
+                                    // `look` answered with a picture: keep the base64 PNG
+                                    // so the forwarding server can emit an image content
+                                    // block instead of losing it in the text result.
+                                    if (stp->session && !result.isError) *image = stp->session->lastImageB64();
                                     if (stp->operations) *target = stp->operations->currentTarget();
                                     stage->finish();
                                 });
@@ -567,6 +583,7 @@ void App::ensureAgentBridge() {
                                 } else {
                                     resp.set("isError", *error);
                                     resp.set("text", *text);
+                                    if (!image->empty()) resp.set("image", *image);
                                     if (target->valid()) resp.set("target", bridgeTargetJson(*target));
                                 }
                             }
