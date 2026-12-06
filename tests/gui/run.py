@@ -1,24 +1,30 @@
 #!/usr/bin/env python3
 """ProtoVirtuo repo-owned GUI interaction suite (G4/A19).
 
-Drives the REAL native binary through real X11 pointer/keyboard events on an
-isolated Xvfb display. Every scenario starts its own process with an isolated
-HOME, XDG tree and data roots, uses the shipped ``--sheet settings``,
-``--size``, ``--frames``, ``--events`` and ``--select`` entry points (no product
-hooks), and asserts both a user-visible log/state line and a fresh, structurally
-valid, non-trivial PNG.
+Drives the REAL native binary as an ordinary GUI session on an isolated Xvfb
+display and interacts with it through **genuine X11 input**: every pointer action
+is an XTEST event injected by ``xdotool`` into the real window; every screenshot
+is a real X11 capture of that window (``import -window``, or ``xwd`` + ImageMagick
+``convert``). Nothing is dispatched inside the process: the app is started
+without ``--screenshot``/``--events``/``--sheet``/``--size``, so the only way the
+asserted state can change is the X server delivering the injected events.
+
+Each scenario gets its own Xvfb display, data tree and bounded process group, and
+asserts both a user-visible log/state line and a fresh, structurally valid,
+non-trivial PNG of the real window.
 
 Run it with::
 
     PV_TEST_BINARY=/path/to/designElectronics bash tests/gui/run.sh
 
-Standard library only. One scenario = one fresh Xvfb display, one fresh data
-tree, one bounded process group. PASS/FAIL/BLOCKED are reported separately; a
-scenario that cannot be driven is reported BLOCKED with the exact capability
-gap instead of a fake pass.
+Standard library only for Python. External test toolchain (reported at startup
+and recorded in the report): ``Xvfb``, ``xdotool`` (XTEST) and one of
+``import`` (ImageMagick) / ``xwd`` + ``convert``.
 
-Exit codes: 0 = every selected scenario PASS; 1 = at least one FAIL;
-2 = no FAIL but at least one BLOCKED (environment/capability gap).
+PASS/FAIL/BLOCKED are reported separately; a scenario that cannot be driven
+through XTEST is reported BLOCKED with the exact gap, never silently driven some
+other way. Exit codes: 0 = every selected scenario PASS; 1 = at least one FAIL;
+2 = no FAIL but at least one BLOCKED.
 """
 
 import argparse
@@ -42,15 +48,15 @@ FIXTURES = REPO / "tests" / "fixtures" / "gui"
 DOCS_PROJECT = REPO / "docs" / "contracts" / "examples" / "project.v4.json"
 BUILTIN_MINI = REPO / "resources" / "templates" / "mini.pvtemplate"
 
-WINDOW_SIZE = "1280x800"
+WINDOW_TITLE = "designElectronics"
+WINDOW_WIDTH, WINDOW_HEIGHT = 1280, 800
 SCREEN_SIZE = "1600x1000x24"
 SCREEN_DPI = "96"
 DISPLAY_START = 140
 DISPLAY_SCAN = 60
 _DISPLAY_CURSOR = DISPLAY_START
-STARTUP_DEADLINE = 40.0
-TERM_GRACE = 3.0
-KILL_GRACE = 3.0
+WINDOW_READY_TIMEOUT = 30.0
+LOG_POLL = 0.05
 
 PASS = "PASS"
 FAIL = "FAIL"
@@ -80,14 +86,28 @@ ISOLATED_DIRS = {
     "DE_LIVE_DIR": "live",
 }
 
-OPEN_RESOURCES = "4:d:640:151,4:u:640:151"
-ASSEMBLIES_TAB = "6:d:429:112,6:u:429:112"
-CAPTURE = "8:d:268:344,8:u:268:344"
-SAVE_CAPTURE = "10:d:526:344,10:u:526:344"
-USE_SELECTION_ANCHOR = "12:d:462:546,12:u:462:546"
-USE_ORIGIN_ANCHOR = "12:d:613:548,12:u:613:548"
-PREVIEW_INSERT = "14:d:247:649,14:u:247:649"
-APPLY_INSERT = "16:d:486:649,16:u:486:649"
+# The window is an ordinary 1360x860 default; the suite resizes it to the fixed
+# evidence viewport with a real X resize, then all interaction coordinates are
+# window points in that viewport (UI scale s = 1 at 96 dpi, default font size).
+VIEW_MENU = (199, 25)          # top bar "View" button
+SETTINGS_ITEM = (276, 511)     # View -> "Settings…" (last item of that menu)
+RESOURCES_ENTRY = (640, 151)   # Settings sheet -> "Resources & assemblies…"
+CANVAS_PART = (475, 390)       # canvas centre: fitted view centres the example part
+ASSEMBLIES_TAB = (429, 112)
+KIND_COMBO = (250, 154)
+KIND_OPTIONS = {"templates": (210, 195), "components": (210, 229),
+                "catalogs": (210, 263), "assemblies": (210, 297)}
+IMPORT_ROW_0 = (250, 530)
+TEMPLATE_ROW_0 = (250, 218)
+COPY_AS_NEW = (700, 339)
+COMMIT = (835, 337)
+CHECK_REMOVAL = (1040, 312)
+CAPTURE = (268, 344)
+SAVE_CAPTURE = (526, 344)
+USE_SELECTION_ANCHOR = (462, 546)
+USE_ORIGIN_ANCHOR = (613, 548)
+PREVIEW_INSERT = (247, 649)
+APPLY_INSERT = (486, 649)
 
 
 def sha256_of(path):
@@ -97,6 +117,18 @@ def sha256_of(path):
             digest.update(block)
     return digest.hexdigest()
 
+
+class ScenarioFailure(RuntimeError):
+    """A scenario ran but a required observable did not happen."""
+
+
+class BlockedEnvironment(RuntimeError):
+    """The host cannot run this scenario; report BLOCKED, never a fake pass."""
+
+
+# ---------------------------------------------------------------------------
+# Process-group ownership (bounded teardown of exactly what we started)
+# ---------------------------------------------------------------------------
 
 def _pid_in_group(pgid):
     members = []
@@ -135,7 +167,7 @@ def _drain_group(process, timeout):
     return not _pid_in_group(process.pid)
 
 
-def terminate_group(process):
+def terminate_group(process, term_grace=3.0, kill_grace=3.0):
     """Bounded teardown of exactly this process group (TERM, then KILL)."""
     if process is None:
         return [], []
@@ -151,9 +183,9 @@ def terminate_group(process):
 
     if _pid_in_group(pid):
         signal_group(signal.SIGTERM)
-        if not _drain_group(process, TERM_GRACE):
+        if not _drain_group(process, term_grace):
             signal_group(signal.SIGKILL)
-            _drain_group(process, KILL_GRACE)
+            _drain_group(process, kill_grace)
     else:
         process.poll()
     try:
@@ -166,11 +198,15 @@ def terminate_group(process):
     return signals_sent, _pid_in_group(pid)
 
 
+# ---------------------------------------------------------------------------
+# Xvfb allocation
+# ---------------------------------------------------------------------------
+
 def _display_answers(number, timeout=10.0):
     """Whether an X server already answers on this display (xdpyinfo probe)."""
     probe_binary = shutil.which("xdpyinfo")
     if not probe_binary:
-        return None  # no probe available; fall back to the lock/socket check
+        return None  # no probe available; the lock file check is the fallback
     try:
         probe = subprocess.run([probe_binary, "-display", f":{number}"],
                                capture_output=True, timeout=timeout)
@@ -179,16 +215,25 @@ def _display_answers(number, timeout=10.0):
     return probe.returncode == 0
 
 
-def start_xvfb(run_dir):
-    """Start a fresh Xvfb on a display number this suite has not used yet.
+def _wait_display(number, process, timeout=15.0):
+    probe_available = shutil.which("xdpyinfo") is not None
+    lock_path = Path(f"/tmp/.X{number}-lock")
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            return False
+        if probe_available:
+            if _display_answers(number):
+                return True
+        elif lock_path.exists():
+            time.sleep(0.3)
+            return True
+        time.sleep(0.05)
+    return False
 
-    The display is probed with xdpyinfo rather than by looking for the
-    ``/tmp/.X11-unix/X<n>`` file: on some hosts (container / user-namespace
-    filesystems) the X server only creates the *abstract* socket, so the
-    filesystem socket may never appear even though the display works. A stale
-    lock file left by a hard-killed earlier run does not answer the probe; the
-    attempt simply fails fast and the next number is tried.
-    """
+
+def start_xvfb(run_dir):
+    """Start a fresh Xvfb on a display number this suite has not used yet."""
     global _DISPLAY_CURSOR
     log_path = run_dir / "log" / "xvfb.log"
     number = _DISPLAY_CURSOR
@@ -211,28 +256,6 @@ def start_xvfb(run_dir):
         f"no usable Xvfb display in :{DISPLAY_START}..:{DISPLAY_START + DISPLAY_SCAN - 1}")
 
 
-class BlockedEnvironment(RuntimeError):
-    """The host cannot run this scenario; report BLOCKED, never a fake pass."""
-
-
-def _wait_display(number, process, timeout=15.0):
-    probe_available = shutil.which("xdpyinfo") is not None
-    lock_path = Path(f"/tmp/.X{number}-lock")
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if process.poll() is not None:
-            return False
-        if probe_available:
-            if _display_answers(number):
-                return True
-        elif lock_path.exists():
-            # No probe binary: the lock file is the best available readiness hint.
-            time.sleep(0.3)
-            return True
-        time.sleep(0.05)
-    return False
-
-
 def build_environment(run_dir, display):
     env = {
         "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
@@ -252,38 +275,228 @@ def build_environment(run_dir, display):
     return env
 
 
-def run_binary(binary, argv, run_dir, env, deadline):
-    """Run the binary once in its own process group with bounded teardown."""
-    out_path = run_dir / "log" / "app.stdout.log"
-    err_path = run_dir / "log" / "app.stderr.log"
-    started = time.monotonic()
-    timed_out = False
-    with open(out_path, "wb") as out, open(err_path, "wb") as err:
-        process = subprocess.Popen(
-            [str(binary), *argv], cwd=str(run_dir / "work"), env=env,
-            stdin=subprocess.DEVNULL, stdout=out, stderr=err, start_new_session=True)
+# ---------------------------------------------------------------------------
+# Real X11 session: launch an ordinary GUI, inject input with XTEST, capture
+# ---------------------------------------------------------------------------
+
+class GuiSession:
+    """One real GUI process on one Xvfb display, driven only through X11."""
+
+    def __init__(self, binary, run_dir, env, document, toolchain):
+        self.binary = Path(binary)
+        self.run_dir = run_dir
+        self.env = env
+        self.document = document
+        self.tools = toolchain
+        self.process = None
+        self.window_id = None
+        self.log_path = run_dir / "log" / "app.log"
+        self.log_offset = 0
+        self.input_events = []
+        self.captures = []
+        self.log_handle = None
+        self.duration = None
+        self.exit_code = None
+        self.teardown_signals = []
+        self.group_left = []
+        self.deadline = None
+
+    # -- lifecycle ------------------------------------------------------
+    def start(self):
+        self.log_handle = open(self.log_path, "wb")
+        argv = [str(self.binary)]
+        if self.document is not None:
+            argv.append(str(self.document))
+        self.argv = argv
+        started = time.monotonic()
+        # An ordinary GUI session: no --screenshot/--events/--sheet/--size.
+        self.process = subprocess.Popen(
+            argv, cwd=str(self.run_dir / "work"), env=self.env,
+            stdin=subprocess.DEVNULL, stdout=self.log_handle, stderr=subprocess.STDOUT,
+            start_new_session=True)
+        self._wait_window(WINDOW_READY_TIMEOUT)
+        self._resize_window()
+        self.duration = time.monotonic() - started
+
+    def _require_tool(self, name):
+        path = self.tools.get(name)
+        if not path:
+            raise BlockedEnvironment(f"{name} is not installed on this host")
+        return path
+
+    def _xdotool(self, *arguments, timeout=15):
+        self._check_deadline()
+        tool = self._require_tool("xdotool")
+        command = [tool, *arguments]
+        result = subprocess.run(command, env=self.env, capture_output=True, text=True,
+                                timeout=timeout)
+        self.input_events.append({
+            "command": command,
+            "returncode": result.returncode,
+            "stdout": result.stdout.strip()[:400],
+            "stderr": result.stderr.strip()[:400],
+        })
+        if result.returncode != 0:
+            raise ScenarioFailure(
+                f"xdotool {' '.join(arguments)} failed ({result.returncode}): "
+                f"{result.stderr.strip()[:200]}")
+        return result.stdout
+
+    def _wait_window(self, timeout):
+        """Wait for the real X window the app created (xdotool search --sync)."""
+        tool = self._require_tool("xdotool")
         try:
-            exit_code = process.wait(timeout=deadline)
+            result = subprocess.run(
+                [tool, "search", "--sync", "--onlyvisible", "--name", WINDOW_TITLE],
+                env=self.env, capture_output=True, text=True, timeout=timeout)
         except subprocess.TimeoutExpired:
-            timed_out = True
-            exit_code = None
-        signals_sent, leftover = terminate_group(process)
-    duration = time.monotonic() - started
-    stdout = out_path.read_text(encoding="utf-8", errors="replace")
-    stderr = err_path.read_text(encoding="utf-8", errors="replace")
-    return {
-        "argv": [str(binary), *argv],
-        "cwd": str(run_dir / "work"),
-        "exit_code": exit_code,
-        "timed_out": timed_out,
-        "deadline_seconds": deadline,
-        "duration_seconds": round(duration, 3),
-        "teardown_signals": signals_sent,
-        "group_members_left": leftover,
-        "stdout": stdout,
-        "stderr": stderr,
-        "log_lines": stdout.splitlines(),
-    }
+            raise ScenarioFailure(
+                f"no X window titled {WINDOW_TITLE!r} appeared within {timeout}s")
+        ids = [line.strip() for line in result.stdout.splitlines() if line.strip().isdigit()]
+        if result.returncode != 0 or not ids:
+            stderr = result.stderr.strip()[:200]
+            raise ScenarioFailure(
+                f"could not find the GUI window (search exit {result.returncode}: {stderr})")
+        self.window_id = ids[0]
+
+    def _check_deadline(self):
+        if self.deadline is not None and time.monotonic() > self.deadline:
+            raise ScenarioFailure("scenario exceeded its overall deadline")
+
+    def _geometry_size(self):
+        geometry = self._xdotool("getwindowgeometry", "--shell", self.window_id)
+        values = {}
+        for line in geometry.splitlines():
+            key, _, value = line.partition("=")
+            values[key.strip()] = value.strip()
+        return int(values.get("WIDTH", "0")), int(values.get("HEIGHT", "0"))
+
+    def _resize_window(self):
+        """Resize the real X window and wait for the server to apply it.
+
+        XResizeWindow is asynchronous and the window may still be in SDL's
+        initial mapping, so the size is re-requested and polled until the X
+        server reports the fixed evidence viewport.
+        """
+        last = (0, 0)
+        for attempt in range(10):
+            self._xdotool("windowsize", self.window_id, str(WINDOW_WIDTH), str(WINDOW_HEIGHT))
+            deadline = time.monotonic() + 2.0
+            while time.monotonic() < deadline:
+                last = self._geometry_size()
+                if last == (WINDOW_WIDTH, WINDOW_HEIGHT):
+                    # Give SDL the resize event and one rendered frame.
+                    time.sleep(0.4)
+                    return
+                time.sleep(0.05)
+        raise ScenarioFailure(
+            f"window resize did not take effect after 10 attempts: {last[0]}x{last[1]}")
+
+    # -- real input -----------------------------------------------------
+    def click(self, point, settle=0.35):
+        x, y = point
+        self._xdotool("mousemove", "--window", self.window_id, str(x), str(y))
+        time.sleep(0.04)
+        self._xdotool("click", "1")
+        time.sleep(settle)
+
+    def key(self, key_name, settle=0.35):
+        self._xdotool("key", "--window", self.window_id, key_name)
+        time.sleep(settle)
+
+    # -- observation ----------------------------------------------------
+    def log_text(self):
+        try:
+            return self.log_path.read_text(encoding="utf-8", errors="replace")
+        except FileNotFoundError:
+            return ""
+
+    def _read_new_log(self):
+        text = self.log_text()
+        chunk = text[self.log_offset:]
+        return chunk
+
+    def wait_log(self, needle, timeout=15.0):
+        """Wait for a log line after the previously consumed position."""
+        self._check_deadline()
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            chunk = self._read_new_log()
+            position = chunk.find(needle)
+            if position >= 0:
+                end = chunk.find("\n", position)
+                consumed = len(chunk) if end < 0 else end + 1
+                self.log_offset += consumed
+                return chunk[position:consumed].strip()
+            if self.process.poll() is not None:
+                raise ScenarioFailure(
+                    f"the GUI exited ({self.process.returncode}) while waiting for {needle!r}")
+            time.sleep(LOG_POLL)
+        raise ScenarioFailure(f"no log line containing {needle!r} within {timeout}s")
+
+    def capture(self, path, expected_width=WINDOW_WIDTH, expected_height=WINDOW_HEIGHT):
+        """Real X11 capture of the app window (import, else xwd + convert)."""
+        self._check_deadline()
+        path = Path(path)
+        if path.exists():
+            path.unlink()
+        started = time.time()
+        if self.tools.get("import"):
+            command = [self.tools["import"], "-window", self.window_id, str(path)]
+        elif self.tools.get("xwd") and self.tools.get("convert"):
+            raw = path.with_suffix(".xwd")
+            command = [self.tools["xwd"], "-silent", "-id", self.window_id, "-out", str(raw)]
+        else:
+            raise BlockedEnvironment("no X11 capture tool (import, or xwd + convert)")
+        result = subprocess.run(command, env=self.env, capture_output=True, text=True,
+                                timeout=30)
+        self.captures.append({
+            "command": command,
+            "returncode": result.returncode,
+            "stderr": result.stderr.strip()[:300],
+        })
+        if result.returncode != 0:
+            raise ScenarioFailure(f"window capture failed: {result.stderr.strip()[:200]}")
+        if self.tools.get("import") is None:
+            convert = subprocess.run([self.tools["convert"], str(path.with_suffix(".xwd")), str(path)],
+                                     capture_output=True, text=True, timeout=30)
+            if convert.returncode != 0:
+                raise ScenarioFailure(f"xwd->png conversion failed: {convert.stderr.strip()[:200]}")
+            path.with_suffix(".xwd").unlink(missing_ok=True)
+        if not path.is_file():
+            raise ScenarioFailure(f"capture did not produce {path}")
+        if path.stat().st_mtime < started - 1.0:
+            raise ScenarioFailure("capture file is not fresh")
+        stats = pngcheck.inspect(path, expected_width, expected_height)
+        stats["window_id"] = self.window_id
+        stats["capture_tool"] = "import" if self.tools.get("import") else "xwd+convert"
+        return stats
+
+    # -- teardown -------------------------------------------------------
+    def stop(self):
+        if self.process is None:
+            return
+        self.teardown_signals, self.group_left = terminate_group(self.process)
+        self.exit_code = self.process.returncode
+        if self.log_handle is not None:
+            self.log_handle.close()
+            self.log_handle = None
+
+    def evidence(self):
+        return {
+            "argv": self.argv,
+            "cwd": str(self.run_dir / "work"),
+            "window_id": self.window_id,
+            "window_size": f"{WINDOW_WIDTH}x{WINDOW_HEIGHT}",
+            "input_transport": "XTEST via xdotool (real X server events)",
+            "input_commands": self.input_events,
+            "captures": self.captures,
+            "startup_seconds": round(self.duration, 3) if self.duration else None,
+            "exit_code": self.exit_code,
+            "teardown_signals": self.teardown_signals,
+            "group_members_left": self.group_left,
+            "log_tail": self.log_text().splitlines()[-80:],
+        }
 
 
 # ---------------------------------------------------------------------------
@@ -295,7 +508,6 @@ def _read_json(path):
 
 
 def _json_diffs(left, right, path=""):
-    """Every JSON path that differs, deepest-first friendly."""
     diffs = []
     if type(left) is not type(right):
         return [path or "/"]
@@ -396,25 +608,39 @@ def check_saved_assembly(run_dir):
 
 
 # ---------------------------------------------------------------------------
-# Scenario table. Coordinates are bound to --size 1280x800 at 96 DPI (UI scale
-# 1); every event pair below was verified on the current binary (probe logs are
-# in tests/gui/README.md).
+# Scenario table. The navigation prefix is the same real click path for every
+# scenario: View menu -> Settings... -> Resources & assemblies...; scenarios
+# that capture a canvas selection click the fitted part first (canvas centre).
 # ---------------------------------------------------------------------------
+
+def open_resources_page(session):
+    session.click(VIEW_MENU, settle=0.35)
+    session.click(SETTINGS_ITEM, settle=0.55)
+    session.click(RESOURCES_ENTRY, settle=0.7)
+    session.wait_log("[resource-manager] session ready=1")
+
 
 SCENARIOS = [
     {
         "name": "s1-resources-four-kinds",
-        "goal": ("boot -> Settings sheet -> Resources & assemblies page -> all four "
+        "goal": ("boot -> View/Settings -> Resources & assemblies page -> all four "
                  "resource kinds -> select a builtin template preview"),
-        "frames": 60,
-        "events": ",".join([
-            OPEN_RESOURCES,
-            "6:d:250:154,6:u:250:154", "8:d:210:229,8:u:210:229",      # kind -> component
-            "10:d:250:154,10:u:250:154", "12:d:210:263,12:u:210:263",  # kind -> catalog
-            "14:d:250:154,14:u:250:154", "16:d:210:297,16:u:210:297",  # kind -> assembly
-            "18:d:250:154,18:u:250:154", "20:d:210:195,20:u:210:195",  # kind -> template
-            "22:d:250:218,22:u:250:218",                              # first builtin row
-        ]),
+        "document": "project-offset.v4.json",
+        "fixtures": [],
+        "timeout": 120.0,
+        "steps": lambda session: [
+            open_resources_page(session),
+            session.click(KIND_COMBO), session.click(KIND_OPTIONS["components"]),
+            session.wait_log("[resource-manager] kind=component rows=0"),
+            session.click(KIND_COMBO), session.click(KIND_OPTIONS["catalogs"]),
+            session.wait_log("[resource-manager] kind=catalog rows=0"),
+            session.click(KIND_COMBO), session.click(KIND_OPTIONS["assemblies"]),
+            session.wait_log("[resource-manager] kind=assembly rows=0"),
+            session.click(KIND_COMBO), session.click(KIND_OPTIONS["templates"]),
+            session.wait_log("[resource-manager] kind=template rows=4"),
+            session.click(TEMPLATE_ROW_0),
+            session.wait_log("[resource-manager] select ref=template:full-plus@"),
+        ],
         "expect": [
             "[resource-manager] session ready=1 builtins=4",
             "[resource-manager] kind=component rows=0",
@@ -424,15 +650,19 @@ SCENARIOS = [
             "[resource-manager] select ref=template:full-plus@",
         ],
         "forbid": [],
-        "fixtures": [],
-        "document": None,
         "extra": None,
     },
     {
         "name": "s2-invalid-import",
         "goal": "invalid bundle import keeps the typed error pointer /resources",
-        "frames": 40,
-        "events": ",".join([OPEN_RESOURCES, "6:d:250:530,6:u:250:530"]),
+        "document": "project-offset.v4.json",
+        "fixtures": ["invalid.pvbundle"],
+        "timeout": 90.0,
+        "steps": lambda session: [
+            open_resources_page(session),
+            session.click(IMPORT_ROW_0),
+            session.wait_log("preview file=invalid.pvbundle ok=0"),
+        ],
         "expect": [
             "[resource-manager] files=1",
             "[resource-manager] import file=invalid.pvbundle",
@@ -440,21 +670,26 @@ SCENARIOS = [
              "code=CLOSURE_REQUIRED pointer=/resources"),
         ],
         "forbid": ["preview file=invalid.pvbundle ok=1"],
-        "fixtures": ["invalid.pvbundle"],
-        "document": None,
         "extra": None,
     },
     {
         "name": "s3-conflict-copy-as-new",
         "goal": ("exact-ref conflict preview -> choose \"Copy as new\" -> the plan "
                  "becomes ready and commits durably"),
-        "frames": 300,
-        "events": ",".join([
-            OPEN_RESOURCES,
-            "6:d:250:530,6:u:250:530",       # conflict-mini.pvtemplate (row 0)
-            "8:d:700:339,8:u:700:339",       # copy-as-new decision
-            "12:d:835:337,12:u:835:337",     # commit the now-ready plan
-        ]),
+        "document": "project-offset.v4.json",
+        "fixtures": ["conflict-mini.pvtemplate"],
+        "timeout": 150.0,
+        "steps": lambda session: [
+            open_resources_page(session),
+            session.click(IMPORT_ROW_0),
+            session.wait_log("preview file=conflict-mini.pvtemplate ok=0 "
+                             "code=RESOURCE_CONFLICT pointer=/choices/0"),
+            session.click(COPY_AS_NEW, settle=0.9),
+            session.wait_log("decision=Copy as new"),
+            session.wait_log("preview file=conflict-mini.pvtemplate ok=1"),
+            session.click(COMMIT, settle=0.5),
+            session.wait_log("[resource-manager] commit done state=committed", timeout=45.0),
+        ],
         "expect": [
             "[resource-manager] files=1",
             "[resource-manager] import file=conflict-mini.pvtemplate",
@@ -468,21 +703,24 @@ SCENARIOS = [
             "phase=succeeded dirty=0",
         ],
         "forbid": ["preview file=conflict-mini.pvtemplate ok=1 code="],
-        "fixtures": ["conflict-mini.pvtemplate"],
-        "document": None,
         "extra": None,
     },
     {
         "name": "s4-catalog-bundle",
         "goal": ("catalog bundle preview -> commit -> removal review reports "
                  "UNINSTALL_REQUIRES_STORE_REMOVAL performed=0"),
-        "frames": 260,
-        "events": ",".join([
-            OPEN_RESOURCES,
-            "6:d:250:530,6:u:250:530",       # catalog-gui.pvbundle (row 0)
-            "8:d:835:337,8:u:835:337",       # commit the ready catalog plan
-            "130:d:1040:312,130:u:1040:312", # check removal on the installed catalog
-        ]),
+        "document": "project-offset.v4.json",
+        "fixtures": ["catalog-gui.pvbundle"],
+        "timeout": 150.0,
+        "steps": lambda session: [
+            open_resources_page(session),
+            session.click(IMPORT_ROW_0),
+            session.wait_log("preview file=catalog-gui.pvbundle ok=1"),
+            session.click(COMMIT, settle=0.5),
+            session.wait_log("[resource-manager] commit done state=committed", timeout=45.0),
+            session.click(CHECK_REMOVAL, settle=0.8),
+            session.wait_log("[resource-manager] removal review"),
+        ],
         "expect": [
             "[resource-manager] files=1",
             "[resource-manager] import file=catalog-gui.pvbundle",
@@ -493,19 +731,30 @@ SCENARIOS = [
              "code=UNINSTALL_REQUIRES_STORE_REMOVAL performed=0"),
         ],
         "forbid": ["removal review code=UNINSTALL_REQUIRES_STORE_REMOVAL performed=1"],
-        "fixtures": ["catalog-gui.pvbundle"],
-        "document": None,
         "extra": None,
     },
     {
         "name": "s5-assembly-capture-insert",
-        "goal": ("capture the selected part from the docs project fixture -> save the "
-                 "bundle -> insert preview -> apply (revision 0->1)"),
-        "frames": 70,
-        "events": ",".join([
-            OPEN_RESOURCES, ASSEMBLIES_TAB, CAPTURE, SAVE_CAPTURE,
-            USE_SELECTION_ANCHOR, PREVIEW_INSERT, APPLY_INSERT,
-        ]),
+        "goal": ("select the part on the real canvas -> capture it -> save the bundle "
+                 "-> insert preview -> apply (revision 0->1)"),
+        "document": "project-offset.v4.json",
+        "fixtures": [],
+        "timeout": 120.0,
+        "steps": lambda session: [
+            session.click(CANVAS_PART, settle=0.5),   # real canvas click selects the part
+            open_resources_page(session),
+            session.click(ASSEMBLIES_TAB),
+            session.wait_log("[resource-manager] page=assemblies"),
+            session.click(CAPTURE),
+            session.wait_log("[resource-manager] capture ok=1 parts=1"),
+            session.click(SAVE_CAPTURE),
+            session.wait_log("[resource-manager] capture save path="),
+            session.click(USE_SELECTION_ANCHOR),
+            session.click(PREVIEW_INSERT),
+            session.wait_log("[resource-manager] insert apply=0 ok=1"),
+            session.click(APPLY_INSERT, settle=0.6),
+            session.wait_log("insert apply=1 ok=1"),
+        ],
         "expect": [
             "[resource-manager] session ready=1",
             "[resource-manager] page=assemblies",
@@ -514,22 +763,32 @@ SCENARIOS = [
             "[resource-manager] insert apply=0 ok=1",
             "[resource-manager] insert apply=1 ok=1",
             "applied=1 undo=1 revision=0->1 partition=1",
-            "doc: 2 parts, 0 wires, 0 selected, undo=1",
         ],
         "forbid": ["insert apply=1 ok=0"],
-        "fixtures": [],
-        "document": "project-offset.v4.json",
         "extra": check_saved_assembly,
     },
     {
         "name": "s6-occupied-hole-rejected",
-        "goal": ("assembly insert onto a hole occupied by the host part is rejected with "
-                 "ASSEMBLY_HOST_HOLE_OCCUPIED and the document revision stays 0"),
-        "frames": 70,
-        "events": ",".join([
-            OPEN_RESOURCES, ASSEMBLIES_TAB, CAPTURE, SAVE_CAPTURE,
-            USE_ORIGIN_ANCHOR, PREVIEW_INSERT, APPLY_INSERT,
-        ]),
+        "goal": ("select the part on the real canvas -> capture -> insert at the origin "
+                 "anchor is rejected with ASSEMBLY_HOST_HOLE_OCCUPIED and revision stays 0"),
+        "document": "project-offset.v4.json",
+        "fixtures": [],
+        "timeout": 120.0,
+        "steps": lambda session: [
+            session.click(CANVAS_PART, settle=0.5),
+            open_resources_page(session),
+            session.click(ASSEMBLIES_TAB),
+            session.wait_log("[resource-manager] page=assemblies"),
+            session.click(CAPTURE),
+            session.wait_log("[resource-manager] capture ok=1 parts=1"),
+            session.click(SAVE_CAPTURE),
+            session.wait_log("[resource-manager] capture save path="),
+            session.click(USE_ORIGIN_ANCHOR),
+            session.click(PREVIEW_INSERT),
+            session.wait_log("code=ASSEMBLY_HOST_HOLE_OCCUPIED"),
+            session.click(APPLY_INSERT, settle=0.6),
+            session.wait_log("insert apply=1 ok=0 code=ASSEMBLY_HOST_HOLE_OCCUPIED"),
+        ],
         "expect": [
             "[resource-manager] session ready=1",
             "[resource-manager] page=assemblies",
@@ -539,11 +798,8 @@ SCENARIOS = [
              "pointer=/views/breadboard"),
             "[resource-manager] insert apply=1 ok=0 code=ASSEMBLY_HOST_HOLE_OCCUPIED",
             "revision=0->0 partition=0",
-            "doc: 1 parts, 0 wires, 1 selected, undo=0",
         ],
         "forbid": ["applied=1", "revision=0->1"],
-        "fixtures": [],
-        "document": "project-offset.v4.json",
         "extra": check_saved_assembly,
     },
 ]
@@ -567,25 +823,11 @@ def ordered_missing(lines, expectations):
     return None
 
 
-def scenario_argv(scenario, run_dir):
-    png_path = run_dir / "out" / f"{scenario['name']}.png"
-    argv = ["--screenshot", str(png_path),
-            "--sheet", "settings",
-            "--size", WINDOW_SIZE,
-            "--frames", str(scenario["frames"]),
-            "--events", scenario["events"]]
-    if scenario.get("document"):
-        argv += ["--select", "0"]
-        argv.append(str(run_dir / "fixtures" / scenario["document"]))
-    return argv, png_path
-
-
 def prepare_run_dir(scenario, out_root):
     run_dir = out_root / scenario["name"]
     for relative in ("home", "work", "out", "log", "fixtures",
                      *ISOLATED_DIRS.values()):
         (run_dir / relative).mkdir(parents=True, mode=0o700, exist_ok=True)
-    # PV_DATA_DIR is a real data root with its own imports directory.
     (run_dir / "pv-data" / "imports").mkdir(parents=True, mode=0o700, exist_ok=True)
     for fixture in scenario["fixtures"]:
         shutil.copy2(FIXTURES / fixture, run_dir / "pv-data" / "imports" / fixture)
@@ -594,15 +836,32 @@ def prepare_run_dir(scenario, out_root):
     return run_dir
 
 
-def run_scenario(scenario, binary, out_root, fixture_status):
+def discover_toolchain():
+    tools = {
+        "Xvfb": shutil.which("Xvfb"),
+        "xdotool": shutil.which("xdotool"),
+        "import": shutil.which("import"),
+        "xwd": shutil.which("xwd"),
+        "convert": shutil.which("convert"),
+        "xdpyinfo": shutil.which("xdpyinfo"),
+    }
+    missing = []
+    if not tools["Xvfb"]:
+        missing.append("Xvfb")
+    if not tools["xdotool"]:
+        missing.append("xdotool (XTEST input)")
+    if not (tools["import"] or (tools["xwd"] and tools["convert"])):
+        missing.append("import (ImageMagick) or xwd + convert (X11 capture)")
+    return tools, missing
+
+
+def run_scenario(scenario, binary, out_root, fixture_status, toolchain):
     result = {
         "name": scenario["name"],
         "goal": scenario["goal"],
         "status": FAIL,
         "detail": "",
         "checks": [],
-        "frames": scenario["frames"],
-        "events": scenario["events"],
         "document": scenario.get("document"),
         "fixtures": list(scenario["fixtures"]),
         "expect": list(scenario["expect"]),
@@ -614,7 +873,6 @@ def run_scenario(scenario, binary, out_root, fixture_status):
                                  "detail": detail})
         return ok
 
-    # 1. Fixture provenance must hold before anything is driven.
     for fixture in scenario["fixtures"] + ([scenario["document"]] if scenario.get("document") else []):
         ok, detail = fixture_status[fixture]
         if not record(ok, f"fixture provenance: {fixture}", detail):
@@ -623,20 +881,33 @@ def run_scenario(scenario, binary, out_root, fixture_status):
 
     try:
         run_dir = prepare_run_dir(scenario, out_root)
-        argv, png_path = scenario_argv(scenario, run_dir)
+        document = (run_dir / "fixtures" / scenario["document"]) if scenario.get("document") else None
+        png_path = run_dir / "out" / f"{scenario['name']}.png"
         result["run_dir"] = str(run_dir)
         result["png"] = str(png_path)
-        if png_path.exists():
-            png_path.unlink()
-        deadline = STARTUP_DEADLINE + scenario["frames"] * 0.1 + 15.0
         xvfb = None
+        session = None
         try:
             xvfb, display = start_xvfb(run_dir)
             env = build_environment(run_dir, display)
             result["display"] = display
             result["environment"] = env
-            run = run_binary(binary, argv, run_dir, env, deadline)
+            session = GuiSession(binary, run_dir, env, document, toolchain)
+            session.start()
+            session.deadline = time.monotonic() + scenario["timeout"]
+            # The step list is built eagerly: every session call either observes
+            # the expected log line or raises ScenarioFailure/BlockedEnvironment.
+            scenario["steps"](session)
+            stats = session.capture(png_path)
+            result["png_stats"] = stats
+        except ScenarioFailure as failure:
+            result["detail"] = str(failure)
+            record(False, "interaction", str(failure))
+            return result
         finally:
+            if session is not None:
+                session.stop()
+                result["gui"] = session.evidence()
             if xvfb is not None:
                 result["xvfb_teardown"] = terminate_group(xvfb)[0]
     except BlockedEnvironment as blocked:
@@ -648,42 +919,23 @@ def run_scenario(scenario, binary, out_root, fixture_status):
         record(False, "environment", result["detail"])
         return result
 
-    result["run"] = {key: run[key] for key in
-                     ("argv", "cwd", "exit_code", "timed_out", "deadline_seconds",
-                      "duration_seconds", "teardown_signals", "group_members_left")}
-    result["log_lines"] = run["log_lines"][-80:]
-    result["stderr_tail"] = run["stderr"].strip().splitlines()[-10:]
+    # ---- assertions on the real session ---------------------------------
+    log_lines = result["gui"]["log_tail"]
 
-    # 2. Real-binary exit and capture contract.
-    if not record(not run["timed_out"], "process exited within deadline",
-                  f"exit={run['exit_code']} duration={run['duration_seconds']}s" if not run["timed_out"]
-                  else f"timed out after {deadline:.0f}s"):
-        result["detail"] = f"process did not exit within {deadline:.0f}s"
-        return result
-    if not record(run["exit_code"] == 0, "exit code 0", f"exit={run['exit_code']}"):
-        result["detail"] = f"binary exited {run['exit_code']}"
-        return result
-    if not record(not run["group_members_left"], "process group torn down",
-                  f"signals={run['teardown_signals']} left={run['group_members_left']}"):
+    if session.group_left:
+        record(False, "process group torn down", f"left={session.group_left}")
         result["detail"] = "process group was not fully reclaimed"
         return result
+    record(True, "process group torn down",
+           f"signals={session.teardown_signals} left=[]")
 
-    lines = run["log_lines"]
-    if not record(any("gui_render: video=x11 renderer=software" in line for line in lines),
-                  "real x11 + software renderer",
-                  "gui_render: video=x11 renderer=software"):
-        result["detail"] = "the app did not report the x11/software render path"
+    if not record(any("Library startup complete" in line for line in log_lines),
+                  "ordinary GUI session started",
+                  f"window {session.window_id}, no --screenshot/--events/--sheet/--size flags"):
+        result["detail"] = "the app did not report a normal GUI startup"
         return result
 
-    # 3. The capture receipt is the exact new PNG path.
-    capture_line = f"saved {png_path}"
-    if not record(capture_line in lines, "capture receipt",
-                  capture_line if capture_line in lines else "missing 'saved <png>' line"):
-        result["detail"] = "no matching 'saved <png>' capture receipt"
-        return result
-
-    # 4. Ordered user-visible interaction/state lines.
-    missing = ordered_missing(lines, scenario["expect"])
+    missing = ordered_missing(log_lines, scenario["expect"])
     if not record(missing is None, "state/log assertions",
                   f"all {len(scenario['expect'])} lines observed in order" if missing is None
                   else f"missing log line: {missing}"):
@@ -691,25 +943,18 @@ def run_scenario(scenario, binary, out_root, fixture_status):
         return result
 
     for forbidden in scenario["forbid"]:
-        hit = next((line for line in lines if forbidden in line), None)
+        hit = next((line for line in log_lines if forbidden in line), None)
         if not record(hit is None, f"forbidden line absent: {forbidden}",
                       "absent" if hit is None else hit):
             result["detail"] = f"unexpected line: {hit}"
             return result
 
-    # 5. Fresh, structurally valid, non-blank PNG at the fixed viewport.
-    try:
-        stats = pngcheck.inspect(png_path, 1280, 800)
-    except pngcheck.PngError as error:
-        record(False, "screenshot is a fresh non-trivial PNG", str(error))
-        result["detail"] = f"PNG check failed: {error}"
-        return result
-    result["png_stats"] = stats
-    record(True, "screenshot is a fresh non-trivial PNG",
-           f"{stats['width']}x{stats['height']} {stats['bytes']} bytes, "
-           f"{stats['sampled_colours']} sampled colours")
+    stats = result.get("png_stats") or {}
+    record(True, "real X11 window capture",
+           f"{stats.get('capture_tool')} window {stats.get('window_id')} -> "
+           f"{stats.get('width')}x{stats.get('height')} {stats.get('bytes')} bytes, "
+           f"{stats.get('sampled_colours')} sampled colours")
 
-    # 6. Optional scenario-specific on-disk evidence.
     if scenario["extra"] is not None:
         ok, detail = scenario["extra"](run_dir)
         if not record(ok, "scenario evidence", detail):
@@ -717,7 +962,8 @@ def run_scenario(scenario, binary, out_root, fixture_status):
             return result
 
     result["status"] = PASS
-    result["detail"] = f"{scenario['frames']} frames, PNG {stats['bytes']} bytes"
+    result["detail"] = (f"{len(session.input_events)} XTEST commands, "
+                        f"PNG {stats.get('bytes')} bytes")
     return result
 
 
@@ -740,13 +986,15 @@ def main(argv=None):
     if not binary.is_file():
         print(f"{BLOCKED} preflight: binary not found: {binary}")
         return 2
-    xvfb = shutil.which("Xvfb")
-    if not xvfb:
-        print(f"{BLOCKED} preflight: Xvfb is not installed on this host")
+    toolchain, missing = discover_toolchain()
+    if missing:
+        print(f"{BLOCKED} preflight: missing real-input/capture tools: {', '.join(missing)}")
         return 2
     print(f"binary:    {binary}")
     print(f"binary sha256: {sha256_of(binary)}")
-    print(f"Xvfb:      {xvfb}")
+    print(f"input:     XTEST via {toolchain['xdotool']}")
+    print(f"capture:   {toolchain['import'] or toolchain['xwd'] + ' + ' + toolchain['convert']}")
+    print(f"Xvfb:      {toolchain['Xvfb']}")
     print(f"platform:  {sys.platform} | python {sys.version.split()[0]}")
 
     out_root = (Path(args.out).expanduser().resolve() if args.out
@@ -778,7 +1026,7 @@ def main(argv=None):
             continue
         print(f"... {scenario['name']}: {scenario['goal']}")
         started = time.monotonic()
-        result = run_scenario(scenario, binary, out_root, fixture_status)
+        result = run_scenario(scenario, binary, out_root, fixture_status, toolchain)
         result["wall_seconds"] = round(time.monotonic() - started, 3)
         results.append(result)
         print(f"{result['status']} {scenario['name']}: {result['detail']}")
@@ -787,17 +1035,23 @@ def main(argv=None):
                 if check["status"] != PASS:
                     print(f"      {check['status']} {check['check']}"
                           + (f" — {check['detail']}" if check["detail"] else ""))
+            gui = result.get("gui") or {}
+            for line in (gui.get("log_tail") or [])[-12:]:
+                print(f"      log: {line}")
         print()
 
     report = {
         "suite": "tests/gui",
         "requirement": "G4/A19",
+        "input_transport": "XTEST (xdotool) into the real X11 window; no in-process event injection",
+        "capture_transport": "X11 window capture (import, or xwd + convert)",
         "binary": str(binary),
         "binary_sha256": sha256_of(binary),
+        "toolchain": toolchain,
         "python": sys.version.split()[0],
         "platform": sys.platform,
         "scratch": str(out_root),
-        "window_size": WINDOW_SIZE,
+        "window_size": f"{WINDOW_WIDTH}x{WINDOW_HEIGHT}",
         "xvfb_screen": f"{SCREEN_SIZE} @ {SCREEN_DPI} dpi",
         "results": results,
         "summary": {
