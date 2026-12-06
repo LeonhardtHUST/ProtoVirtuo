@@ -347,6 +347,13 @@ private:
         dataRoot_.clear();
         builtins_.clear();
         service_.reset();
+        // Plans are owned per service: drop the pointers with their owners too.
+        trustedService_.reset();
+        planService_ = nullptr;
+        hasPlan_ = false;
+        plan_ = pv::ImportPlan{};
+        batch_.reset();
+        choices_.clear();
         ownStore_.reset();
         store_ = nullptr;
         view_.reset();
