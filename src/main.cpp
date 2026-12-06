@@ -3841,6 +3841,9 @@ bool fritzingCli(const std::string& partFile, const std::string& inFile, std::st
         fprintf(stderr, "%s\n", err.c_str());
         return false;
     }
+    // Artwork that could not be converted is reported, not silently dropped: scripts
+    // and CI can then decide whether the part is good enough.
+    for (const auto& warning : fz.warnings) fprintf(stderr, "warning: %s\n", warning.c_str());
     if (asLook) {
         std::set<int> targets;
         for (auto& token : selects) {
