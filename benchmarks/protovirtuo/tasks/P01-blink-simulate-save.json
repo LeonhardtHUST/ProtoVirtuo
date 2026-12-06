@@ -1,0 +1,159 @@
+{
+  "schema_version": 1,
+  "id": "P01-blink-simulate-save",
+  "track": "product",
+  "split": "dev",
+  "title": "Open the shipped blink design, simulate it, save and reopen",
+  "kind": "design",
+  "description": "Open the recorded native copy of the shipped Arduino blink example, inspect its three nets, run the simulator (the sketch must drive LED1 to a visible brightness), save a .dez artifact and reopen it. Exercises open_design/get_design/simulate/save_design end to end.",
+  "fixtures": [
+    {
+      "path": "fixtures/projects/arduino-blink.dez",
+      "provenance": "load_example(name='Arduino LED on pin 13') + save_design, recorded by tools/make_fixtures.py"
+    }
+  ],
+  "transcript": "P01-blink-simulate-save.jsonl",
+  "budget": {
+    "transcript_steps": 6,
+    "max_wall_seconds": 120,
+    "model_calls": 0
+  },
+  "assertions": [
+    {
+      "id": "open-ok",
+      "step": "s1",
+      "path": "$.isError",
+      "op": "eq",
+      "description": "open_design succeeds on the native fixture",
+      "value": false
+    },
+    {
+      "id": "open-parts",
+      "step": "s1",
+      "path": "$.json.parts.length",
+      "op": "eq",
+      "description": "the example holds seven parts",
+      "value": 7
+    },
+    {
+      "id": "open-nets",
+      "step": "s1",
+      "path": "$.json.nets.length",
+      "op": "eq",
+      "description": "the example has three nets",
+      "value": 3
+    },
+    {
+      "id": "design-parts",
+      "step": "s2",
+      "path": "$.json.parts.length",
+      "op": "eq",
+      "description": "get_design reports seven parts",
+      "value": 7
+    },
+    {
+      "id": "design-nets",
+      "step": "s2",
+      "path": "$.json.nets.length",
+      "op": "eq",
+      "description": "get_design reports three nets",
+      "value": 3
+    },
+    {
+      "id": "breadboard-routed",
+      "step": "s2",
+      "path": "$.json.routing.breadboard.routed",
+      "op": "eq",
+      "description": "all three breadboard connections are physically routed",
+      "value": 3
+    },
+    {
+      "id": "pcb-unrouted",
+      "step": "s2",
+      "path": "$.json.routing.pcb.connectionsToRoute",
+      "op": "eq",
+      "description": "the PCB layer still has its three unrouted connections",
+      "value": 3
+    },
+    {
+      "id": "sim-status",
+      "step": "s3",
+      "path": "$.json.status",
+      "op": "eq",
+      "description": "the simulator runs the circuit",
+      "value": "sim.simulating"
+    },
+    {
+      "id": "led-on",
+      "step": "s3",
+      "path": "$.json.ledBrightness.LED1",
+      "op": "gte",
+      "description": "the Arduino sketch lights LED1",
+      "value": 0.5
+    },
+    {
+      "id": "net-voltage",
+      "step": "s3",
+      "path": "$.json.netVoltages.N19",
+      "op": "gte",
+      "description": "the D13 node is driven to a high level",
+      "value": 4.0
+    },
+    {
+      "id": "ground-zero",
+      "step": "s3",
+      "path": "$.json.netVoltages.GND",
+      "op": "eq",
+      "description": "the ground net is 0 V",
+      "value": 0
+    },
+    {
+      "id": "save-version",
+      "step": "s4",
+      "path": "$.json.version",
+      "op": "eq",
+      "description": "a fresh path produces the first saved version",
+      "value": 1
+    },
+    {
+      "id": "save-changes",
+      "step": "s4",
+      "path": "$.json.changes",
+      "op": "contains",
+      "description": "the version note counts all seven parts",
+      "value": "7 parts"
+    },
+    {
+      "id": "save-artifact",
+      "step": "s4",
+      "path": "$.json.saved",
+      "op": "file_exists",
+      "description": "save_design wrote a non-empty .dez file"
+    },
+    {
+      "id": "save-size",
+      "step": "s4",
+      "path": "$.json.saved",
+      "op": "file_min_bytes",
+      "description": "the artifact embeds the full library so it reopens offline",
+      "value": 1000
+    },
+    {
+      "id": "reopen-parts",
+      "step": "s5",
+      "path": "$.json.parts.length",
+      "op": "eq",
+      "description": "the saved file reopens with seven parts",
+      "value": 7
+    },
+    {
+      "id": "reopen-path",
+      "step": "s6",
+      "path": "$.json.path",
+      "op": "equals_step",
+      "description": "get_design reports the reopened artifact path",
+      "other_step": "s4",
+      "other_path": "$.json.saved"
+    }
+  ]
+}

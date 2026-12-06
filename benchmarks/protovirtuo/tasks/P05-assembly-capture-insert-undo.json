@@ -1,0 +1,247 @@
+{
+  "schema_version": 1,
+  "id": "P05-assembly-capture-insert-undo",
+  "track": "product",
+  "split": "dev",
+  "title": "Capture a selection as an assembly bundle, insert it, then undo and redo the insertion",
+  "kind": "assembly",
+  "description": "Open the recorded breadboard design, capture R1+LED1 as an assembly bundle (boundary ports and support board preview), insert the canonical bundle at a free per-view anchor in preview and apply modes, then undo and redo exactly that transaction. Asserts one checkpoint/revision per insert, a preserved conductor partition and a strictly monotonic revision across undo/redo.",
+  "fixtures": [
+    {
+      "path": "fixtures/projects/blink-on-breadboard.dez",
+      "provenance": "new_design + add_part x3 + place_on_breadboard x2 + connect + save_design, recorded by tools/make_fixtures.py"
+    }
+  ],
+  "transcript": "P05-assembly-capture-insert-undo.jsonl",
+  "budget": {
+    "transcript_steps": 10,
+    "max_wall_seconds": 180,
+    "model_calls": 0
+  },
+  "assertions": [
+    {
+      "id": "open-parts",
+      "step": "s2",
+      "path": "$.json.parts.length",
+      "op": "eq",
+      "description": "the fixture design holds three parts",
+      "value": 3
+    },
+    {
+      "id": "open-wires",
+      "step": "s2",
+      "path": "$.json.wires.length",
+      "op": "eq",
+      "description": "the fixture design holds two wires",
+      "value": 2
+    },
+    {
+      "id": "capture-ok",
+      "step": "s3",
+      "path": "$.json.ok",
+      "op": "eq",
+      "description": "the selection captures",
+      "value": true
+    },
+    {
+      "id": "capture-parts",
+      "step": "s3",
+      "path": "$.json.summary.parts",
+      "op": "eq",
+      "description": "two selected parts",
+      "value": 2
+    },
+    {
+      "id": "capture-wires",
+      "step": "s3",
+      "path": "$.json.summary.wires",
+      "op": "eq",
+      "description": "both joining wires",
+      "value": 2
+    },
+    {
+      "id": "capture-ports",
+      "step": "s3",
+      "path": "$.json.summary.ports",
+      "op": "eq",
+      "description": "the four boundary pins become ports",
+      "value": 4
+    },
+    {
+      "id": "capture-bytes",
+      "step": "s3",
+      "path": "$.json.bundle_bytes",
+      "op": "gt",
+      "description": "the canonical bundle is non-trivial",
+      "value": 1000
+    },
+    {
+      "id": "capture-ref",
+      "step": "s3",
+      "path": "$.json.bundle.content_hash",
+      "op": "eq",
+      "description": "the bundle reference matches the checked-in fixture bytes",
+      "value": "fd36be29580fe41b1e07d43149cb18995ccdceb2b999d6c4d9e287d6e7318b84"
+    },
+    {
+      "id": "preview-ok",
+      "step": "s4",
+      "path": "$.json.ok",
+      "op": "eq",
+      "description": "the free-anchor preview validates",
+      "value": true
+    },
+    {
+      "id": "preview-no-write",
+      "step": "s4",
+      "path": "$.json.revision.applied",
+      "op": "eq",
+      "description": "the preview applies nothing",
+      "value": false
+    },
+    {
+      "id": "preview-before",
+      "step": "s4",
+      "path": "$.json.revision.before",
+      "op": "eq",
+      "description": "the preview reports the untouched revision",
+      "value": 0
+    },
+    {
+      "id": "preview-objects",
+      "step": "s4",
+      "path": "$.json.objects.length",
+      "op": "eq",
+      "description": "the preview enumerates the eight objects it would insert",
+      "value": 8
+    },
+    {
+      "id": "preview-parts",
+      "step": "s4",
+      "path": "$.json.inserted.parts.length",
+      "op": "eq",
+      "description": "the preview enumerates the two inserted parts",
+      "value": 2
+    },
+    {
+      "id": "preview-partition",
+      "step": "s4",
+      "path": "$.json.partition.matched",
+      "op": "eq",
+      "description": "the previewed conductor partition matches the bundle",
+      "value": true
+    },
+    {
+      "id": "apply-ok",
+      "step": "s5",
+      "path": "$.json.ok",
+      "op": "eq",
+      "description": "the insertion applies",
+      "value": true
+    },
+    {
+      "id": "apply-checkpoint",
+      "step": "s5",
+      "path": "$.json.revision.applied",
+      "op": "eq",
+      "description": "the insertion commits exactly one transaction",
+      "value": true
+    },
+    {
+      "id": "apply-before",
+      "step": "s5",
+      "path": "$.json.revision.before",
+      "op": "eq",
+      "description": "the insertion starts at the reopened revision 0",
+      "value": 0
+    },
+    {
+      "id": "apply-after",
+      "step": "s5",
+      "path": "$.json.revision.after",
+      "op": "eq",
+      "description": "the insertion publishes exactly revision 1",
+      "value": 1
+    },
+    {
+      "id": "apply-receipt",
+      "step": "s5",
+      "path": "$.json.receipt.state",
+      "op": "eq",
+      "description": "the insertion receipt is committed",
+      "value": "committed"
+    },
+    {
+      "id": "apply-no-short",
+      "step": "s5",
+      "path": "$.json.connection_changes.host_nets_merged",
+      "op": "eq",
+      "description": "the insertion shorted no host nets",
+      "value": 0
+    },
+    {
+      "id": "applied-parts",
+      "step": "s6",
+      "path": "$.json.parts.length",
+      "op": "eq",
+      "description": "the document now holds five parts",
+      "value": 5
+    },
+    {
+      "id": "undo-ok",
+      "step": "s7",
+      "path": "$.json.undone",
+      "op": "eq",
+      "description": "the insertion is undone by its receipt locator",
+      "value": true
+    },
+    {
+      "id": "undo-monotonic",
+      "step": "s7",
+      "path": "$.json.after_revision",
+      "op": "eq",
+      "description": "undo publishes the next revision instead of rewinding",
+      "value": 2
+    },
+    {
+      "id": "undo-target",
+      "step": "s7",
+      "path": "$.json.locator.operation_id",
+      "op": "eq",
+      "description": "undo targets the insertion operation id",
+      "value": "op-p05-insert"
+    },
+    {
+      "id": "undone-parts",
+      "step": "s8",
+      "path": "$.json.parts.length",
+      "op": "eq",
+      "description": "undo removes the inserted parts",
+      "value": 3
+    },
+    {
+      "id": "redo-ok",
+      "step": "s9",
+      "path": "$.json.redone",
+      "op": "eq",
+      "description": "the undo is redone",
+      "value": true
+    },
+    {
+      "id": "redo-monotonic",
+      "step": "s9",
+      "path": "$.json.after_revision",
+      "op": "eq",
+      "description": "redo publishes a new monotonic revision",
+      "value": 3
+    },
+    {
+      "id": "redone-parts",
+      "step": "s10",
+      "path": "$.json.parts.length",
+      "op": "eq",
+      "description": "redo restores both inserted parts",
+      "value": 5
+    }
+  ]
+}
