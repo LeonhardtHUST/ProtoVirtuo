@@ -236,4 +236,6 @@
 - **P0 派生资源 + 门禁修复**：已合入（PR #7 建模；PR #10 修 load/save 门禁、闭包键名、版本写入、compatibility 与 geometry_properties 规则）。
 - **P1 解析器**：已合入（`src/fritzing.*`，PR #9；Windows 的 `M_PI` 问题已修）。
 - **P2 导入器**：本 PR——`src/fritzing_import.*`（pin 匹配、派生描述符、作为新零件）、`File ▸ Import Part (.fzpz)`、`Part ▸ Use a Part Look / Use Own Look`、`--import-fritzing` CLI、en/zh-CN 文案、`pv_fritzing_import_cli` 端到端测试。
-- **2026-12-06 补充**：`.dezpart` 在含 MESH 时写版本 3（读取接受 1–3，旧构建明确拒绝）；导入结果对话框可"加入零件库"，CLI `--install` 同能力；`pv_fritzing_import_cli` 覆盖安装与版本。仍待做：真实社区 `.fzpz` 抽样回归（进行中）。
+- **2026-12-06 补充**：`.dezpart` 在含 MESH 时写版本 3（读取接受 1–3，旧构建明确拒绝）；导入结果对话框可"加入零件库"，CLI `--install` 同能力；`pv_fritzing_import_cli` 覆盖安装与版本。
+- **真实零件抽样**：`tests/fritzing/real/fetch_and_report.py` 从 fritzing-parts 取 8 个不同零件（电阻、555、1602 LCD、Arduino Nano、AM2302、Grove OLED、继电器、电位器）全部导入成功（8/8 PASS，无 warning），产物均为 version 5（含 MESH）。fixture 不入库，脚本可复现；最新结果见 `tests/fritzing/real/report.md`。
+- **仍待做**：真实零件的外观借用（pin 名称与目标零件不匹配时的用户选择 UI）；"装入用户库"后的库内检索体验；组件版本 4 的 `.dezpart` 写入（当前用 wrapper version 3 表达 MESH）。
