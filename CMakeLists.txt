@@ -67,6 +67,7 @@ set(DE_SOURCES
   src/returnpath.cpp
   src/drc.cpp
   src/sim.cpp
+  src/probe.cpp
   src/arduino.cpp
   src/export.cpp
   src/spice_tests.cpp

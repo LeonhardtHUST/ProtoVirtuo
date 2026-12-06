@@ -26,6 +26,8 @@ TOOLS = [
     "save_design", "get_design", "add_part", "set_part_properties", "move_part",
     "place_on_breadboard", "remove_part", "connect", "remove_wire", "simulate", "autoroute",
     "run_drc", "export",
+    # Ported from upstream (6dd6f19): watch signals over time instead of one snapshot.
+    "measure",
     # T14B appends the resource/bundle/transaction surface after the frozen set.
     "library_list", "library_get", "library_validate", "library_plan_import",
     "library_commit_import", "library_export", "library_remove",
@@ -66,10 +68,11 @@ SHAPES = {
     "autoroute": {"routed", "failed", "message"},
     "run_drc": {"issues", "ok"},
     "export": {"saved", "message", "content"},
+    "measure": {"watched_seconds", "signals", "damaged", "warnings"},
 }
 
 READ_ONLY = {"list_parts", "get_part_info", "list_part_models", "get_part_model", "get_design",
-             "simulate", "run_drc",
+             "simulate", "run_drc", "measure",
              # T14B read-only surface: queries, validation/preview/planning and
              # export; none of these writes the store or the document.
              "library_list", "library_get", "library_validate", "library_plan_import",
