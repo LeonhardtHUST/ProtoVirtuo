@@ -33,6 +33,7 @@ packages. Release evidence: [release.json](../../../../evidence/protovirtuo/t19-
 | Web durable library (T16) | Integrated; 43 browser + 12 unit checks | [webrun.log](../../../../evidence/protovirtuo/t16-rootfix-aniY/webrun.log), [unit.log](../../../../evidence/protovirtuo/t16-rootfix-aniY/unit.log) |
 | Harness, oracle, replay (T17) | Integrated; A01–A19 packet | [acceptance-matrix](acceptance-matrix.md) |
 | Agent evaluation scaffold (T18) | Integrated; no-model replay 7 PASS / 0 FAIL / 2 UNKNOWN | [model-routing report](model-routing-report.md) |
+| Post-release features (Fritzing, derived resources, MESH, specs, look) | On `main` after `v0.9.0`; not in the published assets | CTest 16/16 + GUI 8/8 on `f0581b5` ([evidence](../../../../evidence/protovirtuo/main-f0581b5-Ymkm/)) |
 
 Merged-tree verification at the final integration head: native **CTest 14/14**
 ([log](../../../../evidence/protovirtuo/t19-final-Dx3t/ctest-postfix.log) after the final `bind()` fix; the earlier merged run is [here](../../../../evidence/protovirtuo/t16-merged-native-1796518752/ctest.log)), `--selftest`
