@@ -311,7 +311,7 @@ pads.
 | `circle` | `c`, `r`, `fill`, `stroke`, `w` |
 | `arc` | `c`, `r`, `a0`, `a1` (degrees, 0 = +x, clockwise), `w`, `stroke` |
 | `poly` | `pts` — filled polygon if `fill` is set, otherwise a polyline |
-| `mesh` | `pts` — filled triangle soup, 3 points per triangle, `fill` only (no stroke). Imported artwork uses it for fills with holes, which a single `poly` ring cannot express; it requires project version 5 (see `docs/FRITZING_IMPORT.md`). |
+| `mesh` | `pts` — filled triangle soup, 3 points per triangle, `fill` only (no stroke). Imported artwork uses it for fills with holes, which a single `poly` ring cannot express. A project carrying it is written as version 5; a `.dezpart` model carrying it is written as version 3, so older builds refuse instead of dropping the fills (see `docs/FRITZING_IMPORT.md`). |
 | `text` | `at` (vertical centre), `text`, `size`, `align` (0 left, 1 centre, 2 right), `fill` |
 
 Colours are `#rrggbb` or `#rrggbbaa`. Optional `tag`: `1` marks an LED lens

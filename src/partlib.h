@@ -147,6 +147,8 @@ void clearCustomParts();
 bool isCustomType(const std::string& type);
 
 Json partDefToJson(const PartDef& def);
+// True when the definition uses imported MESH artwork (triangle fills).
+bool partDefHasMesh(const PartDef& def);
 bool partDefFromJson(const Json& j, PartDef& out, std::string* err = nullptr);
 
 // Problems in the parts/*.txt library (bad pin lists, packages, overlapping

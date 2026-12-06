@@ -45,6 +45,20 @@ with zipfile.ZipFile(fzpz, "w", zipfile.ZIP_STORED) as z:
     z.writestr("part.fzp", fzp)
     z.writestr("svg.breadboard.test.svg", svg)
 
+# A second fixture whose fill needs a hole (two subpaths): the converter must
+# triangulate it into MESH, which in turn makes a .dezpart model version 3.
+mesh_svg = """<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80" viewBox="0 0 200 80">
+  <path d="M10 10 L190 10 L190 70 L10 70 Z M60 30 L140 30 L140 50 L60 50 Z" fill="#2e7d32" fill-rule="evenodd"/>
+  <rect id="conn0" x="0" y="30" width="20" height="20" fill="#cfcfcf"/>
+  <rect id="conn1" x="180" y="30" width="20" height="20" fill="#cfcfcf"/>
+</svg>
+"""
+mesh_fzpz = os.path.join(scratch, "mesh.fzpz")
+with zipfile.ZipFile(mesh_fzpz, "w", zipfile.ZIP_STORED) as z:
+    z.writestr("part.fzp", fzp.replace("test.artwork", "test.mesh"))
+    z.writestr("svg.breadboard.test.svg", mesh_svg)
+
 fails = []
 
 
@@ -85,7 +99,31 @@ if os.path.isfile(look_dez):
     r1 = next(p for p in d["parts"] if p["label"] == "R1")
     check(r1["definition"]["id"] == derived[0]["id"], "R1 is bound to the derived definition")
 
-# 3. an unknown selection is refused
+# 3. install the imported part in the user library
+parts_dir = os.path.join(scratch, "parts")
+os.makedirs(parts_dir, exist_ok=True)
+env_parts = dict(env, DE_PARTS_DIR=parts_dir)
+r = subprocess.run([exe, "--import-fritzing", fzpz, "--install", "--out", os.path.join(scratch, "installed.dez")],
+                   capture_output=True, text=True, env=env_parts, timeout=120)
+check(r.returncode == 0 and "installed" in r.stdout, "install writes a library model: " + r.stderr.strip()[:200])
+models = [f for f in os.listdir(parts_dir) if f.endswith(".dezpart")]
+check(bool(models), "a .dezpart model appears in the parts directory (" + ", ".join(models) + ")")
+if models:
+    model = json.load(open(os.path.join(parts_dir, models[0])))
+    check(model.get("version") == 2, "a plain artwork model is .dezpart version 2")
+
+# 4. MESH artwork makes the model version 3 so older builds reject it
+r = subprocess.run([exe, "--import-fritzing", mesh_fzpz, "--install", "--out", os.path.join(scratch, "mesh.dez")],
+                   capture_output=True, text=True, env=env_parts, timeout=120)
+check(r.returncode == 0, "mesh artwork imports and installs: " + r.stderr.strip()[:200])
+mesh_models = [f for f in os.listdir(parts_dir) if f.endswith(".dezpart")]
+versions = {}
+for name in mesh_models:
+    m = json.load(open(os.path.join(parts_dir, name)))
+    versions[name] = m.get("version")
+check(3 in versions.values(), "MESH artwork is written as .dezpart version 3 (" + str(versions) + ")")
+
+# 5. an unknown selection is refused
 r = run("--in", example, "--as-look", "--select", "NOPE9", "--out", os.path.join(scratch, "nope.dez"))
 check(r.returncode != 0 and "no part matched" in r.stderr, "an unmatched --select fails with a clear message")
 

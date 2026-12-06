@@ -1742,6 +1742,13 @@ static const char* kindName(Prim::Kind k) {
     return "line";
 }
 
+bool partDefHasMesh(const PartDef& d) {
+    for (int v = 0; v < NUM_VIEWS; v++)
+        for (const auto& prim : d.gfx[v])
+            if (prim.kind == Prim::MESH) return true;
+    return false;
+}
+
 Json partDefToJson(const PartDef& d) {
     Json j = Json::object();
     j.set("type", d.type);

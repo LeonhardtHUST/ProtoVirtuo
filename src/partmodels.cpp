@@ -93,7 +93,9 @@ std::string partModelPathFor(const std::string& type) {
 Json partModelToJson(const PartModel& m) {
     Json j = Json::object();
     j.set("format", "designElectronics-part");
-    j.set("version", 2);
+    // Version 3 marks MESH artwork: older builds reject the file instead of
+    // silently dropping the fills they cannot draw.
+    j.set("version", partDefHasMesh(m.def) ? 3 : 2);
     Json meta = Json::object();
     meta.set("id", m.meta.id.empty() ? m.def.type : m.meta.id);
     meta.set("name", m.meta.name.empty() ? m.def.title : m.meta.name);

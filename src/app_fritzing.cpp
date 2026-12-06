@@ -11,6 +11,7 @@
 #include "fritzing.h"
 #include "fritzing_import.h"
 #include "i18n.h"
+#include "partmodels.h"
 
 bool App::selectionCanTakeLook() const {
     if (selParts.empty()) return false;
@@ -75,5 +76,25 @@ void App::importFritzing(const std::string& path) {
     selAnnos.clear();
     selParts.insert(part->id);
     changed();
-    ui.dialog(tr("dlg.fritzing.added"), {part->label + " - " + fz.title}, {});
+    // Offer to keep it: a .dezpart model in the user library (version 3 when the
+    // artwork needed MESH fills, so older builds reject it instead of dropping them).
+    PartModel model;
+    model.meta.id = part->def->type;
+    model.meta.name = fz.title;
+    model.meta.category = "Custom";
+    model.meta.author = fz.author;
+    model.meta.source = fz.file;
+    model.meta.notes = "Imported from " + fz.file + " - breadboard drawing and connections only.";
+    model.def = *part->def;
+    ui.dialog(tr("dlg.fritzing.added"), {part->label + " - " + fz.title},
+              {{tr("dlg.fritzing.install"), [this, model]() {
+                    std::string installError;
+                    std::vector<std::string> warnings;
+                    if (!installPartModel(model, false, &installError, &warnings)) {
+                        ui.dialog(tr("dlg.fritzing.install_failed"), {installError}, {});
+                        return;
+                    }
+                    ui.dialog(tr("dlg.fritzing.installed"), {model.meta.name}, {});
+                }, false},
+               {tr("dlg.cancel"), []() {}, false}});
 }
