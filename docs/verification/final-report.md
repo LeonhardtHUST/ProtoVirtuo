@@ -1,9 +1,10 @@
 # ProtoVirtuo final report (T19)
 
-Status: **release candidate integrated and locally verified on WSL2 Linux + Web/WASM; not
-published.** Remote rename, push/tag, Pages migration, package publishing and updater activation
-were **not** executed: the plan reserves them for an explicitly authorized release step, and this
-session carried no such authorization.
+Status: **released as `v0.9.0` under explicit owner authorization (2026-12-06).** The repository was
+renamed to `LeonhardtHUST/ProtoVirtuo`, `main` was fast-forwarded to the integrated tree, GitHub
+Pages now serves the new path, and the GitHub Release `v0.9.0` publishes the three platform
+packages. Release evidence: [release.json](../../../../evidence/protovirtuo/t19-release-Azhi/release.json), [URL checks](../../../../evidence/protovirtuo/t19-release-Azhi/urls.txt),
+[asset SHA-256 + package self-test](../../../../evidence/protovirtuo/t19-release-Azhi/sha256.txt), [Pages](https://leonhardthust.github.io/ProtoVirtuo/).
 
 - Integrated branch: `feat-protovirtuo`; product tree under test is `edbc946` (the `bind()` reset) plus this report.
 - Product tree under test: same branch; helper commits in `docs/implementation/execution.md`.
@@ -60,9 +61,9 @@ existing download URLs and checksums stay valid until the authorized migration.
 | G1 | PASS | Frozen contract, reviewed configuration, MCP boundary |
 | G2 | PASS (scoped, WSL2) | Resource embed/export/reload with connectivity and electrical preservation |
 | G3 | PASS (scoped, WSL2) | Both bundles: atomic import, exact closure, isolated insertion |
-| G4 | NOT RUN | The committed `tests/gui` suite now drives six resource/bundle scenarios through real XTEST input and real X11 capture (6/6, twice), and the MCP surface is contract-tested, but G4 needs **every** new feature through both layers (settings/placement/undo GUI paths), shared-diagnostic parity for all of them, and a CI run; T15 source rename and the two commit orchestrations also remain |
+| G4 | PARTIAL | The committed `tests/gui` suite now drives six resource/bundle scenarios through real XTEST input and real X11 capture (6/6, twice), and the MCP surface is contract-tested, but G4 needs **every** new feature through both layers (settings/placement/undo GUI paths), shared-diagnostic parity for all of them, and a CI run; T15 source rename and the two commit orchestrations also remain |
 | G5 | NOT RUN | Needs cross-platform fault/recovery and the full legacy migration; only WSL2 Linux + Web/WASM were executed |
-| G6 | NOT RUN | Needs release packages, the authorized rename/Pages migration, updater logs and release notes |
+| G6 | PARTIAL | Released `v0.9.0` with the three platform packages, repository rename, Pages migration (`/ProtoVirtuo/` 200s), release notes and a downloaded-asset self-test; only the Dependabot updater run evidence is pending (weekly schedule, alerts disabled) |
 
 G2/G3 scope is explicit: they are met on WSL2 Linux with the assembled product, not on the other
 platforms or through a CI-built artifact.
@@ -98,7 +99,8 @@ No **P0** (data loss, silent corruption, protocol incompatibility, crash) was fo
 | Web/cross-platform live bridge | No path executed |
 | GUI clean quit | The XTEST suite ends sessions with SIGTERM (SIGKILL when the unsaved-changes dialog appears); the GUI ready/quit adapter gap is unchanged |
 | `tests/gui/**` pointer suite at final head | Suite does not exist; T13/T17 interaction evidence comes from the private Xvfb harness |
-| Remote rename, Pages/URL migration, tag/release, package publication, updater activation | **No authorization in this session**; see [BRAND_RENAME](../BRAND_RENAME.md) and [RELEASE_PROTO_VIRTUO](../RELEASE_PROTO_VIRTUO.md) |
+| Dependabot "real updater" run | Config is on `main`, but the weekly schedule has not produced a run yet and alerts are disabled; a real updater parse/PR/CI record is still pending ([dependabot.yml](../../.github/dependabot.yml)) |
+| Updater activation (app auto-update) | Not applicable: the product has no auto-updater implementation; the plan's "updater" is the Dependabot Actions updater above |
 | A18 model pilot, token/cost/quality comparison | No separate model budget authorization; the AU reference is already exceeded; recorded as NOT_RUN |
 | Two-instance/three-view matrix, durable uninstall execution | Not implemented/covered yet |
 
@@ -123,4 +125,4 @@ T18_RUN_ID=local PV_TEST_BINARY=$PWD/build/designElectronics benchmarks/protovir
 ```
 
 Every status above is reproducible from the linked evidence; nothing beyond the stated scope is
-claimed. The release decision (rename, publish, Pages, updater) remains with the repository owner.
+claimed. The owner authorized the rename/release on 2026-12-06 and the release was executed as documented in [RELEASE_PROTO_VIRTUO](../RELEASE_PROTO_VIRTUO.md).
