@@ -1,6 +1,6 @@
 # Third-party notices / 第三方许可全文
 
-本文件可随发布包分发，并内嵌于应用供离线阅读。当前仓库 LeonhardtHUST/designElectronics 是 rORrEtboLt/designElectronics 的 fork；原项目版权不因分支维护而替换。
+本文件可随发布包分发，并内嵌于应用供离线阅读。当前仓库 LeonhardtHUST/ProtoVirtuo 是 rORrEtboLt/designElectronics 的 fork；原项目版权不因分支维护而替换。
 
 以下为已读取的实际许可原文，按来源文件逐份保留；说明文字不替代原授权条款。stb 在本项目选择 MIT（Alternative A），同时保留原文所提供的 Public Domain / Unlicense 备选。minih264 与 minimp4 的 LICENSE 均为 CC0 1.0 Universal，源码头亦链接同一奉献文本；CC0 不授予专利或商标权。
 

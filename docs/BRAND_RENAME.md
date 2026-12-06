@@ -147,11 +147,14 @@ change owned by the source owner, and the precedence rule must be documented
 | Download assets `designElectronics-macOS.zip`, `-Windows-x64.zip`, `-Linux-x86_64.tar.gz` | `.github/workflows/build.yml` matrix, readmes | Release asset URLs are quoted in readmes and external links. |
 | Linux icon name `designelectronics` | `.desktop` `Icon=`, `CMakeLists.txt:441-442` (`RENAME designelectronics.png/.svg`) | Installed icon file names referenced by the `.desktop` file. |
 
-## 4. Bucket (c) — needs a separately authorized remote migration (T19)
+## 4. Bucket (c) — remote migration (executed 2026-12-06 under explicit owner authorization)
 
-None of these were touched. Each requires explicit authorization (repository
-admin / push / tag / release / Pages), so this slice must not pre-change them,
-or the docs would advertise URLs that do not exist.
+The owner authorized the remote migration. Executed: repository rename to
+`LeonhardtHUST/ProtoVirtuo`, link/Pages URL migration, branch push, `v0.9.0`
+tag/release and the Pages deployment. Kept for compatibility: `.dez`/format
+markers, MCP tool names/protocol, `DE_*`/`PV_*` env vars, data roots, MIME/UTI
+ids and the `designElectronics-*` release asset filenames. The table below is
+the pre-migration inventory retained as the migration record.
 
 | Item | Current value | Migration note |
 | --- | --- | --- |

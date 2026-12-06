@@ -131,7 +131,7 @@ evidence-backed inventory.
   `format: designElectronics` projects, `DE_*`/`PV_*` environment variables,
   the user data directory and the MCP bridge identity.
 - **Needs a separately authorized remote migration:** GitHub repository name,
-  Pages/share URLs under `https://LeonhardtHUST.github.io/designElectronics/`,
+  Pages/share URLs under `https://LeonhardtHUST.github.io/ProtoVirtuo/`,
   release asset filenames (`designElectronics-macOS.zip`, …), web artifacts
   (`designElectronics.js/.wasm/.data`) and the app/MCP `serverInfo` name. Those
   live in `CMakeLists.txt`, `src/` and repository settings, outside this

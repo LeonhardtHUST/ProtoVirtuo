@@ -1,8 +1,8 @@
 免费开源的面包板、原理图与 PCB 设计工具，支持实时仿真、Gerber 导出、版本历史和 MCP。
 
-本仓库为 [LeonhardtHUST/designElectronics](https://github.com/LeonhardtHUST/designElectronics)，fork 自 [rORrEtboLt/designElectronics](https://github.com/rORrEtboLt/designElectronics)，保留原作者 Nesara Hippla 的 MIT 版权及第三方声明。
+本仓库为 [LeonhardtHUST/ProtoVirtuo](https://github.com/LeonhardtHUST/ProtoVirtuo)，fork 自 [rORrEtboLt/designElectronics](https://github.com/rORrEtboLt/designElectronics)，保留原作者 Nesara Hippla 的 MIT 版权及第三方声明。
 
-📖 **中文站点：** https://leonhardthust.github.io/designElectronics/ · 🌐 **网页编辑器：** https://leonhardthust.github.io/designElectronics/app/
+📖 **中文站点：** https://leonhardthust.github.io/ProtoVirtuo/ · 🌐 **网页编辑器：** https://leonhardthust.github.io/ProtoVirtuo/app/
 
 ## 0.9.0 更新
 
@@ -141,11 +141,11 @@ The project format is version 3 (parts gained an optional `group`); version 1 an
 - **A format, not a second language baked in.** Every string is a key in `i18n/*.json`, compiled into the binary so the web and mobile builds carry both languages with nothing extra to ship. Drop `i18n/xx.json` next to the executable and a new language appears in the menu — no rebuild, no code change.
 - **The parts library too.** All 352 part types are translated — names, categories, property labels and the long notes for the 74xx/CD4000 logic, the boards and the modules — while a design's own text (labels, notes, values like `470Ω` or `Yellow`) stays exactly as you wrote it. A design made in one language opens identically in the other.
 - **Authoring tools.** `designElectronics --export-i18n ./i18n` writes a complete template, including the part-library keys a source scan cannot see; `tools/i18n_check.py --strict`, now part of CI, catches a missing key, a mismatched `{0}` count and keys nobody uses.
-- **A Chinese README and landing page** — [README.zh-CN.md](https://github.com/LeonhardtHUST/designElectronics/blob/main/README.zh-CN.md) · [中文介绍](https://leonhardthust.github.io/designElectronics/zh/).
+- **A Chinese README and landing page** — [README.zh-CN.md](https://github.com/LeonhardtHUST/ProtoVirtuo/blob/main/README.zh-CN.md) · [中文介绍](https://leonhardthust.github.io/ProtoVirtuo/zh/).
 
 ## What's new in 0.4
 
-- **Your own components.** Import a `.dezpart` model — name, datasheet, pins, internal connections, silkscreen, a drawing for each view and the simulation model — and it joins the parts bin under **Custom** for every project, not just the one you imported it in. Export any part, built-in ones included, to start from something that already looks right. [Format reference](https://github.com/LeonhardtHUST/designElectronics/blob/main/docs/PART_MODELS.md).
+- **Your own components.** Import a `.dezpart` model — name, datasheet, pins, internal connections, silkscreen, a drawing for each view and the simulation model — and it joins the parts bin under **Custom** for every project, not just the one you imported it in. Export any part, built-in ones included, to start from something that already looks right. [Format reference](https://github.com/LeonhardtHUST/ProtoVirtuo/blob/main/docs/PART_MODELS.md).
 - **Add a chip from its datasheet.** Paste a short block (`[74HC03]`, `package = DIP-14`, `pins = 1A 1B 1Y …`) and the app builds the package, the pads, the schematic box and the silkscreen for you — no drawing required.
 - **Ask an AI to do it.** Five new MCP tools (`list_part_models`, `get_part_model`, `import_part_model`, `export_part_model`, `delete_part_model`) manage the library from an assistant, and an imported part is usable with `add_part` immediately.
 
@@ -183,6 +183,6 @@ These builds aren't code-signed yet, so your system will ask before opening them
 - **Windows:** unzip and run `designElectronics.exe`. If SmartScreen appears, click **More info ▸ Run anyway**. Keep the `assets` folder next to the exe.
 - **Linux:** `tar xzf designElectronics-Linux-x86_64.tar.gz && ./designElectronics/designElectronics`.
 
-Start with **File ▸ Examples** (555 blinker, ESP32 blink, Raspberry Pi LED…) or the [quick start](https://leonhardthust.github.io/designElectronics/#quickstart).
+Start with **File ▸ Examples** (555 blinker, ESP32 blink, Raspberry Pi LED…) or the [quick start](https://leonhardthust.github.io/ProtoVirtuo/#quickstart).
 
 GitHub sync is available in the macOS and Linux builds; Windows builds have local version history only for now.

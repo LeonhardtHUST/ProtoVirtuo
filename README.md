@@ -4,21 +4,21 @@
 
 **免费、离线的面包板 / 原理图 / PCB 设计与仿真工具。** 支持桌面端、手机和平板浏览器。
 
-> 本仓库是 [LeonhardtHUST/designElectronics](https://github.com/LeonhardtHUST/designElectronics)，fork 自[上游/原始项目](https://github.com/rORrEtboLt/designElectronics)。上游作者为 Nesara Hippla；代码遵循 MIT 许可，详见 [CREDITS.md](CREDITS.md) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+> 本仓库是 [LeonhardtHUST/ProtoVirtuo](https://github.com/LeonhardtHUST/ProtoVirtuo)，fork 自[上游/原始项目](https://github.com/rORrEtboLt/designElectronics)。上游作者为 Nesara Hippla；代码遵循 MIT 许可，详见 [CREDITS.md](CREDITS.md) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
-> 本地产品显示名已改为 **ProtoVirtuo**。仓库、Releases 资产与 GitHub Pages 地址在远端改名获得单独授权前保持 `designElectronics` 不变，兼容边界与迁移步骤见 [docs/BRAND_RENAME.md](docs/BRAND_RENAME.md)。
+> 产品显示名、仓库路径与 GitHub Pages 地址已迁移为 **ProtoVirtuo**（`https://LeonhardtHUST.github.io/ProtoVirtuo/`）。下载资产仍沿用 `designElectronics-*` 文件名以保持旧链接可用；兼容边界与迁移记录见 [docs/BRAND_RENAME.md](docs/BRAND_RENAME.md)。
 
 - **面包板 → 原理图 → PCB**：三视图联动，可导出 Gerber。
 - **实时仿真**：555、LED、逻辑器件、仪表以及 Arduino / ESP32 草图。
 - **免费、离线、无需账号**：项目保存为可分享的 `.dez` 文件。
 
-**[▶ 浏览器试用](https://LeonhardtHUST.github.io/designElectronics/app/)**（Pages 首次成功部署后可用） · [项目文档与截图](https://LeonhardtHUST.github.io/designElectronics/) · [中文介绍](https://LeonhardtHUST.github.io/designElectronics/zh/)
+**[▶ 浏览器试用](https://LeonhardtHUST.github.io/ProtoVirtuo/app/)**（Pages 首次成功部署后可用） · [项目文档与截图](https://LeonhardtHUST.github.io/ProtoVirtuo/) · [中文介绍](https://LeonhardtHUST.github.io/ProtoVirtuo/zh/)
 
 英文说明：[README.en.md](README.en.md)
 
 ## 下载
 
-桌面构建可从本仓库下载： [macOS](https://github.com/LeonhardtHUST/designElectronics/releases/latest/download/designElectronics-macOS.zip) · [Windows x64](https://github.com/LeonhardtHUST/designElectronics/releases/latest/download/designElectronics-Windows-x64.zip) · [Linux x86_64](https://github.com/LeonhardtHUST/designElectronics/releases/latest/download/designElectronics-Linux-x86_64.tar.gz)。完整版本与校验信息见 [Releases](https://github.com/LeonhardtHUST/designElectronics/releases)。未签名构建在 macOS 首次打开需右键选择“打开”，Windows 需选择“更多信息 → 仍要运行”。网页版与移动端构建状态见 [docs/PAGES.md](docs/PAGES.md)（Pages 部署指南）。
+桌面构建可从本仓库下载： [macOS](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/designElectronics-macOS.zip) · [Windows x64](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/designElectronics-Windows-x64.zip) · [Linux x86_64](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/designElectronics-Linux-x86_64.tar.gz)。完整版本与校验信息见 [Releases](https://github.com/LeonhardtHUST/ProtoVirtuo/releases)。未签名构建在 macOS 首次打开需右键选择“打开”，Windows 需选择“更多信息 → 仍要运行”。网页版与移动端构建状态见 [docs/PAGES.md](docs/PAGES.md)（Pages 部署指南）。
 
 ## 构建与运行（桌面）
 
@@ -95,7 +95,7 @@ Claude Code、Codex、Gemini CLI、Cursor 等客户端可通过 MCP 搜索元件
 
 ## 参与贡献
 
-欢迎提交本仓库的 [Issues](https://github.com/LeonhardtHUST/designElectronics/issues) 与 [Pull Requests](https://github.com/LeonhardtHUST/designElectronics/pulls)，见 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [CLA.md](CLA.md)。
+欢迎提交本仓库的 [Issues](https://github.com/LeonhardtHUST/ProtoVirtuo/issues) 与 [Pull Requests](https://github.com/LeonhardtHUST/ProtoVirtuo/pulls)，见 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [CLA.md](CLA.md)。
 
 ## 品牌与兼容状态
 

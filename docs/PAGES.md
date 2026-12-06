@@ -1,10 +1,10 @@
 # 本分支 GitHub Pages 部署指南
 
-本指南针对 `LeonhardtHUST/designElectronics`。中文首页为默认入口，英文完整文档保留于 `en/`。上游是 [rORrEtboLt/designElectronics](https://github.com/rORrEtboLt/designElectronics)，本分支不代表上游官方网站。
+本指南针对 `LeonhardtHUST/ProtoVirtuo`。中文首页为默认入口，英文完整文档保留于 `en/`。上游是 [rORrEtboLt/designElectronics](https://github.com/rORrEtboLt/designElectronics)，本分支不代表上游官方网站。
 
 **这是部署准备说明，不是已上线声明。** 首次部署必须以 Actions 的 build/deploy 成功和实际访问验证为准。仓库 Pages 配置、workflow 是否启用及本地代码是否已推送是三件独立的事情。
 
-> **品牌与迁移状态：** 产品显示名已在本地改为 **ProtoVirtuo**；本指南中的仓库名 `LeonhardtHUST/designElectronics`、Pages 域名、项目路径 `/designElectronics/` 与发行资产文件名保持不变，直到远端改名获得单独授权（见 [BRAND_RENAME.md](BRAND_RENAME.md) 的第三类清单）。页面标题与正文中的品牌文案可以先行更新，地址与路径不要提前改。
+> **品牌与迁移状态：** 产品显示名已在本地改为 **ProtoVirtuo**；本指南中的仓库名 `LeonhardtHUST/ProtoVirtuo`、Pages 域名、项目路径 `/designElectronics/` 与发行资产文件名保持不变，直到远端改名获得单独授权（见 [BRAND_RENAME.md](BRAND_RENAME.md) 的第三类清单）。页面标题与正文中的品牌文案可以先行更新，地址与路径不要提前改。
 
 ## 1. 设置发布来源
 
@@ -29,12 +29,12 @@
 
 | 入口 | 预期地址 |
 | --- | --- |
-| 中文首页 | `https://LeonhardtHUST.github.io/designElectronics/` |
-| 中文兼容入口 | `https://LeonhardtHUST.github.io/designElectronics/zh/` |
-| 完整英文文档 | `https://LeonhardtHUST.github.io/designElectronics/en/` |
-| 网页编辑器 | `https://LeonhardtHUST.github.io/designElectronics/app/` |
-| 嵌入预览 | `https://LeonhardtHUST.github.io/designElectronics/embed/#example=4&view=breadboard&sim=1` |
-| 嵌入演示 | `https://LeonhardtHUST.github.io/designElectronics/embed/demo.html` |
+| 中文首页 | `https://LeonhardtHUST.github.io/ProtoVirtuo/` |
+| 中文兼容入口 | `https://LeonhardtHUST.github.io/ProtoVirtuo/zh/` |
+| 完整英文文档 | `https://LeonhardtHUST.github.io/ProtoVirtuo/en/` |
+| 网页编辑器 | `https://LeonhardtHUST.github.io/ProtoVirtuo/app/` |
+| 嵌入预览 | `https://LeonhardtHUST.github.io/ProtoVirtuo/embed/#example=4&view=breadboard&sim=1` |
+| 嵌入演示 | `https://LeonhardtHUST.github.io/ProtoVirtuo/embed/demo.html` |
 
 项目 basePath 是 `/designElectronics/`，不是域名根目录。页面图片、编辑器和 loader 使用相对地址；embed 通过 `../app/` 加载同一套 WASM。完整英文文档移至 `en/` 后仍可使用原有标签页、示例选择、主题、图片放大与分享示例。
 
@@ -45,18 +45,18 @@
 以下命令仅供管理员主动执行；需要已安装并登录 `gh`，且当前身份具有相应权限。先读后写，不要对上游仓库执行。
 
 ```sh
-gh api repos/LeonhardtHUST/designElectronics/pages
-gh workflow view pages.yml --repo LeonhardtHUST/designElectronics
+gh api repos/LeonhardtHUST/ProtoVirtuo/pages
+gh workflow view pages.yml --repo LeonhardtHUST/ProtoVirtuo
 
 # 仅当 Pages 尚未创建（GET 返回 404）时创建 Actions 模式
-gh api --method POST repos/LeonhardtHUST/designElectronics/pages -f build_type=workflow
+gh api --method POST repos/LeonhardtHUST/ProtoVirtuo/pages -f build_type=workflow
 
 # 已存在但来源不正确时更新，而不是再次 POST
-gh api --method PUT repos/LeonhardtHUST/designElectronics/pages -f build_type=workflow
+gh api --method PUT repos/LeonhardtHUST/ProtoVirtuo/pages -f build_type=workflow
 
-gh workflow enable pages.yml --repo LeonhardtHUST/designElectronics
-gh workflow run pages.yml --repo LeonhardtHUST/designElectronics --ref main
-gh run list --repo LeonhardtHUST/designElectronics --workflow pages.yml
+gh workflow enable pages.yml --repo LeonhardtHUST/ProtoVirtuo
+gh workflow run pages.yml --repo LeonhardtHUST/ProtoVirtuo --ref main
+gh run list --repo LeonhardtHUST/ProtoVirtuo --workflow pages.yml
 ```
 
 `404` 也可能表示当前身份无权限；请先确认身份和仓库访问权限。运行命令不会提交或推送本地文件。仓库 About 的 Website 如仍指向上游站点，应在本分支设置中改为本分支预期地址，但不能据此推断已部署成功。
