@@ -98,7 +98,7 @@ No **P0** (data loss, silent corruption, protocol incompatibility, crash) was fo
 
 | Item | Reason |
 | --- | --- |
-| Windows/macOS/Android/iOS **runtime UI** | CI now builds all five platforms, but no device or desktop UI automation exists here; Windows was smoke-tested on the real host (self-test + MCP + legacy open), macOS/iOS/Android remain compile-only |
+| Windows/macOS/Android/iOS **runtime UI** | **Owner decision:** accepted as a permanent PARTIAL tradeoff (2026-12-07) and not to be re-raised. CI builds all five platforms; Windows was smoke-tested on the real host (self-test + MCP + `.pvt`/legacy), macOS/iOS/Android remain compile-only |
 | Web CI artifact parity with local Emscripten | CI and Pages now build and deploy (`pages.yml`), but the CI Emscripten version differs from the local 7.0.3 used for the Web test suite; the deployed page was checked only by HTTP 200, not by the browser suite |
 | Firefox/Safari and true private mode | Headless Chromium only; private mode simulated with a storage failpoint |
 | `--spice-xcheck` | No `libngspice` on the host; the backend reports `error` and circuits are skipped |
