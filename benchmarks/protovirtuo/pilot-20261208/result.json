@@ -1,0 +1,373 @@
+{
+  "schema_version": 1,
+  "pilot": "single authorized model-evaluation sample (NOT a full A18 evaluation)",
+  "run_id": "pilot-20261208",
+  "task": "P01-blink-simulate-save",
+  "track": "product",
+  "split": "dev",
+  "route": "dsh-opencode-go/deepseek-v4.1-flash",
+  "reasoning": "high",
+  "status": "PASS",
+  "wall_seconds": 0.799,
+  "step_count": 6,
+  "mcp_calls": 7,
+  "mcp_call_budget": 30,
+  "wall_budget_seconds": 600.0,
+  "tool_errors": 0,
+  "stop_reason": null,
+  "cost": "unknown (no token metering exposed)",
+  "assertions": [
+    {
+      "id": "open-ok",
+      "step": "s1",
+      "description": "open_design succeeds on the native fixture",
+      "path": "$.isError",
+      "op": "eq",
+      "expected": false,
+      "passed": true,
+      "detail": {
+        "actual": false,
+        "expected": false
+      }
+    },
+    {
+      "id": "open-parts",
+      "step": "s1",
+      "description": "the example holds seven parts",
+      "path": "$.json.parts.length",
+      "op": "eq",
+      "expected": 7,
+      "passed": true,
+      "detail": {
+        "actual": 7,
+        "expected": 7
+      }
+    },
+    {
+      "id": "open-nets",
+      "step": "s1",
+      "description": "the example has three nets",
+      "path": "$.json.nets.length",
+      "op": "eq",
+      "expected": 3,
+      "passed": true,
+      "detail": {
+        "actual": 3,
+        "expected": 3
+      }
+    },
+    {
+      "id": "design-parts",
+      "step": "s2",
+      "description": "get_design reports seven parts",
+      "path": "$.json.parts.length",
+      "op": "eq",
+      "expected": 7,
+      "passed": true,
+      "detail": {
+        "actual": 7,
+        "expected": 7
+      }
+    },
+    {
+      "id": "design-nets",
+      "step": "s2",
+      "description": "get_design reports three nets",
+      "path": "$.json.nets.length",
+      "op": "eq",
+      "expected": 3,
+      "passed": true,
+      "detail": {
+        "actual": 3,
+        "expected": 3
+      }
+    },
+    {
+      "id": "breadboard-routed",
+      "step": "s2",
+      "description": "all three breadboard connections are physically routed",
+      "path": "$.json.routing.breadboard.routed",
+      "op": "eq",
+      "expected": 3,
+      "passed": true,
+      "detail": {
+        "actual": 3,
+        "expected": 3
+      }
+    },
+    {
+      "id": "pcb-unrouted",
+      "step": "s2",
+      "description": "the PCB layer still has its three unrouted connections",
+      "path": "$.json.routing.pcb.connectionsToRoute",
+      "op": "eq",
+      "expected": 3,
+      "passed": true,
+      "detail": {
+        "actual": 3,
+        "expected": 3
+      }
+    },
+    {
+      "id": "sim-status",
+      "step": "s3",
+      "description": "the simulator runs the circuit",
+      "path": "$.json.status",
+      "op": "eq",
+      "expected": "sim.simulating",
+      "passed": true,
+      "detail": {
+        "actual": "sim.simulating",
+        "expected": "sim.simulating"
+      }
+    },
+    {
+      "id": "led-on",
+      "step": "s3",
+      "description": "the Arduino sketch lights LED1",
+      "path": "$.json.ledBrightness.LED1",
+      "op": "gte",
+      "expected": 0.5,
+      "passed": true,
+      "detail": {
+        "actual": 0.7200000286102295,
+        "min": 0.5
+      }
+    },
+    {
+      "id": "net-voltage",
+      "step": "s3",
+      "description": "the D13 node is driven to a high level",
+      "path": "$.json.netVoltages.N19",
+      "op": "gte",
+      "expected": 4.0,
+      "passed": true,
+      "detail": {
+        "actual": 4.731,
+        "min": 4.0
+      }
+    },
+    {
+      "id": "ground-zero",
+      "step": "s3",
+      "description": "the ground net is 0 V",
+      "path": "$.json.netVoltages.GND",
+      "op": "eq",
+      "expected": 0,
+      "passed": true,
+      "detail": {
+        "actual": 0,
+        "expected": 0
+      }
+    },
+    {
+      "id": "save-version",
+      "step": "s4",
+      "description": "a fresh path produces the first saved version",
+      "path": "$.json.version",
+      "op": "eq",
+      "expected": 1,
+      "passed": true,
+      "detail": {
+        "actual": 1,
+        "expected": 1
+      }
+    },
+    {
+      "id": "save-changes",
+      "step": "s4",
+      "description": "the version note counts all seven parts",
+      "path": "$.json.changes",
+      "op": "contains",
+      "expected": "7 parts",
+      "passed": true,
+      "detail": {
+        "actual": "First version · 7 parts",
+        "needle": "7 parts"
+      }
+    },
+    {
+      "id": "save-artifact",
+      "step": "s4",
+      "description": "save_design wrote a non-empty .dez file",
+      "path": "$.json.saved",
+      "op": "file_exists",
+      "expected": "<cross-step>",
+      "passed": true,
+      "detail": {
+        "resolved": "/tmp/pv-pilot-P01-17vkqzyh/P01-blink.dez",
+        "bytes": 107186
+      }
+    },
+    {
+      "id": "save-size",
+      "step": "s4",
+      "description": "the artifact embeds the full library so it reopens offline",
+      "path": "$.json.saved",
+      "op": "file_min_bytes",
+      "expected": 1000,
+      "passed": true,
+      "detail": {
+        "resolved": "/tmp/pv-pilot-P01-17vkqzyh/P01-blink.dez",
+        "bytes": 107186,
+        "min_bytes": 1000
+      }
+    },
+    {
+      "id": "reopen-parts",
+      "step": "s5",
+      "description": "the saved file reopens with seven parts",
+      "path": "$.json.parts.length",
+      "op": "eq",
+      "expected": 7,
+      "passed": true,
+      "detail": {
+        "actual": 7,
+        "expected": 7
+      }
+    },
+    {
+      "id": "reopen-path",
+      "step": "s6",
+      "description": "get_design reports the reopened artifact path",
+      "path": "$.json.path",
+      "op": "equals_step",
+      "expected": "<cross-step>",
+      "passed": true,
+      "detail": {
+        "left": "/tmp/pv-pilot-P01-17vkqzyh/P01-blink.dez",
+        "right": "/tmp/pv-pilot-P01-17vkqzyh/P01-blink.dez"
+      }
+    }
+  ],
+  "assertion_summary": {
+    "passed": 17,
+    "total": 17
+  },
+  "required_behaviour": {
+    "1_open_reports_7_parts_3_nets": {
+      "passed": true,
+      "assertions": [
+        {
+          "id": "open-ok",
+          "passed": true
+        },
+        {
+          "id": "open-parts",
+          "passed": true
+        },
+        {
+          "id": "open-nets",
+          "passed": true
+        }
+      ]
+    },
+    "2_simulate_led1_bright": {
+      "passed": true,
+      "assertions": [
+        {
+          "id": "sim-status",
+          "passed": true
+        },
+        {
+          "id": "led-on",
+          "passed": true
+        }
+      ]
+    },
+    "3_save_and_reopen_7_parts_3_nets": {
+      "passed": true,
+      "assertions": [
+        {
+          "id": "save-artifact",
+          "passed": true
+        },
+        {
+          "id": "save-size",
+          "passed": true
+        },
+        {
+          "id": "reopen-parts",
+          "passed": true
+        },
+        {
+          "id": "reopen-path",
+          "passed": true
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "step": "s1",
+      "tool": "open_design",
+      "arguments": {
+        "path": "/root/Projects/GitHub/designElectronics/benchmarks/protovirtuo/fixtures/projects/arduino-blink.dez"
+      },
+      "seconds": 0.2428,
+      "isError": false
+    },
+    {
+      "step": "s2",
+      "tool": "get_design",
+      "arguments": {},
+      "seconds": 0.0089,
+      "isError": false
+    },
+    {
+      "step": "s3",
+      "tool": "simulate",
+      "arguments": {},
+      "seconds": 0.1012,
+      "isError": false
+    },
+    {
+      "step": "s4",
+      "tool": "save_design",
+      "arguments": {
+        "path": "/tmp/pv-pilot-P01-17vkqzyh/P01-blink.dez",
+        "message": "P01 pilot save"
+      },
+      "seconds": 0.0969,
+      "isError": false
+    },
+    {
+      "step": "s5",
+      "tool": "open_design",
+      "arguments": {
+        "path": "/tmp/pv-pilot-P01-17vkqzyh/P01-blink.dez"
+      },
+      "seconds": 0.2844,
+      "isError": false
+    },
+    {
+      "step": "s6",
+      "tool": "get_design",
+      "arguments": {},
+      "seconds": 0.0069,
+      "isError": false
+    }
+  ],
+  "commands": [
+    "cd /root/Projects/GitHub/designElectronics",
+    "/usr/bin/python3 -B benchmarks/protovirtuo/pilot-20261208/run_pilot.py",
+    "/root/Projects/GitHub/designElectronics/.agents/build/pv-1.0/ProtoVirtuo --mcp --standalone   # spawned by tests/harness/mcp_stdio_client.py"
+  ],
+  "environment": {
+    "binary": "/root/Projects/GitHub/designElectronics/.agents/build/pv-1.0/ProtoVirtuo",
+    "binary_sha256": "5d995ad5ecc6ecd1fa7bf23968821c2deaac0e0c55a71570ba24c15f955dba31",
+    "preregistration_pinned_binary_sha256": "493a249f5e989845e5fbc61c1ffee0b3a89de0850322edbb0190472c123d8697",
+    "binary_matches_preregistration": false,
+    "binary_mismatch_note": "The pilot brief pins the pv-1.0 ProtoVirtuo build; the preregistration pinned the designElectronics pv-integration build. Per PREREGISTRATION.md §11 this is a provenance warning, not a failure.",
+    "fixture": "benchmarks/protovirtuo/fixtures/projects/arduino-blink.dez",
+    "fixture_sha256": "522773e6533a81b1be7198b3dd6077340e5bf768dc79b60ab07d3ca7ba2b79d1",
+    "task_manifest_sha256": "ffc7f8c5ae5ea07a102067872bf41dc74d7c5e98764b84a729d89dfbbb58e86f",
+    "preregistration_sha256": "4a06874c265c2be557ede887217bffa0a2f576284ff11147aa8c387e0fad62c2",
+    "protocol_version": "2025-06-18",
+    "scratch_root": "/tmp/pv-pilot-P01-17vkqzyh",
+    "host": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+    "python": "3.12.3"
+  },
+  "leakage_note": "P01 is in the dev split; its manifest and transcript are public by preregistration §6. The pilot brief additionally required reading tasks/P01-blink-simulate-save.json before acting, so this sample is not a blind held-out score.",
+  "transcript": "benchmarks/protovirtuo/pilot-20261208/transcript.jsonl"
+}
