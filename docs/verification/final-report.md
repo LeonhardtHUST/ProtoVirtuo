@@ -1,6 +1,6 @@
 # ProtoVirtuo final report (T19)
 
-Status: **released as `v0.9.0` and then `v0.9.1` under explicit owner authorization.** The repository was
+Status: **released as `v1.0.0` (and previously `v0.9.0`/`v0.9.1`) under explicit owner authorization; the 1.0 source rename is complete.** The repository was
 renamed to `LeonhardtHUST/ProtoVirtuo`, `main` was fast-forwarded to the integrated tree, GitHub
 Pages now serves the new path, and the GitHub Release `v0.9.0` publishes the three platform
 packages. Release evidence: [release.json](../../../../evidence/protovirtuo/t19-release-Azhi/release.json), [URL checks](../../../../evidence/protovirtuo/t19-release-Azhi/urls.txt),
@@ -65,7 +65,7 @@ after the repository rename.
 | G3 | PASS (scoped, WSL2) | Both bundles: atomic import, exact closure, isolated insertion |
 | G4 | PARTIAL | The committed `tests/gui` suite drives **eight** scenarios through real XTEST input and real X11 capture (8/8 twice), including resource export/default-template (`s8`), two-insert undo/redo (`s7`), both bundles, failure paths and a GUI/MCP diagnostics parity test; the CI gate runs it ([log](../../../../evidence/protovirtuo/g4-export-ni7P/gui.log), [report](../../../../evidence/protovirtuo/g4-export-ni7P/report.json)). Still open: placement/settings GUI paths beyond the covered ones, the source-level rename (binary/bundle ids/`serverInfo`), and the two commit orchestrations. |
 | G5 | NOT RUN | Needs cross-platform fault/recovery and the full legacy migration; only WSL2 Linux + Web/WASM were executed |
-| G6 | PARTIAL | Released `v0.9.0` with the three platform packages, repository rename, Pages migration (`/ProtoVirtuo/` 200s), release notes and a downloaded-asset self-test; only the Dependabot updater run evidence is pending (weekly schedule, alerts disabled) |
+| G6 | PARTIAL | `v1.0.0` release with macOS/Windows/Linux assets, the authorized repository/Pages rename, release notes and a downloaded-asset self-test are all live; only Dependabot's scheduled updater run evidence remains pending |
 
 G2/G3 scope is explicit: they are met on WSL2 Linux with the assembled product, not on the other
 platforms or through a CI-built artifact.
