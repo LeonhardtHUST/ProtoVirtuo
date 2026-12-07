@@ -4,6 +4,15 @@
 
 📖 **中文站点：** https://leonhardthust.github.io/ProtoVirtuo/ · 🌐 **网页编辑器：** https://leonhardthust.github.io/ProtoVirtuo/app/
 
+## 1.0.0 更新
+
+- **正式更名 ProtoVirtuo 1.0。** 可执行文件、macOS 应用包、Windows 程序、MCP `serverInfo`、用户数据目录都改为 ProtoVirtuo；旧 `designElectronics` 数据目录在首次启动时自动复制到新目录（不删除旧目录），旧版 bridge 客户端仍可连接。
+- **新的 `.pvt` 工程格式入口。** 保存默认使用 `.pvt`，`.dez` 继续可读可写；旧工程与旧构建之间的兼容边界保持不变。
+- **Fritzing 导入。** `.fzpz`（zip + SVG）解析为原生零件，可借用面包板外观并加入零件库；`.dezpart` 含 MESH 时写版本 3（旧构建明确拒绝）。
+- **派生组件与 MESH。** 文档可携带 `variant.kind="derived"` 的文档专用组件；资源/画布支持三角网格图元；含派生或 MESH 的工程写文件版本 5。
+- **MCP 与 AI。** `look` 返回三视图 PNG，`measure` 随时间采集信号，`list_parts` 支持同义词检索，活规格（living specs）可保存并自动复检。
+- **体验与修复。** GUI 撤销/重做改走文档 CAS（版本单调）；仓库自带 `examples/*.dez` 重新导出；MCP 回放握手加固；CI 固定 SDL 3.4.22 / SDL_ttf 3.2.2 并加入五平台与 Xvfb GUI 门禁。
+
 ## 0.9.1 更新
 
 - **Fritzing 导入。** 新增 `--import-fritzing` 与菜单入口：`.fzpz`（zip + SVG）解析为原生零件，缺少面包板外观时可借用现有面包板外观；可把导入结果加入零件库，`.dezpart` 含 MESH 时写版本 3（旧构建明确拒绝），CLI 会打印解析 warning。
