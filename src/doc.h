@@ -18,7 +18,7 @@ constexpr int kFileVersion = pv::kProjectVersion;
 // resource it is about to bind into a design).
 pv::ResourceValidationOptions documentResourceOptions();
 constexpr const char* kFileExt = ".dez";
-constexpr const char* kAppVersion = "0.9.0";
+constexpr const char* kAppVersion = "0.9.1";
 
 // A user-given name on one pin. Pins that carry the same name are one net even
 // without a wire between them — a schematic-style net label. Names are matched
