@@ -56,7 +56,7 @@ Line numbers are for the post-edit files at this commit.
 | `README.zh-CN.md` | H1 "designElectronics 中文入口" → "ProtoVirtuo 中文入口" plus a note | Compatibility entry page. Links unchanged. |
 | `docs/BUILDING.md` | H1, release-tag example message, iOS "Files app under *designElectronics*", "launches designElectronics", new "Compatibility and migration status" section | Docs describe the product; binary/bundle paths and application ids stay as-is on purpose. |
 | `docs/PAGES.md` | New "品牌与迁移状态" note | Pages guide keeps every repository, domain and basePath string; only the product name is stated as ProtoVirtuo. |
-| `docs/en/index.html` | `<title>`, `og:site_name`, `og:title`, `og:image:alt`, `twitter:title`, nav brand, app heading/iframe title, prose brand mentions, footer brand, `document.title` JS (19 string edits total) | Documentation site display text. All `LeonhardtHUST.github.io/designElectronics/…` URLs, download filenames, `designElectronics.app|.exe|.js|.wasm|.data`, the `format: designElectronics` example and the MCP config key are unchanged. |
+| `docs/en/index.html` | `<title>`, `og:site_name`, `og:title`, `og:image:alt`, `twitter:title`, nav brand, app heading/iframe title, prose brand mentions, footer brand, `document.title` JS (19 string edits total) | Documentation site display text. At that time all URLs, download filenames, `designElectronics.app|.exe|.js|.wasm|.data`, the `format: designElectronics` example and the MCP config key were intentionally unchanged; the 1.0 source rename later updated the executable/bundle/web names and kept the rest (§3.1). |
 | `docs/zh/index.html` | `<title>`, nav brand | Same rule: display text only; canonical/hreflang/release/Pages URLs untouched. |
 | `docs/BRAND_RENAME.md` | New file (this one) | The inventory deliverable itself. |
 
@@ -93,8 +93,8 @@ legacy path.
 | 23 frozen legacy tool names: `list_parts`, `get_part_info`, `add_part`, `move_part`, `remove_part`, `connect`, `remove_wire`, `place_on_breadboard`, `simulate`, `autoroute`, `run_drc`, `export`, `get_design`, `new_design`, `open_design`, `save_design`, `load_example`, `set_part_properties`, `list_part_models`, `get_part_model`, `import_part_model`, `export_part_model`, `delete_part_model` | handlers in `src/mcp.cpp`; spec table `src/mcp/mcp_schemas.h` ("the frozen 23 names") | Existing MCP clients, prompts and tests call these exact names. T14B added `catalog_bundle_analyze|build|export|install|uninstall_plan`, `assembly_bundle_capture|insert`, `library_list|get|export|validate|plan_import|commit_import|remove`, `get_library_settings`, `set_library_settings`, `undo_transaction`, `redo_transaction`, `analyze_placement` — additive only, never renames. |
 | `protocolVersion: "2025-06-18"` | `src/mcp.cpp:55` (`kProtocolVersion`) | The only revision the server advertises. Negotiation is frozen by T03. |
 | JSON-RPC fields `jsonrpc`, `id`, `method`, `params`, `result`, `error`, `initialize`, `tools/list`, `tools/call`, `notifications/…` | `src/mcp.cpp` envelope | Standard MCP wire format. |
-| `serverInfo.name: "designElectronics"` | `src/mcp.cpp:1314` | **Still old.** This is a client-visible identity string. Changing it is a code change with a compatibility window (clients key caches/logs by it); T15 requests the owner coordinate it with the MCP doc and `docs/MCP.md`. It is *not* renamed from here. |
-| `hello` response field `app == "designElectronics"` | `src/live.cpp:233` | Bridge identity check. If the app renamed one side without the other, `--mcp` would refuse to attach. Must change atomically in app + client. |
+| `serverInfo.name` | `src/mcp.cpp` | **Renamed to `ProtoVirtuo` in 1.0**; clients that key caches by the old name get a one-release compatibility window via the bridge accepting the legacy identity. |
+| Bridge `hello` `app` identity | `src/live.cpp` | 1.0 sends `ProtoVirtuo` and still accepts the legacy `designElectronics` value from 0.x clients, so mixed versions keep attaching. |
 | live-bridge record fields: `protocol`, `pid`, `port`, `token`, `version`, `exe`, `startedAt`, `focusAt`, `target{instance_id, document_uid, epoch, revision}` | `src/live.cpp:66-88`; `src/live.h:13` (`kBridgeProtocol = 1`) | On-disk record written under the preferences dir; bumping `protocol` or renaming fields breaks old clients. |
 | `PV_DOCUMENT_OPERATIONS_DIR`, `DE_LIVE_DIR` | `src/mcp.cpp:227`, `src/agent.cpp:260`, `src/live.cpp:124` | Test/portable overrides that already exist in CI scripts. |
 
@@ -126,7 +126,7 @@ change owned by the source owner, and the precedence rule must be documented
 
 | Item | Evidence | Why it stays |
 | --- | --- | --- |
-| `SDL_GetPrefPath("designElectronics", "designElectronics")` | `src/app.cpp:37,172,662`, `src/settings.cpp:16`, `src/live.cpp:126`, `src/history.cpp:29` | Per-OS user data root. Renaming it loses `config.toml`, history, autosave and the live records of every existing install. A migration (copy + marker) is required first — plan §2 — and is out of scope here. |
+| Preference/data root | `src/appdata.*`, `src/app.cpp` | **Renamed to `ProtoVirtuo` in 1.0** with a bounded first-start copy from the legacy `designElectronics` root; the old tree is never deleted or overwritten. |
 | `config.toml`, `config.toml.bak`, `settings.json`, `settings.json.bak` | `src/settings.cpp:32-35` | Preferences file names; `settings.json` is the legacy migration input. |
 | `autosave.dez` | `src/storage/app_paths.cpp:92` | Crash-recovery file. |
 | `history/`, `parts/`, `templates/`, `bundles/`, `data/` | `src/storage/app_paths.cpp:65-68,91-94` | Data-root layout. |
@@ -137,13 +137,13 @@ change owned by the source owner, and the precedence rule must be documented
 
 | Identifier | Evidence | Why it stays |
 | --- | --- | --- |
-| `project(designElectronics …)` / target `designElectronics` | `CMakeLists.txt:2,233,234` | Build target and binary name; renaming is a CMake/source change owned by the integrator (acceptance: "CMake/核心源码改名由owner集成"). |
+| CMake project / target / binary | `CMakeLists.txt` | **Renamed to `ProtoVirtuo` (1.0.0)** in the build, macOS bundle and Windows executable; release asset filenames stay `designElectronics-*` for link compatibility. |
 | `MACOSX_BUNDLE_GUI_IDENTIFIER org.designelectronics.app` | `CMakeLists.txt:417`; app metadata `src/app.cpp:26` | Bundle/application id. Changing it changes macOS/iOS sandbox and preferences identity. |
 | `org.designelectronics.project`, `org.designelectronics.part` | `platform/apple/Info.plist.in` (`UTTypeIdentifier`, `LSItemContentTypes`) | Exported UTI identifiers; changing them can orphan file associations. |
 | `application/x-designelectronics`, `application/x-designelectronics-part` | `platform/linux/designelectronics-mime.xml` | MIME type ids used by desktop file associations and `MimeType=` in the `.desktop` file. |
 | Gradle `applicationId "org.designelectronics.app"`, shared library `main` | `docs/BUILDING.md` §Android | Android package identity and SDL entry contract. |
 | `.dez` / `.dezpart` extensions | `src/doc.h:16`, `platform/*` | File format identity; old files must keep opening. |
-| Web artifacts `designElectronics.js/.wasm/.data` | `CMakeLists.txt:422`, `.gitignore` (web build output), `.github/workflows/pages.yml` | Pages loader and CI copy step; renaming requires the coordinated T16 loader change. |
+| Web artifacts | `CMakeLists.txt`, `.gitignore`, `.github/workflows/pages.yml`, `docs/app/loader.js` | **Renamed to `ProtoVirtuo.js/.wasm/.data` in 1.0**; the loader and Pages copy step were updated together. |
 | Download assets `designElectronics-macOS.zip`, `-Windows-x64.zip`, `-Linux-x86_64.tar.gz` | `.github/workflows/build.yml` matrix, readmes | Release asset URLs are quoted in readmes and external links. |
 | Linux icon name `designelectronics` | `.desktop` `Icon=`, `CMakeLists.txt:441-442` (`RENAME designelectronics.png/.svg`) | Installed icon file names referenced by the `.desktop` file. |
 
@@ -175,14 +175,14 @@ the pre-migration inventory retained as the migration record.
 
 | Item | Current value | Migration note |
 | --- | --- | --- |
-| GitHub repository name | `LeonhardtHUST/designElectronics` | Rename plus redirects; plan says the final maintenance step. Cannot be done from a worktree. |
-| Repository/Pages URLs | `https://LeonhardtHUST.github.io/designElectronics/`, `/en/`, `/zh/`, `/app/`, `/embed/` | GitHub Pages URLs do **not** auto-redirect on repository rename. Need a custom domain, or an old-site redirect that preserves query/fragment (share links carry the design in the fragment). |
-| Project basePath | `/designElectronics/` | Tied to the Pages URL; loader uses relative paths (`docs/app/loader.js`, `docs/embed`) — renaming the project path requires loader/CI coordination (T16). |
+| GitHub repository name | **`LeonhardtHUST/ProtoVirtuo`** (renamed 2026-12-06) | Old URLs redirect; Pages uses `/ProtoVirtuo/`. |
+| Repository/Pages URLs | **`https://LeonhardtHUST.github.io/ProtoVirtuo/`**, `/en/`, `/zh/`, `/app/`, `/embed/` | Migrated with the repository rename; old Pages paths do not auto-redirect, so external links should be updated. |
+| Project basePath | `/ProtoVirtuo/` | Migrated with the repository rename; the loader keeps using relative paths. |
 | Release asset filenames/URLs | `designElectronics-macOS.zip`, `designElectronics-Windows-x64.zip`, `designElectronics-Linux-x86_64.tar.gz` | Historical release URLs would 404 after rename; keep the filenames or publish redirect notes. |
-| Web build artifacts + loader | `designElectronics.js/.wasm/.data`, `docs/app/`, `docs/embed/`, `.gitignore`, `pages.yml` build loop | Coordinated source+CI+loader rename (T16). |
-| Executable / bundle / app display in code | `build/ProtoVirtuo`, `build/ProtoVirtuo.app`, `designElectronics.exe`, window title `src/app.cpp:81`, About `src/app.cpp:917`, `SDL_SetAppMetadata` `src/app.cpp:26` | CMake/source rename; owner integrates. This slice only changed the *launcher display* strings. |
+| Web build artifacts + loader | `ProtoVirtuo.js/.wasm/.data`, `docs/app/`, `docs/embed/`, `.gitignore`, `pages.yml` build loop | Renamed together in 1.0; verified by a local Web build and Pages HTTP 200 checks. |
+| Executable / bundle / app display in code | `build/ProtoVirtuo`, `build/ProtoVirtuo.app`, `ProtoVirtuo.exe`, window title/About/`SDL_SetAppMetadata` | Renamed in 1.0 together with the MCP `serverInfo` name. |
 | New app id `io.github.leonhardthust.protovirtuo` (proposed) | not implemented | Plan says T01 freezes the id and the platform owner validates install/file association. Do not rename bundle ids ad hoc. |
-| MCP `serverInfo.name`, bridge `app` identity, generated `mcp.json` server key | `designElectronics` (`src/mcp.cpp:1314`, `src/live.cpp:233`, `src/agent.cpp:634`) | Atomic app+client change; see §3.2. |
+| MCP `serverInfo.name`, bridge `app` identity, generated `mcp.json` server key | `ProtoVirtuo` (bridge accepts legacy `designElectronics`) | Atomic app+client change in 1.0; see §3.2. |
 | i18n display strings (`i18n/en.json`, `i18n/zh-CN.json`, 11 keys per language) | e.g. `menu.help.about`, `filter.project`, `about.fork` | Source-owned; `tools/i18n_check.py --strict` must stay green. Not in this lease. |
 | Gerber comment / release notes / CLA / upstream docs | `src/export.cpp:174`, `.github/release-notes.md`, `CLA.md`, `docs/MCP.md`, `docs/FILE_FORMAT.md`, `docs/index.html` | Out of lease or identity/attribution; owner follow-ups. `docs/index.html` (root Chinese homepage) is deliberately untouched here (see §7). |
 | `git remote`, tags, `gh release`, Pages settings | — | Forbidden in this slice; require separate authorization. |
@@ -198,7 +198,7 @@ in the embedded `CREDITS.md`.
 | Original author and copyright | `LICENSE`: `Copyright (c) 2026 Nesara Hippla`; `THIRD_PARTY_NOTICES.md:16-18` | Keep verbatim; the fork does not replace the original copyright. |
 | MIT licence | `LICENSE` (project code), `THIRD_PARTY_NOTICES.md` §Project | Keep; do not relicense. |
 | Upstream repository | `CREDITS.md`: `rORrEtboLt/designElectronics`; `README*.md`; `docs/*/index.html` note | Keep the upstream name and URL as attribution, not as the local brand. |
-| Fork repository identity | `CREDITS.md`, `README*.md`: `LeonhardtHUST/designElectronics` | Stays until the authorized remote rename; docs must not claim the new repo exists. |
+| Fork repository identity | `CREDITS.md`, `README*.md`: `LeonhardtHUST/ProtoVirtuo` | Updated after the authorized rename; upstream attribution stays `rORrEtboLt/designElectronics`. |
 | Contribution terms | `CLA.md` ("Thank you for contributing to designElectronics"), `.github/workflows/cla.yml` (`path-to-document` upstream URL, allowlist) | Legal text and bot config; out of scope and must not be rewritten casually. |
 | Product Hunt campaign | `docs/en/index.html` badge: `producthunt.com/products/designelectronics`, `badge-designelectronics`, `alt="designElectronics logo"` | External historical campaign asset; keep (URL slug is not ours to rename). |
 | Third-party components | `THIRD_PARTY_NOTICES.md`: SDL3 (zlib), SDL3_ttf (zlib), libwebp (BSD-3), stb (MIT selected), NanoSVG (zlib + AGG/canvg notices), minih264/minimp4 (CC0) | Keep every author, licence and derivation-chain notice. |
@@ -279,7 +279,7 @@ PY
 $ python3  # desktop entry assertions
 # PASS Type=Application
 # PASS Name=ProtoVirtuo
-# PASS Exec still designElectronics
+# PASS Exec is ProtoVirtuo
 # PASS Icon unchanged
 # PASS MimeType unchanged
 ```

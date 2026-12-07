@@ -197,8 +197,8 @@ The project format is version 3 (parts gained an optional `group`); version 1 an
 
 These builds aren't code-signed yet, so your system will ask before opening them the first time.
 
-- **macOS:** unzip, move `designElectronics.app` to Applications, then **right-click ▸ Open ▸ Open**. If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /Applications/designElectronics.app` once.
-- **Windows:** unzip and run `designElectronics.exe`. If SmartScreen appears, click **More info ▸ Run anyway**. Keep the `assets` folder next to the exe.
+- **macOS:** unzip, move `ProtoVirtuo.app` to Applications, then **right-click ▸ Open ▸ Open**. If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /Applications/ProtoVirtuo.app` once.
+- **Windows:** unzip and run `ProtoVirtuo.exe`. If SmartScreen appears, click **More info ▸ Run anyway**. Keep the `assets` folder next to the exe.
 - **Linux:** `tar xzf designElectronics-Linux-x86_64.tar.gz && ./designElectronics/designElectronics`.
 
 Start with **File ▸ Examples** (555 blinker, ESP32 blink, Raspberry Pi LED…) or the [quick start](https://leonhardthust.github.io/ProtoVirtuo/#quickstart).
