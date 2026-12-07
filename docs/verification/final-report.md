@@ -107,7 +107,7 @@ No **P0** (data loss, silent corruption, protocol incompatibility, crash) was fo
 | `tests/gui/**` pointer suite at final head | Suite does not exist; T13/T17 interaction evidence comes from the private Xvfb harness |
 | Dependabot "real updater" run | Config is on `main`, but the weekly schedule has not produced a run yet and alerts are disabled; a real updater parse/PR/CI record is still pending ([dependabot.yml](../../.github/dependabot.yml)) |
 | Updater activation (app auto-update) | Not applicable: the product has no auto-updater implementation; the plan's "updater" is the Dependabot Actions updater above |
-| A18 model pilot, token/cost/quality comparison | No separate model budget authorization; the AU reference is already exceeded; recorded as NOT_RUN |
+| A18 model pilot, token/cost/quality comparison | **Explicit gap:** the owner marked the model-evaluation budget as missing; no paid model-run authorization was granted, so the no-model benchmark stays the only evidence and nothing is claimed |
 | Two-instance/three-view matrix, durable uninstall execution | Not implemented/covered yet |
 
 ## 6. Reproduction
