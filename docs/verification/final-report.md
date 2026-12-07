@@ -98,14 +98,14 @@ No **P0** (data loss, silent corruption, protocol incompatibility, crash) was fo
 
 | Item | Reason |
 | --- | --- |
-| Windows, macOS, Android, iOS builds and UI | No runner, toolchain or device in this environment |
-| Linux CI and Pages/Web CI artifacts | Workflow committed ([`build.yml`](../../.github/workflows/build.yml)) but never executed; Pages pins Emscripten 5.0.7, local evidence used 7.0.3 |
+| Windows/macOS/Android/iOS **runtime UI** | CI now builds all five platforms, but no device or desktop UI automation exists here; Windows was smoke-tested on the real host (self-test + MCP + legacy open), macOS/iOS/Android remain compile-only |
+| Web CI artifact parity with local Emscripten | CI and Pages now build and deploy (`pages.yml`), but the CI Emscripten version differs from the local 7.0.3 used for the Web test suite; the deployed page was checked only by HTTP 200, not by the browser suite |
 | Firefox/Safari and true private mode | Headless Chromium only; private mode simulated with a storage failpoint |
 | `--spice-xcheck` | No `libngspice` on the host; the backend reports `error` and circuits are skipped |
 | Web/cross-platform live bridge | No path executed |
 | GUI clean quit | The XTEST suite ends sessions with SIGTERM (SIGKILL when the unsaved-changes dialog appears); the GUI ready/quit adapter gap is unchanged |
-| `tests/gui/**` pointer suite at final head | Suite does not exist; T13/T17 interaction evidence comes from the private Xvfb harness |
-| Dependabot "real updater" run | Config is on `main`, but the weekly schedule has not produced a run yet and alerts are disabled; a real updater parse/PR/CI record is still pending ([dependabot.yml](../../.github/dependabot.yml)) |
+| G4 remaining GUI paths | `tests/gui/**` exists and runs 8 real-XTEST scenarios; placement/settings persistence paths are still being added (see the g4d work) |
+| Dependabot "real updater" run | Config is on `main` and security updates are enabled, but the weekly version-update schedule has not produced a PR yet; a real updater parse/PR/CI record is still pending ([dependabot.yml](../../.github/dependabot.yml)). CLA `pull_request_target` runs now succeed, so that ops item is closed. |
 | Updater activation (app auto-update) | Not applicable: the product has no auto-updater implementation; the plan's "updater" is the Dependabot Actions updater above |
 | A18 model pilot, token/cost/quality comparison | **Explicit gap:** the owner marked the model-evaluation budget as missing; no paid model-run authorization was granted, so the no-model benchmark stays the only evidence and nothing is claimed |
 | Two-instance/three-view matrix, durable uninstall execution | Not implemented/covered yet |
