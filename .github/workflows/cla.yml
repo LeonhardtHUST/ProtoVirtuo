@@ -24,7 +24,9 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           path-to-signatures: 'signatures/version1/cla.json'
-          path-to-document: 'https://github.com/rORrEtboLt/designElectronics/blob/main/CLA.md'
+          path-to-document: 'https://github.com/LeonhardtHUST/ProtoVirtuo/blob/main/CLA.md'
           # Signatures live on their own unprotected branch, off main.
           branch: 'cla-signatures'
-          allowlist: rORrEtboLt,claude,dependabot[bot],github-actions[bot]
+          # The fork's owner and the upstream author sign once for all their commits;
+          # bots and automation identities are exempt.
+          allowlist: LeonhardtHUST,rORrEtboLt,claude,dependabot[bot],github-actions[bot]
