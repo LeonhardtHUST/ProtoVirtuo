@@ -1,4 +1,5 @@
-// designElectronics — translations. See i18n.h for the model.
+// ProtoVirtuo — translations. See i18n.h for the model.
+#include "appdata.h"
 #include "i18n.h"
 
 #include <SDL3/SDL.h>
@@ -294,11 +295,8 @@ void init(const std::string& force) {
         loadOverrideDir(b + "i18n");
         loadOverrideDir(b + "../Resources/i18n");  // macOS bundle
     }
-    char* pref = SDL_GetPrefPath("designElectronics", "designElectronics");
-    if (pref) {
-        loadOverrideDir(withSlash(pref) + "i18n");
-        SDL_free(pref);
-    }
+    const std::string pref = appdata::prefRoot();
+    if (!pref.empty()) loadOverrideDir(withSlash(pref) + "i18n");
     rebuildLanguageList();
 
     std::string want = force;

@@ -1,4 +1,4 @@
-// designElectronics — net management: names, logical nets made from a pin selection,
+// ProtoVirtuo — net management: names, logical nets made from a pin selection,
 // and the Nets panel.
 //
 // The document stores one name per pin (Document::netLabels). Equal names are one net

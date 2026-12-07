@@ -36,9 +36,9 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release --parallel
 
 # macOS
-open build/designElectronics.app
+open build/ProtoVirtuo.app
 # Linux
-./build/designElectronics
+./build/ProtoVirtuo
 # Windows (PowerShell)
 .\build\Release\designElectronics.exe
 ```
@@ -48,7 +48,7 @@ open build/designElectronics.app
 ### AI 助手（MCP）
 
 ```sh
-claude mcp add designElectronics -- "$PWD/build/designElectronics.app/Contents/MacOS/designElectronics" --mcp
+claude mcp add ProtoVirtuo -- "$PWD/build/ProtoVirtuo.app/Contents/MacOS/designElectronics" --mcp
 ```
 
 Claude Code、Codex、Gemini CLI、Cursor 等客户端可通过 MCP 搜索元件、布线、仿真、自动布线、DRC 和导出。应用开着设计时，`--mcp` 会直接连到那个窗口，改动落在你屏幕上的设计里；没开应用时它用自己的内存设计。详见 [docs/MCP.md](docs/MCP.md)。
@@ -56,7 +56,7 @@ Claude Code、Codex、Gemini CLI、Cursor 等客户端可通过 MCP 搜索元件
 ### 自测
 
 ```sh
-./build/designElectronics --selftest
+./build/ProtoVirtuo --selftest
 ```
 
 ## 使用与功能

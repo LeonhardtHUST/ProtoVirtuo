@@ -36,6 +36,7 @@
 #include <utility>
 #include <vector>
 
+#include "appdata.h"
 #include "commands/assembly_commands.h"
 #include "commands/command_service.h"
 #include "commands/operation_registry.h"
@@ -435,13 +436,12 @@ struct ResourceTools::LibraryAdapter {
     bool ensure(ResourceIssues& issues) {
         if (opened) return available;
         opened = true;
-        char* prefs = SDL_GetPrefPath("designElectronics", "designElectronics");
-        if (!prefs) {
+        const std::string appRoot = appdata::prefRoot();
+        if (appRoot.empty()) {
             unavailableCode = "APP_ROOT_UNAVAILABLE";
             unavailableMessage = "the platform did not provide an application preferences directory";
             return false;
         }
-        const std::unique_ptr<char, decltype(&SDL_free)> prefsPath(prefs, &SDL_free);
         LibraryStoreOptions storeOptions;
         storeOptions.recoveryValidation = defaultOptions();
         auto templates = loadBuiltinTemplates(issues);
@@ -453,7 +453,7 @@ struct ResourceTools::LibraryAdapter {
         }
         storeOptions.builtins = std::move(*templates);
         ResourceIssues openIssues;
-        storage = openAppStorage(std::filesystem::u8path(std::string(prefsPath.get())),
+        storage = openAppStorage(std::filesystem::u8path(appRoot),
                                  AppEnvironment::capture(), storeOptions, {}, openIssues);
         if (!storage) {
             const ValidationReport report = openIssues.report();

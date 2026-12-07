@@ -1,4 +1,4 @@
-// designElectronics — a small TOML subset (see toml.h).
+// ProtoVirtuo — a small TOML subset (see toml.h).
 #include "toml.h"
 
 #include <algorithm>

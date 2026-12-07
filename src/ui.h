@@ -1,4 +1,4 @@
-// designElectronics — small immediate-mode UI toolkit (buttons, fields, menus,
+// ProtoVirtuo — small immediate-mode UI toolkit (buttons, fields, menus,
 // dialogs, scrolling) drawn with Gfx. Works with mouse, touch and keyboard.
 #pragma once
 #include <SDL3/SDL.h>

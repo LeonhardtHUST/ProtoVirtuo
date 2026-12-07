@@ -1,5 +1,9 @@
 cmake_minimum_required(VERSION 3.20)
-project(designElectronics VERSION 0.9.1 LANGUAGES C CXX)
+# Product identity: the binary/app is ProtoVirtuo 1.0.0. The bundle identifier and
+# the release asset filenames deliberately keep their designElectronics values (see
+# docs/BRAND_RENAME.md): the id carries macOS/iOS update and preference identity, and
+# the asset names are quoted by existing download links.
+project(ProtoVirtuo VERSION 1.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -43,6 +47,7 @@ set(DE_SOURCES
   ${DE_PV_ASSEMBLY_SOURCES}
   src/resources/builtin_templates.cpp
   src/main.cpp
+  src/appdata.cpp
   src/app.cpp
   src/canvas.cpp
   src/canvas_anno.cpp
@@ -234,8 +239,8 @@ if(ANDROID)
   add_library(main SHARED ${DE_SOURCES})
   set(DE_TARGET main)
 else()
-  add_executable(designElectronics MACOSX_BUNDLE WIN32 ${DE_SOURCES})
-  set(DE_TARGET designElectronics)
+  add_executable(ProtoVirtuo MACOSX_BUNDLE WIN32 ${DE_SOURCES})
+  set(DE_TARGET ProtoVirtuo)
 endif()
 
 target_include_directories(${DE_TARGET} PRIVATE src
@@ -296,6 +301,13 @@ if(NOT CMAKE_CROSSCOMPILING)
       set_tests_properties(pv_fritzing_import_cli PROPERTIES TIMEOUT 180)
     endif()
 
+    # Data-root migration from the pre-1.0 designElectronics root (src/appdata.*).
+    add_executable(pv_appdata_migration_test tests/appdata/migration.cpp src/appdata.cpp)
+    target_include_directories(pv_appdata_migration_test PRIVATE src)
+    target_link_libraries(pv_appdata_migration_test PRIVATE SDL3::SDL3)
+    add_test(NAME pv_appdata_migration COMMAND pv_appdata_migration_test)
+    set_tests_properties(pv_appdata_migration PROPERTIES TIMEOUT 60)
+
     add_executable(pv_json_roundtrip_test tests/json/roundtrip.cpp src/json.cpp)
     target_include_directories(pv_json_roundtrip_test PRIVATE src)
     add_test(NAME pv_json_roundtrip COMMAND pv_json_roundtrip_test)
@@ -313,7 +325,8 @@ if(NOT CMAKE_CROSSCOMPILING)
     add_executable(pv_resource_adapter_test
       tests/resources/classic_adapter.cpp tests/resources/classic_adapter_no_io.cpp
       src/partmodels.cpp src/partlib.cpp src/partdata.cpp src/catalog.cpp src/packages.cpp
-      src/i18n.cpp src/colorcode.cpp src/toml.cpp src/json.cpp src/resources/resource_validation.cpp)
+      src/i18n.cpp src/colorcode.cpp src/toml.cpp src/json.cpp src/resources/resource_validation.cpp
+      src/appdata.cpp)
     target_include_directories(pv_resource_adapter_test PRIVATE src)
     # partmodels.cpp reaches gfx.h, which includes SDL3_ttf; with a vendored SDL
     # build that header is not on the SDL3 include path.
@@ -433,12 +446,13 @@ if(APPLE)
   set_target_properties(${DE_TARGET} PROPERTIES
     MACOSX_BUNDLE_ICON_FILE AppIcon
     MACOSX_BUNDLE_INFO_PLIST ${CMAKE_SOURCE_DIR}/platform/apple/Info.plist.in
+    # Bundle id frozen for update/preference continuity (docs/BRAND_RENAME.md).
     MACOSX_BUNDLE_GUI_IDENTIFIER org.designelectronics.app
-    MACOSX_BUNDLE_BUNDLE_NAME designElectronics
+    MACOSX_BUNDLE_BUNDLE_NAME ProtoVirtuo
     MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION})
 elseif(EMSCRIPTEN)
-  # Web build: designElectronics.js/.wasm/.data, started by docs/app and docs/embed pages.
+  # Web build: ProtoVirtuo.js/.wasm/.data, started by docs/app and docs/embed pages.
   # INVOKE_RUN=0: the page writes the design into the virtual FS first, then calls callMain(args).
   target_link_options(${DE_TARGET} PRIVATE
     -sALLOW_MEMORY_GROWTH=1 -sFORCE_FILESYSTEM=1 -sINVOKE_RUN=0 -sEXIT_RUNTIME=0
@@ -455,9 +469,9 @@ elseif(NOT ANDROID)
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${DE_NOTICE_FILES} $<TARGET_FILE_DIR:${DE_TARGET}>/)
   install(FILES ${DE_NOTICE_FILES} DESTINATION bin)
   if(UNIX)
-    install(FILES platform/linux/designelectronics.desktop DESTINATION share/applications)
-    install(FILES platform/linux/designelectronics-mime.xml DESTINATION share/mime/packages)
-    install(FILES assets/icon/icon_256.png DESTINATION share/icons/hicolor/256x256/apps RENAME designelectronics.png)
-    install(FILES assets/icon/logo.svg DESTINATION share/icons/hicolor/scalable/apps RENAME designelectronics.svg)
+    install(FILES platform/linux/protovirtuo.desktop DESTINATION share/applications)
+    install(FILES platform/linux/protovirtuo-mime.xml DESTINATION share/mime/packages)
+    install(FILES assets/icon/icon_256.png DESTINATION share/icons/hicolor/256x256/apps RENAME protovirtuo.png)
+    install(FILES assets/icon/logo.svg DESTINATION share/icons/hicolor/scalable/apps RENAME protovirtuo.svg)
   endif()
 endif()

@@ -1,4 +1,5 @@
-// designElectronics — local version history and GitHub sync (see history.h).
+// ProtoVirtuo — local version history and GitHub sync (see history.h).
+#include "appdata.h"
 #include "history.h"
 
 #include <SDL3/SDL.h>
@@ -25,12 +26,7 @@ namespace {
 
 std::string g_root;
 
-std::string prefDir() {
-    char* pref = SDL_GetPrefPath("designElectronics", "designElectronics");
-    std::string p = pref ? pref : "";
-    SDL_free(pref);
-    return p;
-}
+std::string prefDir() { return appdata::prefRoot(); }
 
 std::string joinPath(const std::string& a, const std::string& b) {
     if (a.empty()) return b;
@@ -277,7 +273,7 @@ Response request(const std::string& method, const std::string& pathAndQuery, con
     struct curl_slist* h = nullptr;
     h = curl_slist_append(h, ("Accept: " + accept).c_str());
     h = curl_slist_append(h, "X-GitHub-Api-Version: 2022-11-28");
-    h = curl_slist_append(h, "User-Agent: designElectronics");
+    h = curl_slist_append(h, "User-Agent: ProtoVirtuo");
     if (!token.empty()) h = curl_slist_append(h, ("Authorization: Bearer " + token).c_str());
     if (!body.empty()) h = curl_slist_append(h, "Content-Type: application/json");
     curl_easy_setopt(c, CURLOPT_URL, url.c_str());
@@ -381,7 +377,7 @@ bool ensureRepo(const GitHubSettings& s, const std::string& repo, std::string& e
     body.set("name", name);
     body.set("private", true);
     body.set("auto_init", true);
-    body.set("description", "Electronics designs made with designElectronics");
+    body.set("description", "Electronics designs made with ProtoVirtuo");
     Response c = request("POST", "/user/repos", s.token, body.dump(-1));
     if (c.status != 201) { err = explain(c, "create the private repository " + repo); return false; }
     return true;

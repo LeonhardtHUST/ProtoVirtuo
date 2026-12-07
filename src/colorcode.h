@@ -1,4 +1,4 @@
-// designElectronics — resistor colour code and component marking codes.
+// ProtoVirtuo — resistor colour code and component marking codes.
 //
 // Pure logic, no UI and no SDL: the part generators (partlib.cpp), the colour code
 // calculator tool and the self-test all share it, so the bands drawn on a resistor

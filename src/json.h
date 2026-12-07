@@ -1,4 +1,4 @@
-// designElectronics — tiny self-contained JSON value, parser and writer.
+// ProtoVirtuo — tiny self-contained JSON value, parser and writer.
 #pragma once
 #include <cstdint>
 #include <string>

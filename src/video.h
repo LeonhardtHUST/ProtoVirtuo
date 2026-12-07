@@ -1,4 +1,4 @@
-// designElectronics — video (MP4/H.264) and animated GIF writers for exporting
+// ProtoVirtuo — video (MP4/H.264) and animated GIF writers for exporting
 // a running circuit in social-media formats.
 #pragma once
 #include <cstdint>

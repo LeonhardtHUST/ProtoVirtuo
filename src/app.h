@@ -1,4 +1,4 @@
-// designElectronics — application state, interaction and UI composition.
+// ProtoVirtuo — application state, interaction and UI composition.
 #pragma once
 #include <SDL3/SDL.h>
 
@@ -469,7 +469,7 @@ public:
     // ---- web.cpp: browser build + embeddable viewer ----
     bool embedMode = false;      // <iframe> viewer: canvas + small bar only
     bool readOnly = false;       // no editing (pan, zoom, simulate, press buttons)
-    std::string editorUrl;       // "Open in designElectronics" target (set by the web page)
+    std::string editorUrl;       // "Open in ProtoVirtuo" target (set by the web page)
     void drawEmbedBar();
     void handleViewerKeys();
     void openEmbedSheet();       // Share ▸ Embed in a website…

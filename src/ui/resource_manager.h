@@ -1,4 +1,4 @@
-// designElectronics — the resource manager and the canvas assembly entry (T13).
+// ProtoVirtuo — the resource manager and the canvas assembly entry (T13).
 //
 // One page, opened from the Settings sheet, with two modes:
 //

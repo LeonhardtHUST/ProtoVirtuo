@@ -1,4 +1,4 @@
-// designElectronics — minimal localhost TCP helpers (see net.h).
+// ProtoVirtuo — minimal localhost TCP helpers (see net.h).
 #include "net.h"
 
 #ifdef DE_HAVE_NET

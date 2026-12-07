@@ -1,4 +1,4 @@
-// designElectronics — drawing annotations (see anno.h).
+// ProtoVirtuo — drawing annotations (see anno.h).
 #include "anno.h"
 
 #include <SDL3/SDL.h>

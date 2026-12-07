@@ -1,4 +1,4 @@
-// designElectronics — user preferences, stored as config.toml in the per-user
+// ProtoVirtuo — user preferences, stored as config.toml in the per-user
 // preferences folder.
 //
 // TOML because the file is meant to be readable and editable by hand: comments and
@@ -8,7 +8,8 @@
 #pragma once
 #include <string>
 
-// e.g. ".../AppData/Roaming/designElectronics/designElectronics/config.toml"
+// e.g. ".../AppData/Roaming/ProtoVirtuo/ProtoVirtuo/config.toml" (0.x installs
+// migrate their old designElectronics tree on first start, see src/appdata.h)
 std::string settingsPath();
 
 // Reads the file (migrating an old settings.json first if that is all there is).

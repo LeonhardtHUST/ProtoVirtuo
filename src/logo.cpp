@@ -1,4 +1,4 @@
-// designElectronics — the logo: a lit LED drawn as flat blue line art on a
+// ProtoVirtuo — the logo: a lit LED drawn as flat blue line art on a
 // navy disc (pads on the legs, three rays of light). No gradients or glow.
 // The same geometry (unit square, y down) feeds the on-screen drawing, the
 // rasterised app icon and the SVG.
@@ -113,7 +113,7 @@ std::string logoSvg() {
     };
     std::string s;
     s += "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\" width=\"256\" height=\"256\">\n";
-    s += "  <title>designElectronics</title>\n";
+    s += "  <title>ProtoVirtuo</title>\n";
     s += "  <circle cx=\"128\" cy=\"128\" r=\"128\" fill=\"" + hex(kDisc) + "\"/>\n";
     s += "  <g fill=\"none\" stroke=\"" + hex(kInk) + "\" stroke-width=\"" + n(kStroke) + "\" stroke-linejoin=\"round\">\n";
     s += "    <path d=\"M" + n(kDomeCx - kDomeR) + " " + n(kBodyY1) + " V" + n(kDomeCy) + " A" + n(kDomeR) + " " + n(kDomeR) + " 0 0 1 " +

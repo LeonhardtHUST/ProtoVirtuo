@@ -1,4 +1,4 @@
-// designElectronics — part model files (.dezpart) and the user model library.
+// ProtoVirtuo — part model files (.dezpart) and the user model library.
 //
 // A model is a PartDef plus metadata (name, datasheet, tags, author…). Models
 // live as one JSON file per part under <pref>/parts, are registered at startup

@@ -1,4 +1,4 @@
-// designElectronics — MCP tools as a library: used by `designElectronics --mcp`
+// ProtoVirtuo — MCP tools as a library: used by `ProtoVirtuo --mcp`
 // (stdio server) and by the in-app AI tab (the live design).
 #pragma once
 #include <functional>
@@ -35,7 +35,7 @@ private:
 
 // What a plain `--mcp` server does when it wasn't told where an app listens.
 enum class McpAttach {
-    kAuto,        // attach to the designElectronics window the user has open, if any
+    kAuto,        // attach to the ProtoVirtuo window the user has open, if any
     kStandalone,  // always keep a private design (--standalone)
     kRequire,     // only work on the open window, refuse to start without one (--attach)
 };

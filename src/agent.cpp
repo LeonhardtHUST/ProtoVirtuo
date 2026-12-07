@@ -1,8 +1,8 @@
-// designElectronics — the AI tab's engine: run a command-line AI agent the user
-// already has (Claude Code, Codex CLI, Gemini CLI or a custom command) with the
-// designElectronics MCP tools, connected live to the open design.
+// ProtoVirtuo — the AI tab's engine: run a command-line AI agent the user already
+// has (Claude Code, Codex CLI, Gemini CLI or a custom command) with the ProtoVirtuo
+// MCP tools, connected live to the open design.
 //
-//   app  ──listens on 127.0.0.1:port──▶  `designElectronics --mcp --connect port --token t`
+//   app  ──listens on 127.0.0.1:port──▶  `ProtoVirtuo --mcp --connect port --token t`
 //    ▲                                         ▲  stdio MCP
 //    └─ applies tool calls to the live doc     └── started by the agent (claude -p …)
 //
@@ -10,7 +10,7 @@
 // app publishes port and token under <pref>/agent/instances and those clients
 // attach to it, so they edit the design on screen instead of an empty one.
 //
-// The agent runs in an empty folder and is only allowed designElectronics' tools.
+// The agent runs in an empty folder and is only allowed ProtoVirtuo's tools.
 #include <algorithm>
 #include <atomic>
 #include <condition_variable>
@@ -22,6 +22,7 @@
 #include <thread>
 
 #include "app.h"
+#include "appdata.h"
 #include "document_session.h"
 #include "i18n.h"
 #include "live.h"
@@ -30,24 +31,19 @@
 
 namespace {
 
-std::string prefDirAgent() {
-    char* p = SDL_GetPrefPath("designElectronics", "designElectronics");
-    std::string s = p ? p : "";
-    SDL_free(p);
-    return s + "agent";
-}
+std::string prefDirAgent() { return appdata::prefRoot() + "agent"; }
 
 std::string selfExe() {
     // path of this executable (inside the .app bundle on macOS)
     const char* base = SDL_GetBasePath();
     std::string b = base ? base : "";
 #ifdef _WIN32
-    return b + "designElectronics.exe";
+    return b + "ProtoVirtuo.exe";
 #elif defined(SDL_PLATFORM_MACOS)
-    if (b.find(".app/Contents/Resources") != std::string::npos) return b.substr(0, b.find("Resources")) + "MacOS/designElectronics";
-    return b + "designElectronics";
+    if (b.find(".app/Contents/Resources") != std::string::npos) return b.substr(0, b.find("Resources")) + "MacOS/ProtoVirtuo";
+    return b + "ProtoVirtuo";
 #else
-    return b + "designElectronics";
+    return b + "ProtoVirtuo";
 #endif
 }
 
@@ -106,8 +102,10 @@ std::string jsonStr(const std::string& s) { return Json(s).dump(-1); }
 
 // What an agent did, in words ("Adding a led", "Wiring R1.pin1 → LED1.anode")
 std::string describeTool(std::string name, const Json& in) {
-    const std::string pre = "mcp__designElectronics__";
-    if (name.rfind(pre, 0) == 0) name = name.substr(pre.size());
+    // The MCP server key follows the product name; a session started by a 0.x app
+    // (or by a hand-written config) still prefixes the legacy key.
+    for (const char* pre : {"mcp__ProtoVirtuo__", "mcp__designElectronics__"})
+        if (name.rfind(pre, 0) == 0) { name = name.substr(std::strlen(pre)); break; }
     auto S = [&](const char* k) { return in[k].isString() ? in[k].str() : in[k].isNull() ? std::string() : in[k].dump(-1); };
     if (name == "add_part") return trf("agent.adding", {S("type")});
     if (name == "connect") return trf("agent.wiring", {S("from_part"), S("from_pin"), S("to_part"), S("to_pin")});
@@ -129,8 +127,8 @@ std::string describeTool(std::string name, const Json& in) {
 }
 
 const char* kSystemPrompt =
-    "You are the AI assistant inside designElectronics, an electronics design app (breadboard, schematic, PCB, simulator). "
-    "The user sees the design update live while you work. Use the designElectronics MCP tools to read and change the design "
+    "You are the AI assistant inside ProtoVirtuo, an electronics design app (breadboard, schematic, PCB, simulator). "
+    "The user sees the design update live while you work. Use the ProtoVirtuo MCP tools to read and change the design "
     "that is currently open: start with get_design. Build circuits that work: pick parts with list_parts/get_part_info, "
     "add_part, place parts on a breadboard with place_on_breadboard (check the reported holes for shorts) and/or connect pins, "
     "add current-limiting resistors for LEDs, then simulate to verify. For microcontroller boards, write an Arduino sketch with "
@@ -343,7 +341,9 @@ void App::ensureAgentBridge() {
                             // receives the target it must bind to.
                             resp.set("ok", true);
                             resp.set("protocol", kBridgeProtocol);
-                            resp.set("app", "designElectronics");
+                            // New identity; a 1.0 client also accepts the legacy
+                            // "designElectronics" so it can attach to a 0.x window.
+                            resp.set("app", kBridgeApp);
                             resp.set("version", kAppVersion);
                             resp.set("pid", live::pid());
                             resp.set("binding", true);
@@ -650,23 +650,23 @@ void App::startAgent(const std::string& prompt) {
     std::string portS = std::to_string(st.port);
     std::string cfg = dir + "/mcp.json";
     std::string server = "{\"command\":" + jsonStr(self) + ",\"args\":[\"--mcp\",\"--connect\"," + jsonStr(portS) + ",\"--token\"," + jsonStr(st.token) + "]}";
-    writeTextFile(cfg, "{\"mcpServers\":{\"designElectronics\":" + server + "}}");
+    writeTextFile(cfg, "{\"mcpServers\":{\"ProtoVirtuo\":" + server + "}}");
     std::vector<std::string> args;
     if (kind == "claude") {
         args = {exe, "-p", prompt, "--output-format", "stream-json", "--verbose", "--mcp-config", cfg, "--strict-mcp-config",
-                "--allowedTools", "mcp__designElectronics",
+                "--allowedTools", "mcp__ProtoVirtuo",
                 "--disallowedTools", "Bash", "Edit", "Write", "MultiEdit", "NotebookEdit", "Read", "Glob", "Grep", "WebFetch", "WebSearch", "Task",
                 "--append-system-prompt", kSystemPrompt};
         if (!st.sessionId.empty()) { args.push_back("--resume"); args.push_back(st.sessionId); }
     } else if (kind == "codex") {
         args = {exe, "exec", "--skip-git-repo-check", "--json",
-                "-c", "mcp_servers.designElectronics.command=" + jsonStr(self),
-                "-c", "mcp_servers.designElectronics.args=[\"--mcp\",\"--connect\"," + jsonStr(portS) + ",\"--token\"," + jsonStr(st.token) + "]",
+                "-c", "mcp_servers.ProtoVirtuo.command=" + jsonStr(self),
+                "-c", "mcp_servers.ProtoVirtuo.args=[\"--mcp\",\"--connect\"," + jsonStr(portS) + ",\"--token\"," + jsonStr(st.token) + "]",
                 std::string(kSystemPrompt) + "\n\nUser request: " + prompt};
     } else if (kind == "gemini") {
         SDL_CreateDirectory((dir + "/.gemini").c_str());
         writeTextFile(dir + "/.gemini/settings.json",
-                      "{\"mcpServers\":{\"designElectronics\":" + server + "},"
+                      "{\"mcpServers\":{\"ProtoVirtuo\":" + server + "},"
                       "\"excludeTools\":[\"run_shell_command\",\"write_file\",\"replace\",\"read_file\",\"web_fetch\",\"google_web_search\"]}");
         args = {exe, "--yolo", "-p", std::string(kSystemPrompt) + "\n\nUser request: " + prompt};
     } else {  // custom command template
@@ -833,5 +833,5 @@ std::vector<App::ChatMsg> App::agentMessages(bool& running, bool& detected, std:
 }
 
 std::string App::standaloneMcpConfig() const {
-    return "{\n  \"mcpServers\": {\n    \"designElectronics\": { \"command\": " + jsonStr(selfExe()) + ", \"args\": [\"--mcp\"] }\n  }\n}";
+    return "{\n  \"mcpServers\": {\n    \"ProtoVirtuo\": { \"command\": " + jsonStr(selfExe()) + ", \"args\": [\"--mcp\"] }\n  }\n}";
 }

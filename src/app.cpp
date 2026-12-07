@@ -1,4 +1,5 @@
 #include "app.h"
+#include "appdata.h"
 #include "colorcode.h"
 #include "i18n.h"
 #include "logo.h"
@@ -23,8 +24,11 @@ static void newProjectContents(Document& d) {
 }
 
 bool App::init(int argc, char** argv) {
-    SDL_SetAppMetadata("designElectronics", kAppVersion, "org.designelectronics.app");
-    SDL_SetAppMetadataProperty(SDL_PROP_APP_METADATA_URL_STRING, "https://github.com/LeonhardtHUST/designElectronics");
+    // App identity: the product is ProtoVirtuo. The application id stays
+    // org.designelectronics.app on purpose: it is the macOS/iOS bundle identity, so
+    // changing it would break updates and preferences of an existing install.
+    SDL_SetAppMetadata("ProtoVirtuo", kAppVersion, "org.designelectronics.app");
+    SDL_SetAppMetadataProperty(SDL_PROP_APP_METADATA_URL_STRING, "https://github.com/LeonhardtHUST/ProtoVirtuo");
     SDL_SetAppMetadataProperty(SDL_PROP_APP_METADATA_TYPE_STRING, "application");
     SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "1");
@@ -34,12 +38,15 @@ bool App::init(int argc, char** argv) {
     }
 #ifdef PV_NATIVE_STORAGE
     if (!scratchSession && !readOnly) {
-        char* prefs = SDL_GetPrefPath("designElectronics", "designElectronics");
-        if (!prefs) {
+        // Copy a pre-1.0 designElectronics root before anything opens the store,
+        // so history/autosave/parts exist on the very first 1.0 start.
+        const appdata::MigrationReport migration = appdata::migrateOnStartup();
+        (void)migration;
+        const std::string prefPath = appdata::prefRoot();
+        if (prefPath.empty()) {
             SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Library startup: APP_ROOT_UNAVAILABLE");
             return false;
         }
-        const std::unique_ptr<char, decltype(&SDL_free)> prefPath(prefs, SDL_free);
         pv::ResourceIssues issues;
         // No cutover callback yet. Leave pending settings intact until the UI
         // can review the exact target and resolve any migration conflicts.
@@ -54,7 +61,7 @@ bool App::init(int argc, char** argv) {
             return false;
         }
         options.builtins = std::move(*templates);
-        storage = pv::openAppStorage(std::filesystem::u8path(prefPath.get()),
+        storage = pv::openAppStorage(std::filesystem::u8path(prefPath),
             pv::AppEnvironment::capture(), options, {}, issues);
         if (!storage) {
             const auto failure = issues.report();
@@ -78,7 +85,7 @@ bool App::init(int argc, char** argv) {
 #ifdef __EMSCRIPTEN__
     wflags |= SDL_WINDOW_FILL_DOCUMENT;  // the canvas follows the page / iframe size
 #endif
-    win = SDL_CreateWindow("designElectronics", 1360, 860, wflags);
+    win = SDL_CreateWindow("ProtoVirtuo", 1360, 860, wflags);
     if (!win) { SDL_Log("CreateWindow failed: %s", SDL_GetError()); return false; }
 #ifndef __EMSCRIPTEN__
     SDL_SetWindowMinimumSize(win, 360, 480);
@@ -169,10 +176,9 @@ void App::setLanguage(const std::string& code) {
 }
 
 std::string App::autosavePath() const {
-    char* pref = SDL_GetPrefPath("designElectronics", "designElectronics");
-    std::string p = pref ? pref : "";
-    SDL_free(pref);
-    return p + "autosave.dez";
+    // Still "autosave.dez": the file name is what a migrated 0.x install already
+    // has in the copied tree (see src/appdata.h), not a format decision.
+    return appdata::prefRoot() + "autosave.dez";
 }
 
 void App::autosave(bool force) {
@@ -533,7 +539,7 @@ void App::drawStartScreen() {
     g.strokeRoundRect(card, 18 * s, std::max(1.f, s), th.border);
 
     float pad = 30 * s;
-    g.text({card.center().x, card.y + 46 * s}, "designElectronics", 30 * s, th.text, 1);
+    g.text({card.center().x, card.y + 46 * s}, "ProtoVirtuo", 30 * s, th.text, 1);
     g.text({card.center().x, card.y + 76 * s}, tr("view.breadboard") + "  ·  " + tr("view.schematic") + "  ·  " + tr("view.pcb"),
            11.5f * s, th.textDim, 1);
     float ty = card.y + 104 * s;
@@ -663,10 +669,7 @@ void App::save() {
 static std::string documentsDir() {
     const char* d = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS);
     if (d && *d) return d;
-    char* pref = SDL_GetPrefPath("designElectronics", "designElectronics");
-    std::string p = pref ? pref : "";
-    SDL_free(pref);
-    return p;
+    return appdata::prefRoot();
 }
 
 static std::string sanitize(std::string s) {
@@ -745,7 +748,7 @@ void App::openDialog() {
         webPickFile(".pvt,.dez,.dezpart,.json");
         return;
 #endif
-        const SDL_DialogFileFilter f[] = {{tr("filter.files").c_str(), "dez;dezpart;json"}, {tr("filter.all").c_str(), "*"}};
+        const SDL_DialogFileFilter f[] = {{tr("filter.files").c_str(), "pvt;dez;dezpart;json"}, {tr("filter.all").c_str(), "*"}};
         auto* ctx = new DialogCtx{this, [this](const std::string& p) { loadFile(p); }, nullptr};
         std::string dir = documentsDir();
         SDL_ShowOpenFileDialog(dialogCallback, ctx, win, f, 2, dir.c_str(), false);
@@ -929,7 +932,7 @@ void App::loadExample(size_t i) {
 
 void App::showAbout() {
     ui.scrollTo("about-body", 0);
-    ui.openSheet("about", "designElectronics " + std::string(kAppVersion), 640, 420, [this](Rect body) {
+    ui.openSheet("about", "ProtoVirtuo " + std::string(kAppVersion), 640, 420, [this](Rect body) {
         float scale = ui.s;
         float fontSize = 14 * scale;
         float gap = 12 * scale;
@@ -950,7 +953,7 @@ void App::showAbout() {
         top += buttonHeight + gap;
         bool licenses = ui.button("about-licenses", Rect(body.x, top, body.w - 12 * scale, buttonHeight), tr("about.licenses"), BTN_PRIMARY);
         ui.endScroll();
-        if (repository) SDL_OpenURL("https://github.com/LeonhardtHUST/designElectronics");
+        if (repository) SDL_OpenURL("https://github.com/LeonhardtHUST/ProtoVirtuo");
         if (upstream) SDL_OpenURL("https://github.com/rORrEtboLt/designElectronics");
         if (licenses) openSourceLicenses(ui);
     });

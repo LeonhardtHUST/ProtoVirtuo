@@ -1,4 +1,4 @@
-// designElectronics — Fritzing part import: the app side of .fzpz files.
+// ProtoVirtuo — Fritzing part import: the app side of .fzpz files.
 //
 // File ▸ Import Part (.fzpz) adds a community part; Part ▸ Use a Part Look (.fzpz)
 // lends its breadboard drawing to the selected parts while they keep their type,

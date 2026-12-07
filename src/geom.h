@@ -1,4 +1,4 @@
-// designElectronics — geometry helpers.
+// ProtoVirtuo — geometry helpers.
 // World units are mils (1/1000 inch). Breadboard pitch = 100 mil.
 #pragma once
 #include <algorithm>

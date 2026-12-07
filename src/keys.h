@@ -1,4 +1,4 @@
-// designElectronics — the rebindable keyboard actions and mouse roles.
+// ProtoVirtuo — the rebindable keyboard actions and mouse roles.
 //
 // One table drives four things: the shortcut handler, the "Keyboard & touch
 // shortcuts" dialog, the pointer roles on the canvas, and config.toml. Adding an

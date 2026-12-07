@@ -1,4 +1,4 @@
-// designElectronics — autorouter, design-rule check, simulator, exporters, examples.
+// ProtoVirtuo — autorouter, design-rule check, simulator, exporters, examples.
 #pragma once
 #include "arduino.h"
 #include <array>

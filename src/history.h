@@ -1,4 +1,4 @@
-// designElectronics — version history.
+// ProtoVirtuo — version history.
 //
 // Local history: every save of a design stores a full copy in the app's data
 // folder (works offline, on every platform), keyed by the design's uid so it

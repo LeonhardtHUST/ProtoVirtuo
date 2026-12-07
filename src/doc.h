@@ -1,4 +1,4 @@
-// designElectronics — document model, .dez file format and connectivity.
+// ProtoVirtuo — document model, project file format and connectivity.
 #pragma once
 #include <map>
 #include <string>
@@ -21,7 +21,7 @@ pv::ResourceValidationOptions documentResourceOptions();
 // accepted on save; only the default changes.
 constexpr const char* kFileExt = ".pvt";
 constexpr const char* kLegacyFileExt = ".dez";
-constexpr const char* kAppVersion = "0.9.1";
+constexpr const char* kAppVersion = "1.0.0";
 
 // A user-given name on one pin. Pins that carry the same name are one net even
 // without a wire between them — a schematic-style net label. Names are matched

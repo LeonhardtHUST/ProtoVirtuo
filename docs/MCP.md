@@ -1,6 +1,6 @@
-# Using designElectronics from an AI assistant (MCP)
+# Using ProtoVirtuo from an AI assistant (MCP)
 
-designElectronics has a built-in [Model Context Protocol](https://modelcontextprotocol.io)
+ProtoVirtuo has a built-in [Model Context Protocol](https://modelcontextprotocol.io)
 server. An AI assistant (Claude Desktop, Claude Code, Cursor, VS Code Copilot, or
 any MCP client) can then work on the design you have open: pick parts, wire them,
 plug them into a breadboard, simulate, lay out and route the PCB, check it and
@@ -10,7 +10,7 @@ It runs locally. No server, account or network is involved.
 
 ## Attaching to the app you have open
 
-`designElectronics --mcp` looks for a running app before it does anything else.
+`ProtoVirtuo --mcp` looks for a running app before it does anything else.
 
 1. A window with a design open listens on `127.0.0.1`, on a port it picks, with a
    token generated at startup. It publishes both as one small record per process
@@ -18,9 +18,9 @@ It runs locally. No server, account or network is involved.
 
    | Platform | Folder |
    | --- | --- |
-   | Windows | `%APPDATA%\designElectronics\designElectronics\agent\instances` |
-   | macOS | `~/Library/Application Support/designElectronics/designElectronics/agent/instances` |
-   | Linux | `~/.local/share/designElectronics/designElectronics/agent/instances` |
+   | Windows | `%APPDATA%\ProtoVirtuo\ProtoVirtuo\agent\instances` |
+   | macOS | `~/Library/Application Support/ProtoVirtuo/ProtoVirtuo/agent/instances` |
+   | Linux | `~/.local/share/ProtoVirtuo/ProtoVirtuo/agent/instances` |
 
    The record is written when the design appears and deleted when the app quits.
 2. `--mcp` reads those records, prefers the window you used last, checks the
@@ -36,7 +36,7 @@ It runs locally. No server, account or network is involved.
    `--attach` refuses to start unless a window answers.
 
 The in-app AI tab needs none of this: it starts
-`designElectronics --mcp --connect <port> --token <token>` itself and talks to the
+`ProtoVirtuo --mcp --connect <port> --token <token>` itself and talks to the
 same bridge.
 
 ## Setup
@@ -46,13 +46,13 @@ binary itself:
 
 | Platform | Binary |
 | --- | --- |
-| macOS | `/path/to/designElectronics.app/Contents/MacOS/designElectronics` |
-| Linux / Windows | `/path/to/designElectronics` (`designElectronics.exe`) |
+| macOS | `/path/to/ProtoVirtuo.app/Contents/MacOS/ProtoVirtuo` |
+| Linux / Windows | `/path/to/ProtoVirtuo` (`ProtoVirtuo.exe`) |
 
 ### Claude Code
 
 ```sh
-claude mcp add designElectronics -- /path/to/designElectronics --mcp
+claude mcp add ProtoVirtuo -- /path/to/ProtoVirtuo --mcp
 ```
 
 ### Claude Desktop, Cursor, VS Code and other clients
@@ -63,8 +63,8 @@ Add this to the client's MCP configuration (for Claude Desktop:
 ```json
 {
   "mcpServers": {
-    "designElectronics": {
-      "command": "/path/to/designElectronics",
+    "ProtoVirtuo": {
+      "command": "/path/to/ProtoVirtuo",
       "args": ["--mcp"]
     }
   }
@@ -123,6 +123,6 @@ holes are 100 mil apart.
 * A dev board runs its Arduino sketch (`properties.code`) in the simulator's
   built-in interpreter. Without a sketch, it drives the pins listed in its
   `outputs` property (`HIGH`, `LOW`, `BLINK:ms`, `PWM:%`).
-* Test it without an AI: `python3 tests/mcp_smoke_test.py path/to/designElectronics`
-  (standalone) and `python3 tests/mcp_attach_test.py path/to/designElectronics`
+* Test it without an AI: `python3 tests/mcp_smoke_test.py path/to/ProtoVirtuo`
+  (standalone) and `python3 tests/mcp_attach_test.py path/to/ProtoVirtuo`
   (attaching to a fake app). CI runs both on macOS and Linux on every push.

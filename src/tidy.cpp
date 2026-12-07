@@ -1,4 +1,4 @@
-// designElectronics — tidy wiring: re-routes a wire as horizontal and vertical runs
+// ProtoVirtuo — tidy wiring: re-routes a wire as horizontal and vertical runs
 // on the view's grid (A* with a turn penalty), around part bodies and clear of
 // other nets' pins and wires, so circuits read like a neatly laid-out board.
 #include <algorithm>

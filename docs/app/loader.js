@@ -780,7 +780,7 @@
       },
     };
     const s = document.createElement('script');
-    s.src = APP_BASE + 'designElectronics.js';
+    s.src = APP_BASE + 'ProtoVirtuo.js';
     s.onerror = () => setStatus('Could not load the app.', true);
     document.body.appendChild(s);
   }

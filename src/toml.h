@@ -1,4 +1,4 @@
-// designElectronics — a small TOML subset for the preferences file (config.toml).
+// ProtoVirtuo — a small TOML subset for the preferences file (config.toml).
 //
 // Only what a preferences file needs: `[section]` headers, `key = value` with string,
 // integer, float, boolean and array values, and whole-line or trailing `#` comments.

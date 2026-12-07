@@ -1,4 +1,4 @@
-// designElectronics — the Program panel: edit a board's Arduino sketch, run it
+// ProtoVirtuo — the Program panel: edit a board's Arduino sketch, run it
 // in the simulator (executing line highlighted), read its Serial output, and
 // upload it to a real board.
 #include <cctype>
@@ -52,7 +52,7 @@ std::string App::defaultSketch(const PartInst& p) {
              "void setup() {\n"
              "  pinMode(LED_PIN, OUTPUT);\n"
              "  Serial.begin(%s);\n"
-             "  Serial.println(\"Hello from designElectronics!\");\n"
+             "  Serial.println(\"Hello from ProtoVirtuo!\");\n"
              "}\n"
              "\n"
              "void loop() {\n"

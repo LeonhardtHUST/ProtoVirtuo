@@ -1,4 +1,4 @@
-// designElectronics — Fritzing import: turn a parsed .fzpz into parts and looks.
+// ProtoVirtuo — Fritzing import: turn a parsed .fzpz into parts and looks.
 //
 // Two user-visible operations share the parser (src/fritzing.h) and this module:
 //   * "import as a new part" - a document-only component with the community part's

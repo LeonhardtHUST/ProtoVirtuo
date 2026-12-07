@@ -1,4 +1,4 @@
-// designElectronics — the logo: a glowing blue 5 mm LED on a dark tile.
+// ProtoVirtuo — the logo: a glowing blue 5 mm LED on a dark tile.
 #pragma once
 #include <SDL3/SDL.h>
 

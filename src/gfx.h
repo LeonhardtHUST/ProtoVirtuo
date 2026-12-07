@@ -1,4 +1,4 @@
-// designElectronics — 2D drawing on top of SDL3's renderer.
+// ProtoVirtuo — 2D drawing on top of SDL3's renderer.
 // Anti-aliased lines/circles/polygons via SDL_RenderGeometry with feathered edges,
 // and cached TTF text (SDL3_ttf) with a debug-font fallback.
 #pragma once

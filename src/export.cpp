@@ -171,7 +171,7 @@ namespace {
 class Gerber {
 public:
     Gerber(Rect board, const std::string& comment) : board_(board) {
-        body_ += "G04 designElectronics " + std::string(kAppVersion) + " - " + comment + "*\n";
+        body_ += "G04 ProtoVirtuo " + std::string(kAppVersion) + " - " + comment + "*\n";
         body_ += "%FSLAX24Y24*%\n%MOIN*%\n%LPD*%\n";
     }
     void line(Vec2 a, Vec2 b, float w) { sel(circ(w)); move(a, 2); move(b, 1); }
@@ -309,7 +309,7 @@ bool exportGerberZip(const Document& doc, const Connectivity& conn, const std::s
         outline.line(a, b, 10); outline.line(b, c, 10); outline.line(c, d, 10); outline.line(d, a, 10);
     }
     // Excellon drill file (inches, 2.4 leading zeros suppressed via decimal coords)
-    std::string drill = "M48\n; designElectronics drill file\nFMAT,2\nINCH,TZ\n";
+    std::string drill = "M48\n; ProtoVirtuo drill file\nFMAT,2\nINCH,TZ\n";
     int tool = 1;
     std::map<std::pair<bool, float>, int> tools;
     char buf[96];
@@ -345,7 +345,7 @@ bool exportGerberZip(const Document& doc, const Connectivity& conn, const std::s
     files.push_back({base + "_drill.txt", drill});
     char readme[512];
     snprintf(readme, sizeof readme,
-             "Gerber RS-274X files exported by designElectronics %s\nBoard size: %.1f x %.1f mm, %s\nUnits: inches (2.4)\n"
+             "Gerber RS-274X files exported by ProtoVirtuo %s\nBoard size: %.1f x %.1f mm, %s\nUnits: inches (2.4)\n"
              "Upload this zip to your PCB manufacturer.\n",
              kAppVersion, board.w * 0.0254, board.h * 0.0254, single ? "single-sided" : "double-sided");
     files.push_back({"README.txt", readme});
@@ -465,7 +465,7 @@ std::string exportSvg(const Document& doc, const Connectivity& conn, int view) {
              "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%.3fin\" height=\"%.3fin\" viewBox=\"%.1f %.1f %.1f %.1f\">\n",
              bounds.w / 1000, bounds.h / 1000, bounds.x, bounds.y, bounds.w, bounds.h);
     o += b;
-    o += "<title>" + esc(doc.title) + " — " + viewName(view) + " view (designElectronics)</title>\n";
+    o += "<title>" + esc(doc.title) + " — " + viewName(view) + " view (ProtoVirtuo)</title>\n";
     uint32_t bg = view == BB ? rgba(246, 246, 244) : view == SCH ? rgba(255, 255, 255) : rgba(70, 76, 84);
     snprintf(b, sizeof b, "<rect x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%.1f\" fill=\"%s\"/>\n", bounds.x, bounds.y, bounds.w, bounds.h, svgColor(bg).c_str());
     o += b;
@@ -609,7 +609,7 @@ std::string exportNetlistXml(const Document& doc, const Connectivity& conn) {
     time_t t = time(nullptr);
     strftime(date, sizeof date, "%Y-%m-%d %H:%M:%S", localtime(&t));
     std::string o = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
-    o += "<!-- designElectronics netlist: one <net> per electrical connection -->\n";
+    o += "<!-- ProtoVirtuo netlist: one <net> per electrical connection -->\n";
     o += "<netlist sketch=\"" + esc(doc.title) + "\" date=\"" + date + "\">\n";
     for (int n = 0; n < conn.numNets(); n++) {
         std::vector<PinRef> pins;
@@ -642,7 +642,7 @@ static std::string spiceClean(const std::string& in) {
 #if 0
 SpiceNetlist buildSpice(const Document& doc, const Connectivity& conn, const SpiceOptions& opt) {
     SpiceNetlist result;
-    std::string o = "* " + doc.title + " - SPICE netlist exported by designElectronics\n";
+    std::string o = "* " + doc.title + " - SPICE netlist exported by ProtoVirtuo\n";
     std::set<std::string> models;
     auto trim = [](std::string s) { while (!s.empty() && std::isspace((unsigned char)s.front())) s.erase(s.begin()); while (!s.empty() && std::isspace((unsigned char)s.back())) s.pop_back(); return s; };
     auto kv = [&](const PartDef& d, const std::string& key, const std::string& def = "") { std::string k = key + "="; size_t p = d.simParams.find(k); if (p == std::string::npos) return def; size_t e = d.simParams.find(';', p); return trim(d.simParams.substr(p + k.size(), e == std::string::npos ? std::string::npos : e - p - k.size())); };
@@ -723,7 +723,7 @@ static bool spicePositive(double value) { return std::isfinite(value) && value >
 
 SpiceNetlist buildSpice(const Document& doc, const Connectivity& conn, const SpiceOptions& opt) {
     SpiceNetlist result;
-    std::string out = "* " + doc.title + " - SPICE netlist exported by designElectronics\n";
+    std::string out = "* " + doc.title + " - SPICE netlist exported by ProtoVirtuo\n";
 
     // ---------------------------------------------------------------------
     // Fixed-variant electrical behaviour (T09)

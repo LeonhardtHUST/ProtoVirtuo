@@ -35,7 +35,7 @@ jobs:
         run: |
           emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=Release
           cmake --build build-web --parallel
-          for asset in designElectronics.js designElectronics.wasm designElectronics.data; do
+          for asset in ProtoVirtuo.js ProtoVirtuo.wasm ProtoVirtuo.data; do
             test -s "build-web/$asset"
             cp "build-web/$asset" docs/app/
           done
