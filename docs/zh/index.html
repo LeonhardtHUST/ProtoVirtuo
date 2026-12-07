@@ -123,13 +123,13 @@ footer { border-top:1px solid var(--border); padding:26px 0; color:var(--muted);
 
   <h2>快速开始</h2>
   <p>先查看本分支的 <a href="https://github.com/LeonhardtHUST/ProtoVirtuo/releases">Releases</a> 是否已发布对应平台的压缩包；未发布时请自行编译。网页版本需等待 Pages 工作流构建部署成功，可从 <a href="../app/">编辑器</a> 或 <a href="../embed/#example=4">嵌入预览</a> 进入。<a href="https://github.com/LeonhardtHUST/ProtoVirtuo/blob/main/docs/PAGES.md">部署操作指南</a>说明首次启用步骤。</p>
-  <pre>Windows   designElectronics-Windows-x64.zip   → 解压，运行 designElectronics.exe
-macOS     designElectronics-macOS.zip         → 打开 designElectronics.app
-Linux     designElectronics-Linux-x86_64.tar.gz
+  <pre>Windows   designElectronics-Windows-x64.zip   → 解压，运行 ProtoVirtuo.exe
+macOS     designElectronics-macOS.zip         → 打开 ProtoVirtuo.app
+Linux     designElectronics-Linux-x86_64.tar.gz → 解压后运行 ProtoVirtuo/ProtoVirtuo
 网页版    部署成功后打开本站 app/（项目路径为 /ProtoVirtuo/app/）</pre>
   <p>自己编译只需要 CMake 3.20+ 和一个 C++17 编译器，依赖只有 SDL3 与 SDL3_ttf：</p>
   <pre>git clone https://github.com/LeonhardtHUST/ProtoVirtuo
-cd designElectronics
+cd ProtoVirtuo
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j</pre>
 
@@ -137,7 +137,7 @@ cmake --build build -j</pre>
   <div class="note">
     应用内置中英文界面，可在 <b>视图 ▸ 语言</b> 中切换，选择会被记住。翻译以 JSON 语言包形式编译进二进制；把改好的
     <code>i18n/zh-CN.json</code> 放到程序旁的 <code>i18n/</code> 目录即可覆盖，无需重新编译。
-    想补翻译或加新语言：运行 <code>designElectronics --export-i18n ./i18n</code> 导出完整模板，
+    想补翻译或加新语言：运行 <code>ProtoVirtuo --export-i18n ./i18n</code> 导出完整模板，
     改完用 <code>python3 tools/i18n_check.py --strict</code> 自检。
   </div>
 

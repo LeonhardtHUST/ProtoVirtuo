@@ -1,4 +1,4 @@
-<!-- Merge inside the <activity android:name="...SDLActivity"> element so .dez/.dezpart
+<!-- Merge inside the <activity android:name="...SDLActivity"> element so .pvt/.dez/.dezpart
      files open in ProtoVirtuo. Display-only rename note: android:label and
      applicationId live in the SDL Gradle project, not here; this slice keeps the
      package/application id (org.designelectronics.app) unchanged for compatibility. -->
@@ -10,6 +10,7 @@
     <data android:scheme="file" />
     <data android:mimeType="*/*" />
     <data android:pathPattern=".*\\.dez" />
+    <data android:pathPattern=".*\\.pvt" />
     <data android:pathPattern=".*\\.dezpart" />
     <data android:host="*" />
 </intent-filter>

@@ -147,7 +147,7 @@ change owned by the source owner, and the precedence rule must be documented
 | Download assets `designElectronics-macOS.zip`, `-Windows-x64.zip`, `-Linux-x86_64.tar.gz` | `.github/workflows/build.yml` matrix, readmes | Release asset URLs are quoted in readmes and external links. |
 | Linux icon name `designelectronics` | `.desktop` `Icon=`, `CMakeLists.txt:441-442` (`RENAME designelectronics.png/.svg`) | Installed icon file names referenced by the `.desktop` file. |
 
-### 4.1 ProtoVirtuo 1.0 source rename (executed 2026-12-07)
+### 3.1 ProtoVirtuo 1.0 source rename (executed 2026-12-07)
 
 Authorized by the owner and implemented on `main`: the CMake project/target, Linux binary,
 macOS bundle/executable and Windows executable are `ProtoVirtuo`; the preference/data root is

@@ -191,7 +191,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md); contributors sign a short
 ## Brand and compatibility status
 
 - User-visible name: **ProtoVirtuo** (app UI, platform launchers and documentation in this slice).
-- Unchanged on purpose: `.dez` / `.dezpart` extensions, reading legacy `format: designElectronics` projects, MCP tool names, `DE_*` / `PV_*` environment variables, the user data directory and bridge protocol fields.
+- Unchanged on purpose: `.dez` / `.dezpart` extensions, reading legacy `format: designElectronics` projects, MCP tool names, `DE_*` / `PV_*` environment variables, the user data directory (copied from the legacy root on first start) and bridge protocol fields.
 - Waiting on a separately authorized migration: the GitHub repository name, Pages/share URLs and release asset filenames. See [docs/BRAND_RENAME.md](docs/BRAND_RENAME.md).
 
 ## License

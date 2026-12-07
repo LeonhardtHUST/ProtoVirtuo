@@ -14,7 +14,7 @@ def main(build):
     test = Path(__file__).with_name("session_hooks.cpp").resolve()
     compile_db = json.loads((build / "compile_commands.json").read_text())
     entry = next(e for e in compile_db if Path(e["file"]).name == "mcp.cpp")
-    link = shlex.split((build / "CMakeFiles/designElectronics.dir/link.txt").read_text())
+    link = shlex.split((build / "CMakeFiles/ProtoVirtuo.dir/link.txt").read_text())
     with tempfile.TemporaryDirectory(prefix="pv-t03-hooks-") as temp:
         root = Path(temp)
         env = isolated_env(root)

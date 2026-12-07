@@ -46,7 +46,7 @@ const tick = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 // ---------------------------------------------------------------------------
 // Fake virtual filesystem (the part of Emscripten's FS the loader uses)
 // ---------------------------------------------------------------------------
-function createFakeFS(initialRoot = '/libsdl/designElectronics/designElectronics') {
+function createFakeFS(initialRoot = '/libsdl/ProtoVirtuo/ProtoVirtuo') {
   const dirs = new Set(['/']);
   const files = new Map(); // path -> { data: Uint8Array, mtime: number }
   const median = (p) => {
@@ -339,7 +339,7 @@ async function waitFor(predicate, timeoutMs = 3000, intervalMs = 10) {
 // Tests
 // ---------------------------------------------------------------------------
 const DB = 'protovirtuo-web-library';
-const DATA_ROOT = '/libsdl/designElectronics/designElectronics';
+const DATA_ROOT = '/libsdl/ProtoVirtuo/ProtoVirtuo';
 const sha = async (bytes) => {
   const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
   return Array.from(new Uint8Array(digest))

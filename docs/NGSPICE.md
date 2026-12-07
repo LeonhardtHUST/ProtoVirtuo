@@ -5,9 +5,9 @@ Desktop builds load libngspice at runtime; no ngspice headers or import librarie
 Examples:
 
 ```text
-designElectronics --spice-run circuit.dez --tran 1m 50m --out result.csv
-designElectronics --spice-run circuit.dez --ac 10 1Meg 10 --source battery
-designElectronics --spice-run circuit.dez --dc battery 0 5 0.1
+ProtoVirtuo --spice-run circuit.dez --tran 1m 50m --out result.csv
+ProtoVirtuo --spice-run circuit.dez --ac 10 1Meg 10 --source battery
+ProtoVirtuo --spice-run circuit.dez --dc battery 0 5 0.1
 ```
 
 SI suffixes `p`, `n`, `u`, `m`, `k`, `M`, and `G` are accepted. CSV output starts with `scale`, followed by ngspice vector columns. If no shared library is installed, self-test prints `SPICE: SKIP`; CLI exits non-zero and explains how to set `DE_NGSPICE_LIB`.
