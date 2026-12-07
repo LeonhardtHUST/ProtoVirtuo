@@ -107,7 +107,7 @@ No **P0** (data loss, silent corruption, protocol incompatibility, crash) was fo
 | G4 remaining GUI paths | `tests/gui/**` runs 10 real-XTEST scenarios (resources, bundles, export/default, insert/undo, failure paths, settings persistence, canvas drag placement). The Fritzing import dialog needs a native file chooser that is unavailable headless, and the living-specs AI panel needs a live agent session; both remain unscripted |
 | Dependabot "real updater" run | Config is on `main` and security updates are enabled, but the weekly version-update schedule has not produced a PR yet; a real updater parse/PR/CI record is still pending ([dependabot.yml](../../.github/dependabot.yml)). CLA `pull_request_target` runs now succeed, so that ops item is closed. |
 | Updater activation (app auto-update) | Not applicable: the product has no auto-updater implementation; the plan's "updater" is the Dependabot Actions updater above |
-| A18 model pilot, token/cost/quality comparison | **Explicit gap:** the owner marked the model-evaluation budget as missing; no paid model-run authorization was granted, so the no-model benchmark stays the only evidence and nothing is claimed |
+| A18 model pilot, token/cost/quality comparison | **PARTIAL pilot:** one authorized flash/high P01 run passed 17/17 assertions in 0.799 s with 7 MCP calls and no tool errors ([result](../../../../benchmarks/protovirtuo/pilot-20261208/result.json)); cost is `unknown` (no token metering), and this is explicitly not a full/held-out evaluation |
 | Two-instance/three-view matrix, durable uninstall execution | Not implemented/covered yet |
 
 ## 6. Reproduction
