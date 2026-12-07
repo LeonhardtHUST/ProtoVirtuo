@@ -631,3 +631,11 @@ viewport for 1 s (re-requesting the resize whenever it flips back) and
 layout. Input is still XTEST and the capture is still a real X11 window capture;
 nothing about the product hooks changed. Reproduction and recorded runs are in
 "Recorded results".
+
+## s9 — settings persistence
+
+`View → Settings… → Interface font size` is changed through the real combo to `18`; the
+scenario re-reads this run's isolated `config.toml` (`appearance.font_size`), restarts the
+GUI with the same roots, opens Settings again and asserts both the second startup line and
+the persisted value. Coordinates: combo `(763,224)`, option `18` `(753,371)` in the 1280×800
+viewport. Verified 9/9 PASS twice.

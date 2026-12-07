@@ -133,6 +133,8 @@ ISOLATED_DIRS = {
 VIEW_MENU = (199, 25)          # top bar "View" button
 SETTINGS_ITEM = (276, 511)     # View -> "Settings…" (last item of that menu)
 RESOURCES_ENTRY = (640, 151)   # Settings sheet -> "Resources & assemblies…"
+SETTINGS_FONT_COMBO = (763, 224)   # Settings sheet -> "Interface font size" combo
+SETTINGS_FONT_18 = (753, 371)      # the "18" row of that combo (12/14/16/18/20)
 CANVAS_PART = (475, 390)       # canvas centre: fitted view centres the example part
 RESOURCES_TAB = (233, 112)     # Resources & assemblies sheet: "Resources" tab
 ASSEMBLIES_TAB = (429, 112)    # same sheet: "Assemblies" tab
@@ -502,10 +504,11 @@ class GuiSession:
         self.group_left = []
         self.notes = []
         self.deadline = None
+        self.restart_count = 0
 
     # -- lifecycle ------------------------------------------------------
-    def start(self):
-        self.log_handle = open(self.log_path, "wb")
+    def start(self, append=False):
+        self.log_handle = open(self.log_path, "ab" if append else "wb")
         argv = [str(self.binary)]
         if self.document is not None:
             argv.append(str(self.document))
@@ -519,6 +522,20 @@ class GuiSession:
         self._wait_window(WINDOW_READY_TIMEOUT)
         self._resize_window()
         self.duration = time.monotonic() - started
+
+    def restart(self):
+        """Stop the app and start it again with the same display and roots.
+
+        The log is appended so the first session's evidence stays readable; the
+        read cursor jumps to the end of the existing text so a wait for a new
+        startup line cannot match the previous run.
+        """
+        self.stop()
+        self.restart_count += 1
+        self.log_offset = len(self.log_text())
+        self._check_deadline()
+        self.start(append=True)
+        self._assert_viewport()
 
     def note(self, text):
         """Record a recoverable observation (for example a navigation retry)."""
@@ -1344,6 +1361,30 @@ def check_s8_default_via_mcp(log_lines, run_dir):
                   f"ref, capability default_template_selection=true")
 
 
+def settings_font_size(run_dir):
+    """Read appearance.font_size from this run's isolated config.toml."""
+    configs = sorted((run_dir / "data").rglob("config.toml"))
+    if len(configs) != 1:
+        raise ScenarioFailure(f"expected one isolated config.toml, found {configs}")
+    text = configs[0].read_text(encoding="utf-8")
+    match = re.search(r"font_size\s*=\s*(\d+)", text)
+    if not match:
+        raise ScenarioFailure(f"no appearance.font_size in {configs[0]}: {text[:200]}")
+    return int(match.group(1))
+
+
+def check_s9_restart(lines, run_dir):
+    startups = sum(1 for line in lines if "i18n: loaded en" in line)
+    size = settings_font_size(run_dir)
+    ok = startups >= 2 and size == 18
+    return ok, f"startups={startups} appearance.font_size={size}"
+
+
+def open_settings_sheet(session):
+    session.click(VIEW_MENU, settle=0.35)
+    session.click(SETTINGS_ITEM, settle=0.6)
+
+
 SCENARIOS = [
     {
         "name": "s1-resources-four-kinds",
@@ -1680,6 +1721,35 @@ SCENARIOS = [
             ("default selection planned and durably committed", check_s8_default_commit),
             ("decoded export/commit state frames differ", check_s8_state_frames),
             ("second process reports the default template", check_s8_default_via_mcp),
+        ],
+    },
+    {
+        "name": "s9-settings-persist",
+        "goal": ("boot -> View/Settings -> change Interface font size to 18 through the real "
+                 "combo -> config.toml written -> GUI restart with the same roots still has "
+                 "18 loaded (settings survive a real process restart)"),
+        "document": "project-offset.v4.json",
+        "fixtures": [],
+        "timeout": 150.0,
+        "steps": lambda session: [
+            open_settings_sheet(session),
+            session.click(SETTINGS_FONT_COMBO, settle=0.5),
+            session.click(SETTINGS_FONT_18, settle=0.6),
+            session.key("Escape", settle=0.4),
+            session.note(f"font size after UI change: {settings_font_size(session.run_dir)}"),
+            session.restart(),
+            open_settings_sheet(session),
+            session.capture(session.run_dir / "out" / "s9-after-restart.png"),
+            session.note(f"font size after restart: {settings_font_size(session.run_dir)}"),
+        ],
+        "expect": [],
+        "forbid": ["settings: could not write"],
+        "extra": None,
+        "labelled_checks": [
+            ("font size changed through the real combo persisted to config.toml",
+             lambda lines, run_dir: (settings_font_size(run_dir) == 18,
+                                     f"appearance.font_size={settings_font_size(run_dir)}")),
+            ("settings survived a real GUI restart", check_s9_restart),
         ],
     },
 ]
