@@ -639,3 +639,14 @@ scenario re-reads this run's isolated `config.toml` (`appearance.font_size`), re
 GUI with the same roots, opens Settings again and asserts both the second startup line and
 the persisted value. Coordinates: combo `(763,224)`, option `18` `(753,371)` in the 1280×800
 viewport. Verified 9/9 PASS twice.
+
+## s10 — canvas drag placement
+
+Dragging the Resistor thumbnail from the Parts panel to an empty canvas point with the real
+pointer (XTEST mousedown + interpolated moves + mouseup) creates a second part; the scenario
+re-reads the app's own autosave (`parts=2`, one `resistor` definition seated with a breadboard
+placement). Coordinates: palette `(1010,207)`, canvas drop `(400,350)`. Verified 10/10 PASS twice.
+
+s7 now focuses the canvas with a real click on an empty point before `Ctrl+A`, so the
+select-all cannot land in a settings field; transient interaction timeouts get the same
+one-shot retry as navigation losses (recorded as `retried_after`).

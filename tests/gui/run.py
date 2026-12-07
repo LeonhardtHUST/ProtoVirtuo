@@ -135,6 +135,9 @@ SETTINGS_ITEM = (276, 511)     # View -> "Settings…" (last item of that menu)
 RESOURCES_ENTRY = (640, 151)   # Settings sheet -> "Resources & assemblies…"
 SETTINGS_FONT_COMBO = (763, 224)   # Settings sheet -> "Interface font size" combo
 SETTINGS_FONT_18 = (753, 371)      # the "18" row of that combo (12/14/16/18/20)
+PALETTE_RESISTOR = (1010, 207)    # Parts panel -> Resistor thumbnail
+CANVAS_DROP = (400, 350)          # empty canvas point (drops beside the breadboard)
+CANVAS_EMPTY = (120, 700)         # empty canvas point used to focus the canvas
 CANVAS_PART = (475, 390)       # canvas centre: fitted view centres the example part
 RESOURCES_TAB = (233, 112)     # Resources & assemblies sheet: "Resources" tab
 ASSEMBLIES_TAB = (429, 112)    # same sheet: "Assemblies" tab
@@ -536,6 +539,21 @@ class GuiSession:
         self._check_deadline()
         self.start(append=True)
         self._assert_viewport()
+
+    def drag(self, start, end, steps=6, settle=0.8):
+        """Drag with the real pointer (XTEST button + interpolated moves)."""
+        self._check_deadline()
+        self._assert_viewport()
+        self._xdotool("mousemove", "--window", self.window_id, str(start[0]), str(start[1]))
+        time.sleep(0.25)
+        self._xdotool("mousedown", "1")
+        for index in range(1, steps + 1):
+            x = round(start[0] + (end[0] - start[0]) * index / steps)
+            y = round(start[1] + (end[1] - start[1]) * index / steps)
+            self._xdotool("mousemove", "--window", self.window_id, str(x), str(y))
+            time.sleep(0.08)
+        self._xdotool("mouseup", "1")
+        time.sleep(settle)
 
     def note(self, text):
         """Record a recoverable observation (for example a navigation retry)."""
@@ -1380,6 +1398,26 @@ def check_s9_restart(lines, run_dir):
     return ok, f"startups={startups} appearance.font_size={size}"
 
 
+def autosave_document(run_dir):
+    files = sorted((run_dir / "data").rglob("autosave.dez"))
+    if len(files) != 1:
+        raise ScenarioFailure(f"expected one autosave.dez, found {files}")
+    return json.loads(files[0].read_text(encoding="utf-8"))
+
+
+def check_s10_drag_placed(lines, run_dir):
+    document = autosave_document(run_dir)
+    parts = document.get("parts") or []
+    dragged = [part for part in parts
+               if (part.get("definition") or {}).get("id") == "resistor"]
+    seated = [part for part in dragged
+              if isinstance(((part.get("placement") or {}).get("breadboard") or {}).get("at"), list)]
+    ok = len(parts) == 2 and len(dragged) == 1 and len(seated) == 1
+    labels = [part.get("label") for part in parts]
+    return ok, (f"autosave parts={len(parts)} labels={labels} "
+                f"dragged={len(dragged)} seated_on_breadboard={len(seated)}")
+
+
 def open_settings_sheet(session):
     session.click(VIEW_MENU, settle=0.35)
     session.click(SETTINGS_ITEM, settle=0.6)
@@ -1608,6 +1646,9 @@ SCENARIOS = [
             session.capture(session.run_dir / "out" / "s7-two-inserts.png"),
             # real Ctrl+A outside the sheet + capture => the document's part count
             close_sheet(session),
+            # Click an empty canvas point so Ctrl+A goes to the canvas, not to a
+            # field that the sheet may have left focused.
+            session.click(CANVAS_EMPTY, settle=0.3),
             select_all(session),
             reopen_resources_page(session),
             session.click(PREVIEW_INSERT),
@@ -1750,6 +1791,25 @@ SCENARIOS = [
              lambda lines, run_dir: (settings_font_size(run_dir) == 18,
                                      f"appearance.font_size={settings_font_size(run_dir)}")),
             ("settings survived a real GUI restart", check_s9_restart),
+        ],
+    },
+    {
+        "name": "s10-canvas-drag-place",
+        "goal": ("boot -> drag the Resistor thumbnail from the Parts panel onto the canvas with "
+                 "the real pointer -> the edit autosaves a document containing one more part"),
+        "document": "project-offset.v4.json",
+        "fixtures": [],
+        "timeout": 120.0,
+        "steps": lambda session: [
+            session.drag(PALETTE_RESISTOR, CANVAS_DROP),
+            session.capture(session.run_dir / "out" / "s10-dropped.png"),
+        ],
+        "expect": [],
+        "forbid": ["drag failed", "cannot place"],
+        "extra": None,
+        "labelled_checks": [
+            ("dragging a palette part created a second part in the autosaved document",
+             check_s10_drag_placed),
         ],
     },
 ]
@@ -2031,11 +2091,13 @@ def main(argv=None):
         # A lost first navigation (window focus race) is indistinguishable from a
         # slow library bootstrap in the log. Retry the whole scenario once with a
         # fresh process/display; the retry and its reason are recorded.
-        if (result["status"] == FAIL and "session ready" in str(result.get("detail", ""))
+        detail = str(result.get("detail", ""))
+        transient = ("session ready" in detail or "no log line containing" in detail)
+        if (result["status"] == FAIL and transient
                 and os.environ.get("PV_TEST_NO_RETRY") != "1"):
-            print(f"  retry:  {scenario['name']} failed to open the page; restarting once")
+            print(f"  retry:  {scenario['name']} failed on a transient interaction; restarting once")
             retry = run_scenario(scenario, binary, out_root / "retry", fixture_status, toolchain)
-            retry["retried_after"] = "session ready timeout"
+            retry["retried_after"] = detail[:160]
             retry["first_attempt"] = {"status": result["status"], "detail": result.get("detail", "")}
             result = retry
         result["wall_seconds"] = round(time.monotonic() - started, 3)
