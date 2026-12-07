@@ -1,4 +1,4 @@
-// designElectronics — Fritzing import: parts and borrowed breadboard looks.
+// ProtoVirtuo — Fritzing import: parts and borrowed breadboard looks.
 //
 // Ported from upstream designElectronics 0d0b690 (MIT, © Nesara Hippla) for the
 // matching and the generated part, adapted to this fork's exact-resource document

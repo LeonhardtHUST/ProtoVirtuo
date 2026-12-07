@@ -1,4 +1,4 @@
-// designElectronics — Arduino sketch interpreter.
+// ProtoVirtuo — Arduino sketch interpreter.
 //
 // Runs the program stored on a microcontroller board inside the circuit
 // simulator: setup() once, then loop() forever, in step with simulated time.

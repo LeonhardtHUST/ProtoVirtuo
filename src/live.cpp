@@ -1,5 +1,5 @@
-// designElectronics — see live.h: where a running app publishes its MCP bridge,
-// and how `designElectronics --mcp` finds it again.
+// ProtoVirtuo — see live.h: where a running app publishes its MCP bridge, and how
+// `ProtoVirtuo --mcp` finds it again.
 #include "live.h"
 
 #include <algorithm>
@@ -11,6 +11,7 @@
 
 #include <SDL3/SDL.h>
 
+#include "appdata.h"
 #include "json.h"
 #include "net.h"
 
@@ -123,9 +124,7 @@ int pid() {
 std::string dir() {
     const char* env = SDL_getenv("DE_LIVE_DIR");
     if (env && *env) return std::string(env);
-    char* pref = SDL_GetPrefPath("designElectronics", "designElectronics");
-    std::string base = pref ? pref : "";
-    SDL_free(pref);
+    const std::string base = appdata::prefRoot();
     if (base.empty()) return {};
     return base + "agent/instances";
 }
@@ -229,8 +228,11 @@ bool hello(const LiveInstance& in, LiveTarget* out) {
     // Not just "something answers there": it must be the process the record names.
     // The port could have been reused by an unrelated local service since.
     Json r = Json::parse(line);
+    // A running window may be a 1.0 build ("ProtoVirtuo") or a 0.x build that was
+    // started before the upgrade ("designElectronics"); both speak protocol 1.
+    const std::string app = r["app"].str();
     const bool ok = r["ok"].boolean() && r["protocol"].i() == kBridgeProtocol &&
-                    r["app"].str() == "designElectronics" && r["pid"].i() == in.pid;
+                    (app == kBridgeApp || app == kBridgeLegacyApp) && r["pid"].i() == in.pid;
     if (ok && out) {
         out->binding = r["binding"].boolean();
         if (r.has("target")) targetFromJson(r["target"], *out);

@@ -1,4 +1,4 @@
-// designElectronics — the AI tab: chat with a command-line AI agent (Claude Code,
+// ProtoVirtuo — the AI tab: chat with a command-line AI agent (Claude Code,
 // Codex, Gemini or a custom command) that builds circuits in the open design.
 #include <algorithm>
 #include <cmath>

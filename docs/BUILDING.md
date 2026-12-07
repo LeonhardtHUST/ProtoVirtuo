@@ -4,10 +4,11 @@ The same source builds for macOS, Windows, Linux, iOS and Android through
 SDL3. Desktop builds can use system packages. Mobile builds compile SDL3 and
 SDL3_ttf from source next to the app.
 
-The product display name is **ProtoVirtuo**. The executable, app bundle, repository
-and download filenames still carry `designElectronics` in this slice; renaming
-them is tracked in [BRAND_RENAME.md](BRAND_RENAME.md). Build commands below use
-the current binary and bundle paths.
+The product, executable, app bundle and repository are **ProtoVirtuo 1.0**. Download
+asset filenames deliberately keep their historical `designElectronics-*` names so
+existing links and checksums stay valid (see [BRAND_RENAME.md](BRAND_RENAME.md)).
+Native projects default to `.pvt`; `.dez` files and the pre-1.0 data directory are
+still read and migrated on first start.
 
 ## Desktop
 
@@ -15,7 +16,7 @@ the current binary and bundle paths.
 ```sh
 brew install cmake sdl3 sdl3_ttf
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
-open build/designElectronics.app
+open build/ProtoVirtuo.app
 ```
 The bundle registers `.dez` and `.dezpart`, so double-clicking a project in
 Finder opens it.
@@ -77,7 +78,7 @@ cmake -S . -B build -DDE_VENDOR_SDL=ON && cmake --build build -j
 # vendor SDL first (see above)
 cmake -S . -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS \
       -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 -DDE_VENDOR_SDL=ON
-open build-ios/designElectronics.xcodeproj
+open build-ios/ProtoVirtuo.xcodeproj
 ```
 Pick your signing team in Xcode and run on a device or simulator.
 
@@ -95,13 +96,13 @@ SDL ships a ready-made Gradle project. Wrap the app like this:
 # vendor SDL first (see above)
 cp -r external/SDL/android-project android
 cd android
-ln -s ../.. app/jni/designElectronics          # this repo
+ln -s ../.. app/jni/ProtoVirtuo          # this repo
 ln -s ../../external/SDL app/jni/SDL
 ln -s ../../external/SDL_ttf app/jni/SDL_ttf
 mkdir -p app/src/main/assets/fonts && cp ../assets/fonts/* app/src/main/assets/fonts/
 ```
 
-1. In `app/jni/CMakeLists.txt`, add the SDL, SDL_ttf and designElectronics
+1. In `app/jni/CMakeLists.txt`, add the SDL, SDL_ttf and ProtoVirtuo
    subdirectories. Our CMake builds a `main` shared library when `ANDROID` is
    set, which is what `SDLActivity` loads.
 2. In `app/build.gradle`, set `applicationId "org.designelectronics.app"`.
@@ -124,31 +125,32 @@ evidence-backed inventory.
   (`CFBundleDisplayName`, `CFBundleTypeName`, `UTTypeDescription`), the Linux
   `.desktop` `Name`/`Comment`, the MIME XML `<comment>` elements and the
   `platform/android` comment. No build step changes.
-- **Kept for compatibility:** the executable and bundle name
-  (`designElectronics`), `org.designelectronics.app`, the Gradle
+- **Renamed:** the executable/bundle (`ProtoVirtuo`), the Web artifacts
+  (`ProtoVirtuo.js/.wasm/.data`), the app/MCP `serverInfo` name and the
+  preference root (`ProtoVirtuo`), with a one-time copy from the legacy root.
+- **Kept for compatibility:** `org.designelectronics.app`, the Gradle
   `applicationId`, `org.designelectronics.project|part` UTI identifiers,
   `application/x-designelectronics*` MIME types, `.dez`/`.dezpart`, legacy
   `format: designElectronics` projects, `DE_*`/`PV_*` environment variables,
   the user data directory and the MCP bridge identity.
-- **Needs a separately authorized remote migration:** GitHub repository name,
-  Pages/share URLs under `https://LeonhardtHUST.github.io/ProtoVirtuo/`,
-  release asset filenames (`designElectronics-macOS.zip`, …), web artifacts
-  (`designElectronics.js/.wasm/.data`) and the app/MCP `serverInfo` name. Those
-  live in `CMakeLists.txt`, `src/` and repository settings, outside this
-  documentation/platform lease.
+- **Kept on purpose:** GitHub release asset filenames
+  (`designElectronics-macOS.zip`, …) and the legacy bridge identity
+  `designElectronics`, which is still accepted from 0.x clients. The repository
+  and Pages URL are now `LeonhardtHUST/ProtoVirtuo` and
+  `https://LeonhardtHUST.github.io/ProtoVirtuo/`.
 - **Legacy projects:** the legacy export writes version 3 with
   `"format": "designElectronics"` and `"app": "designElectronics …"`; the
-  current format writes version 4 with `"format": "ProtoVirtuo"`. Readers
-  accept both, so old files keep opening and old builds refuse v4 instead of
-  silently misreading it.
+  current format writes version 4 (5 when derived/MESH data is present) with
+  `"format": "ProtoVirtuo"`. Native saves default to `.pvt`, `.dez` remains
+  accepted, and readers accept both markers.
 
 ## Command-line options
 
 ```
-designElectronics [project.dez]
-designElectronics --selftest                 # headless tests, non-zero exit on failure
-designElectronics --export-examples DIR      # write built-in examples as .dez
-designElectronics --screenshot out.png [--example N] [--view bb|sch|pcb] [--sim]
+ProtoVirtuo [project.pvt|project.dez]
+ProtoVirtuo --selftest                 # headless tests, non-zero exit on failure
+ProtoVirtuo --export-examples DIR      # write built-in examples as .dez
+ProtoVirtuo --screenshot out.png [--example N] [--view bb|sch|pcb] [--sim]
                   [--autoroute] [--size WxH] [--drawer parts|inspector] [--select N]
                   [--events "frame:d|m|u:x:y,…"]   # scripted pointer events for UI tests
 ```
@@ -159,7 +161,7 @@ The logo is drawn in code (`src/logo.cpp`). After changing it, regenerate the
 icon files:
 
 ```sh
-DE=./build/designElectronics.app/Contents/MacOS/designElectronics   # or ./build/designElectronics
+DE=./build/ProtoVirtuo.app/Contents/MacOS/ProtoVirtuo   # or ./build/ProtoVirtuo
 $DE --export-logo /tmp/de-icon          # logo.svg + icon_16 … icon_1024.png
 cp /tmp/de-icon/logo.svg /tmp/de-icon/icon_256.png /tmp/de-icon/icon_512.png /tmp/de-icon/icon_1024.png assets/icon/
 # macOS .icns

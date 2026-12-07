@@ -1,6 +1,6 @@
-// designElectronics — the live-design rendezvous.
+// ProtoVirtuo — the live-design rendezvous.
 //
-// An AI client starts `designElectronics --mcp` as its own process, so the MCP
+// An AI client starts `ProtoVirtuo --mcp` as its own process, so the MCP
 // server cannot share memory with the window the user has open. The app therefore
 // publishes where its MCP bridge listens — one small record per running app under
 // <pref>/agent/instances/<pid>.json — and `--mcp` reads those records to attach
@@ -10,7 +10,14 @@
 #include <vector>
 
 // Bumped when the record or the bridge handshake changes.
-constexpr int kBridgeProtocol = 1;
+constexpr int kBridgeProtocol = 1;  // unchanged by the 1.0 rename: old windows and
+                                    // old `--mcp` clients keep the same wire shape.
+
+// The app identity a bridge may report. 1.0 answers "ProtoVirtuo"; a 0.x window
+// still answers "designElectronics", and a 1.0 client must attach to both so an
+// upgrade does not strand the client against an app that is still running.
+constexpr const char* kBridgeApp = "ProtoVirtuo";
+constexpr const char* kBridgeLegacyApp = "designElectronics";
 
 // The document target a running app binds to (T14C): a client that attaches must
 // edit exactly this document at exactly this revision, or fail closed.

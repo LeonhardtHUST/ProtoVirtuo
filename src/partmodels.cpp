@@ -1,3 +1,4 @@
+#include "appdata.h"
 #include "partmodels.h"
 
 #include <algorithm>
@@ -25,12 +26,7 @@ std::mutex g_mutex;
 std::map<std::string, PartModel> g_models;
 bool g_loaded = false;
 
-std::string prefDir() {
-    char* p = SDL_GetPrefPath("designElectronics", "designElectronics");
-    std::string s = p ? p : "";
-    if (p) SDL_free(p);
-    return s;
-}
+std::string prefDir() { return appdata::prefRoot(); }
 
 std::string joinTags(const std::vector<std::string>& tags) {
     std::string out;

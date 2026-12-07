@@ -32,7 +32,7 @@
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>Owner</string>
       <key>LSItemContentTypes</key><array><string>org.designelectronics.project</string></array>
-      <key>CFBundleTypeExtensions</key><array><string>dez</string></array>
+      <key>CFBundleTypeExtensions</key><array><string>pvt</string><string>dez</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>ProtoVirtuo Part</string>
@@ -47,7 +47,7 @@
       <key>UTTypeIdentifier</key><string>org.designelectronics.project</string>
       <key>UTTypeDescription</key><string>ProtoVirtuo Project</string>
       <key>UTTypeConformsTo</key><array><string>public.json</string><string>public.data</string></array>
-      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>dez</string></array></dict>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>pvt</string><string>dez</string></array></dict>
     </dict>
     <dict>
       <key>UTTypeIdentifier</key><string>org.designelectronics.part</string>

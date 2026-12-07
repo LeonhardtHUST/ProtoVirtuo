@@ -4,7 +4,7 @@
 
 **这是部署准备说明，不是已上线声明。** 首次部署必须以 Actions 的 build/deploy 成功和实际访问验证为准。仓库 Pages 配置、workflow 是否启用及本地代码是否已推送是三件独立的事情。
 
-> **品牌与迁移状态：** 产品显示名已在本地改为 **ProtoVirtuo**；本指南中的仓库名 `LeonhardtHUST/ProtoVirtuo`、Pages 域名、项目路径 `/designElectronics/` 与发行资产文件名保持不变，直到远端改名获得单独授权（见 [BRAND_RENAME.md](BRAND_RENAME.md) 的第三类清单）。页面标题与正文中的品牌文案可以先行更新，地址与路径不要提前改。
+> **品牌与迁移状态：** 仓库已改名为 `LeonhardtHUST/ProtoVirtuo`，Pages 路径为 `/ProtoVirtuo/`；发行资产文件名仍保留 `designElectronics-*` 以兼容旧下载链接（见 [BRAND_RENAME.md](BRAND_RENAME.md)）。
 
 ## 1. 设置发布来源
 
@@ -36,9 +36,9 @@
 | 嵌入预览 | `https://LeonhardtHUST.github.io/ProtoVirtuo/embed/#example=4&view=breadboard&sim=1` |
 | 嵌入演示 | `https://LeonhardtHUST.github.io/ProtoVirtuo/embed/demo.html` |
 
-项目 basePath 是 `/designElectronics/`，不是域名根目录。页面图片、编辑器和 loader 使用相对地址；embed 通过 `../app/` 加载同一套 WASM。完整英文文档移至 `en/` 后仍可使用原有标签页、示例选择、主题、图片放大与分享示例。
+项目 basePath 是 `/ProtoVirtuo/`，不是域名根目录。页面图片、编辑器和 loader 使用相对地址；embed 通过 `../app/` 加载同一套 WASM。完整英文文档移至 `en/` 后仍可使用原有标签页、示例选择、主题、图片放大与分享示例。
 
-部署后刷新页面并在浏览器开发者工具 Network 中确认 `app/designElectronics.js`、`app/designElectronics.wasm`、`app/designElectronics.data` 返回 200，编辑器可打开示例并仿真，embed 可打开同一电路并跳转编辑器，中文和英文切换正常。确认站点 `CREDITS.md`、`THIRD_PARTY_NOTICES.md`、`LICENSE` 可访问。网页版不等同桌面版：真实开发板上传、桌面 CLI/AI 工具和部分 GitHub 功能需桌面环境。
+部署后刷新页面并在浏览器开发者工具 Network 中确认 `app/ProtoVirtuo.js`、`app/ProtoVirtuo.wasm`、`app/ProtoVirtuo.data` 返回 200，编辑器可打开示例并仿真，embed 可打开同一电路并跳转编辑器，中文和英文切换正常。确认站点 `CREDITS.md`、`THIRD_PARTY_NOTICES.md`、`LICENSE` 可访问。网页版不等同桌面版：真实开发板上传、桌面 CLI/AI 工具和部分 GitHub 功能需桌面环境。
 
 ## 4. 可选 GitHub CLI 配置
 
@@ -68,7 +68,7 @@ gh run list --repo LeonhardtHUST/ProtoVirtuo --workflow pages.yml
 - **构建失败**：先看第一个出错步骤。检查 SDL/SDL_ttf 下载、Emscripten 安装与版本、CMake 和链接日志。Web 构建必须排除不支持的原生后端调用；若出现 SPICE CLI/selftest undefined symbols，应修复 WASM 源码护栏后重新构建，不能跳过编译只发布静态页面。
 - **署名文件检查失败**：确认三个根目录文档均已提交到运行工作流的分支且非空，不要删除检查或修改版权归属以绕过失败。
 - **deploy 权限失败 / 等待审核**：检查 `pages: write`、`id-token: write`，以及 `github-pages` 环境分支规则、required reviewers 和组织策略。
-- **首页或子页面 404**：确认 deploy 成功、使用本分支域名和 `/designElectronics/` 项目路径，并等待 GitHub Pages 发布传播；不要访问原作者域名来替代本分支验证。
+- **首页或子页面 404**：确认 deploy 成功、使用本分支域名和 `/ProtoVirtuo/` 项目路径，并等待 GitHub Pages 发布传播；不要访问原作者域名来替代本分支验证。
 - **首页可打开但编辑器不加载**：检查三个 WASM 制品是否上传；不要使用 branch/docs 模式，也不要把 `/app/` 当作域名根路径。根据 Network 和 Console 的第一个错误排查。
 - **图片、英文页、embed 路径错误**：保留目录相对地址和大小写。`en/`、`zh/` 到资源为 `../assets/`，embed 到应用为 `../app/`；变更仓库名或自定义域名时同步检查 canonical、示例链接和 basePath。
 - **下载 404**：本分支 Releases 可能尚未发布对应资产，Pages 部署不会创建桌面发行包；查看本分支 Releases 或按构建指南自行编译。

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Tests GitHub sync against a local mock of the GitHub REST API (no network,
-no real account). Starts the mock, runs `designElectronics --github-selftest`
+no real account). Starts the mock, runs `ProtoVirtuo --github-selftest`
 with DE_GITHUB_API pointing at it, and reports the result.
 
-    python3 tests/github_mock_test.py path/to/designElectronics
+    python3 tests/github_mock_test.py path/to/ProtoVirtuo
 """
 import base64, hashlib, json, os, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -29,7 +29,7 @@ class Mock(BaseHTTPRequestHandler):
         if self.headers.get("Authorization") != "Bearer " + TOKEN:
             self.send(401, {"message": "Bad credentials"})
             return False
-        if "designElectronics" not in self.headers.get("User-Agent", ""):
+        if "ProtoVirtuo" not in self.headers.get("User-Agent", ""):
             self.send(403, {"message": "User-Agent required"})
             return False
         return True

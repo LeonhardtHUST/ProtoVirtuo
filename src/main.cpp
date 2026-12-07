@@ -1,15 +1,16 @@
-// designElectronics — entry point. Uses SDL3's main callbacks so the same code
-// runs on desktop, iOS and Android.
+// ProtoVirtuo — entry point. Uses SDL3's main callbacks so the same code runs on
+// desktop, iOS and Android.
 //
 // Command line:
-//   designElectronics [file.dez]                open a project
-//   designElectronics --selftest                run headless model/tool tests
-//   designElectronics --export-examples DIR     write the built-in examples as .dez files
-//   designElectronics --export-i18n DIR         write the built-in language packs as editable JSON
-//   designElectronics --export-logo DIR         write logo.svg and app icon PNGs
-//   designElectronics --mcp                     run as an MCP server on stdin/stdout (for AI assistants);
+//   ProtoVirtuo [project.pvt|project.dez]       open a project (.pvt is the default,
+//                                               .dez files from 0.x still open)
+//   ProtoVirtuo --selftest                      run headless model/tool tests
+//   ProtoVirtuo --export-examples DIR           write the built-in examples as .pvt files
+//   ProtoVirtuo --export-i18n DIR               write the built-in language packs as editable JSON
+//   ProtoVirtuo --export-logo DIR               write logo.svg and app icon PNGs
+//   ProtoVirtuo --mcp                           run as an MCP server on stdin/stdout (for AI assistants);
 //                                               attaches to the open app unless --standalone is given
-//   designElectronics --screenshot OUT.png [--example N] [--view bb|sch|pcb] [--sim]
+//   ProtoVirtuo --screenshot OUT.png [--example N] [--view bb|sch|pcb] [--sim]
 //                     [--autoroute] [--tidy] [--size WxH] [--drawer parts|inspector|layers]
 //                     [--select N] [--select-anno N]
 //                     [--events "frame:d|x:y, frame:u|x:y, frame:m|x:y, frame:k|keycode:mods, frame:w|0|notches"]
@@ -239,7 +240,7 @@ void partDataTests(int& failures) {
         for (auto& is : runDrc(t.d, c))
             if (is.message.rfind("Too close", 0) == 0 || is.message.find("surface-mount") != std::string::npos) { clr++; printf("    drc: %s\n", is.message.c_str()); }
         check(clr == 0, "no DRC errors around fine-pitch SMD pads", failures);
-        const char* tmp = SDL_GetPrefPath("designElectronics", "selftest");
+        const char* tmp = SDL_GetPrefPath("ProtoVirtuo", "selftest");
         std::string zip = std::string(tmp ? tmp : "") + "gerber_smd.zip", msg;
         check(exportGerberZip(t.d, c, zip, &msg), "Gerber export with SMD pads", failures);
         Document d2;
@@ -714,7 +715,7 @@ int simTests(int& failures) {
 // ---- version history (local) ----
 void historyTests(int& failures) {
     printf("Version history\n");
-    char* base = SDL_GetPrefPath("designElectronics", "designElectronics-selftest");
+    char* base = SDL_GetPrefPath("ProtoVirtuo", "ProtoVirtuo-selftest");
     std::string root = std::string(base ? base : "./") + "history-test";
     SDL_free(base);
     SDL_RemovePath((root + "/x").c_str());
@@ -758,7 +759,7 @@ void historyTests(int& failures) {
 // ---- video writers: valid MP4 (H.264 SPS not byte-swapped) and GIF ----
 void videoTests(int& failures) {
     printf("Video export\n");
-    char* base = SDL_GetPrefPath("designElectronics", "designElectronics-selftest");
+    char* base = SDL_GetPrefPath("ProtoVirtuo", "ProtoVirtuo-selftest");
     std::string dir = base ? base : "./";
     SDL_free(base);
     const int W = 270, H = 480;  // not multiples of 16, like 1080×1920
@@ -1779,7 +1780,7 @@ static double spiceSI(std::string s) {
     return std::atof(s.c_str()) * mul;
 }
 static int spiceCli(int argc, char** argv, int at) {
-    if(at+1>=argc) { std::fprintf(stderr,"--spice-run requires a .dez file\\n"); return 2; }
+    if(at+1>=argc) { std::fprintf(stderr,"--spice-run requires a project file (.pvt or .dez)\\n"); return 2; }
     Document d; std::string err; if(!d.deserialize(readTextFile(argv[at+1]),&err)){ std::fprintf(stderr,"cannot read %s: %s\\n",argv[at+1],err.c_str()); return 2; }
     Connectivity c; c.build(d); SpiceOptions o; std::string outPath;
     for(int i=at+2;i<argc;i++){ std::string a=argv[i]; if(a=="--tran"&&i+2<argc){o.analysis=SpiceOptions::TRAN;o.tstep=spiceSI(argv[++i]);o.tstop=spiceSI(argv[++i]);} else if(a=="--ac"&&i+3<argc){o.analysis=SpiceOptions::AC;o.fstart=spiceSI(argv[++i]);o.fstop=spiceSI(argv[++i]);o.pointsPerDecade=std::atoi(argv[++i]); if(o.pointsPerDecade<1){std::fprintf(stderr,"--ac pointsPerDecade must be positive\n");return 2;}} else if(a=="--source"&&i+1<argc)o.dcSource=argv[++i]; else if(a=="--dc"&&i+4<argc){o.analysis=SpiceOptions::DC;o.dcSource=argv[++i];o.dcStart=spiceSI(argv[++i]);o.dcStop=spiceSI(argv[++i]);o.dcStep=spiceSI(argv[++i]);} else if(a=="--out"&&i+1<argc) outPath=argv[++i]; else {std::fprintf(stderr,"unknown or incomplete SPICE option: %s\n",a.c_str());return 2;} }
@@ -1991,7 +1992,7 @@ int selftest() {
     // The assertions below match the English source strings, so pin the language.
     i18n::initEmbedded();
     i18n::setLang("en");
-    printf("designElectronics %s self-test\n", kAppVersion);
+    printf("ProtoVirtuo %s self-test\n", kAppVersion);
     printf("Part library: %zu entries\n", partLibrary().size());
     for (auto& e : partLibrary()) {
         PartDefPtr d = getPartDef(e.type, e.props);
@@ -2085,7 +2086,7 @@ int selftest() {
         check(exportBomCsv(d).find("Quantity") == 0, "BOM export", failures);
         check(exportNetlistXml(d, c).find("<net ") != std::string::npos, "netlist export", failures);
         check(exportSpice(d, c).find(".end") != std::string::npos, "SPICE export", failures);
-        const char* tmp = SDL_GetPrefPath("designElectronics", "selftest");
+        const char* tmp = SDL_GetPrefPath("ProtoVirtuo", "selftest");
         std::string zip = std::string(tmp ? tmp : "") + "gerber_test.zip";
         std::string msg;
         check(exportGerberZip(d, c, zip, &msg), "Gerber zip export", failures);
@@ -3898,7 +3899,7 @@ bool fritzingCli(const std::string& partFile, const std::string& inFile, std::st
         outFile = partFile;
         size_t dot = outFile.find_last_of('.');
         if (dot != std::string::npos) outFile = outFile.substr(0, dot);
-        outFile += ".dez";
+        outFile += kFileExt;
     }
     if (!writeTextFile(outFile, doc.serialize())) {
         fprintf(stderr, "cannot write %s\n", outFile.c_str());
@@ -4291,9 +4292,9 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
                 bool r2 = false, d2 = false;
                 for (auto& m : app->agentMessages(r2, d2, paths)) if (m.role != App::ChatMsg::R_USER) printf("  [%d] %s\n", (int)m.role, m.text.substr(0, 200).c_str());
                 g_ui.vw.reset();
-                std::string dez = g_ui.path.substr(0, g_ui.path.find_last_of('.')) + ".dez";
-                writeTextFile(dez, app->doc.toJson(false).dump(1));
-                printf("design saved to %s\n", dez.c_str());
+                std::string project = g_ui.path.substr(0, g_ui.path.find_last_of('.')) + kFileExt;
+                writeTextFile(project, app->doc.toJson(false).dump(1));
+                printf("design saved to %s\n", project.c_str());
             }
         } else if (!g_shot.ai.empty()) {
             app->rightTab = 3;

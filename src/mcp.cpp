@@ -1,6 +1,6 @@
-// designElectronics — Model Context Protocol (MCP) server.
+// ProtoVirtuo — Model Context Protocol (MCP) server.
 //
-// `designElectronics --mcp` speaks MCP (JSON-RPC 2.0, one message per line) on
+// `ProtoVirtuo --mcp` speaks MCP (JSON-RPC 2.0, one message per line) on
 // stdin/stdout so AI assistants can build circuits: browse the parts library,
 // add and wire parts, plug them into breadboards, simulate, autoroute, run DRC
 // and export Gerbers. The design lives in memory and is read from / written to
@@ -36,6 +36,7 @@
 #define DE_FDOPEN fdopen
 #endif
 
+#include "appdata.h"
 #include "commands/command_service.h"
 #include "doc.h"
 #include "document_session.h"
@@ -923,7 +924,7 @@ Json Server::callImpl(const std::string& name, const Json& a) {
         if (!ok) fail("cannot read " + p);
         Document d;
         std::string err;
-        if (!d.deserialize(txt, &err)) fail("not a designElectronics file: " + err);
+        if (!d.deserialize(txt, &err)) fail("not a ProtoVirtuo project file: " + err);
         pv::CommandReport report = commands_.replace(pv::CommandKind::OpenDesign, stamp(), std::move(d), editHooks());
         if (!report.ok()) throwReport(report);
         resetCursors();
@@ -962,7 +963,7 @@ Json Server::callImpl(const std::string& name, const Json& a) {
     }
     if (name == "save_design") {
         std::string p = a["path"].str(path_);
-        if (p.empty()) fail("give a path ending in .dez");
+        if (p.empty()) fail("give a path ending in .pvt (or .dez for a 0.x-compatible file)");
         if (p.size() < 4 || (p.substr(p.size() - 4) != kFileExt && p.substr(p.size() - 4) != kLegacyFileExt))
             p += kFileExt;
         // Saving normalizes wire ends and assigns a UID. Do neither to the
@@ -1000,7 +1001,7 @@ Json Server::callImpl(const std::string& name, const Json& a) {
             // Say which design this is: assistants otherwise report the server's
             // own empty design as "the document the user has open".
             j.set("standalone", true);
-            j.set("note", "Not attached to a designElectronics window: this is this MCP server's own design. "
+            j.set("note", "Not attached to a ProtoVirtuo window: this is this MCP server's own design. "
                           "If the user expects the design they see in the app, open the app before the MCP client starts this server.");
         }
         if (!doc_.notesText.empty()) j.set("notes", doc_.notesText);
@@ -1350,7 +1351,7 @@ Json Server::callImpl(const std::string& name, const Json& a) {
     if (name == "look") {
         int v = viewFromName(a["view"].str(), BB);
         if (!render)
-            fail("look needs the open app: it works when this server is attached to a designElectronics window (the AI tab "
+            fail("look needs the open app: it works when this server is attached to a ProtoVirtuo window (the AI tab "
                  "or --mcp while the app is running). Here, use export {format: \"svg\", view} for the drawing.");
         std::string png, err;
         if (!render(v, png, err)) fail(err.empty() ? "couldn't draw the view" : err);
@@ -1506,21 +1507,25 @@ Json Server::handle(const Json& msg, bool& reply) {
             caps.set("tools", toolsCap);
             r.set("capabilities", caps);
             Json info = Json::object();
-            info.set("name", "designElectronics");
+            // Client-visible server identity: ProtoVirtuo from 1.0 on. Tool names,
+            // the protocol revision and the frozen 23 legacy tools are unchanged
+            // (docs/BRAND_RENAME.md), so existing clients keep working; only the
+            // name they key logs and caches by changes.
+            info.set("name", "ProtoVirtuo");
             info.set("version", kAppVersion);
             r.set("serverInfo", info);
             bool live = connected && connected();
             r.set("instructions",
-                  std::string(live ? "You are connected to the designElectronics app the user has open: every change appears live on "
+                  std::string(live ? "You are connected to the ProtoVirtuo app the user has open: every change appears live on "
                                      "their screen, and every tool reads and writes that design. Start with get_design to see it. "
-                                   : forward ? "Not attached to a designElectronics window yet: until one answers, tools work on this "
+                                   : forward ? "Not attached to a ProtoVirtuo window yet: until one answers, tools work on this "
                                                "server's own design. get_design says which design you are looking at; it attaches to the "
                                                "app automatically if the user opens it before the first change. "
                                             : "") +
                   "Design electronics: breadboard, schematic and PCB views that share one netlist. Find parts with list_parts, add them "
                   "with add_part, wire pins with connect (or plug parts into a breadboard with place_on_breadboard), check behaviour with "
-                  "simulate, then for a PCB add a pcb_board, autoroute, run_drc and export gerber. Save with save_design to a .dez file "
-                  "the user can open in the designElectronics app.");
+                  "simulate, then for a PCB add a pcb_board, autoroute, run_drc and export gerber. Save with save_design to a .pvt file "
+                  "(the 1.0 default; .dez paths from 0.x are still accepted) the user can open in the ProtoVirtuo app.");
             res.set("result", r);
             return res;
         }
@@ -1583,7 +1588,7 @@ Json Server::handle(const Json& msg, bool& reply) {
                     imageB64 = image;
                     answered = f != Forward::kNoApp;
                     if (f == Forward::kFailed) {
-                        out = "Error: couldn't reach the designElectronics app (is it still open?)";
+                        out = "Error: couldn't reach the ProtoVirtuo app (is it still open?)";
                         isErr = true;
                     } else if (!isErr) {
                         // The app answers with the same text JSON; keep the structure.
@@ -1715,6 +1720,10 @@ std::string McpSession::callTool(const std::string& name, const Json& args, bool
 }
 
 int runMcpServer(int connectPort, const std::string& token, McpAttach attach) {
+    // A standalone MCP server can open the durable library before the GUI ever
+    // starts; migrate the pre-1.0 root first so that first open does not create
+    // a non-empty ProtoVirtuo root that suppresses the copy.
+    if (attach != McpAttach::kRequire) (void)appdata::migrateOnStartup();
     // Protocol messages go to the real stdout; anything else printed by the
     // library code (diagnostics) is redirected to stderr so it can't corrupt
     // the JSON-RPC stream.
@@ -1756,7 +1765,7 @@ int runMcpServer(int connectPort, const std::string& token, McpAttach attach) {
         appToken = in.token;
         attached = everAttached = true;
         adoptTarget(target);
-        fprintf(stderr, "designElectronics: attached to the open app (pid %d)\n", in.pid);
+        fprintf(stderr, "ProtoVirtuo: attached to the open app (pid %d)\n", in.pid);
         return true;
     };
     auto findApp = [&]() {
@@ -1847,7 +1856,7 @@ int runMcpServer(int connectPort, const std::string& token, McpAttach attach) {
             if (!reattach()) break;
             if (allowAdoption) continue;
         }
-        text = "Error: couldn't reach the designElectronics app (is it still open?)";
+        text = "Error: couldn't reach the ProtoVirtuo app (is it still open?)";
         isError = true;
         return Server::Forward::kFailed;
     };
@@ -1859,7 +1868,7 @@ int runMcpServer(int connectPort, const std::string& token, McpAttach attach) {
                              std::string& image) { return forwardToApp(name, args, text, isError, image, true); };
     } else if (attach != McpAttach::kStandalone) {
         if (attach == McpAttach::kRequire && !findApp()) {
-            fprintf(stderr, "designElectronics: no running app to attach to\n");
+            fprintf(stderr, "ProtoVirtuo: no running app to attach to\n");
             return 1;
         }
         server.forward = [&](const std::string& name, const Json& args, std::string& text, bool& isError,
@@ -1870,7 +1879,7 @@ int runMcpServer(int connectPort, const std::string& token, McpAttach attach) {
         };
         if (attach == McpAttach::kAuto) {
             findApp();  // attach now when the app is there
-            if (!attached) fprintf(stderr, "designElectronics: no running app found, using this server's own design\n");
+            if (!attached) fprintf(stderr, "ProtoVirtuo: no running app found, using this server's own design\n");
         }
     }
     // Ledger methods are served by the app when attached (it owns the receipts).

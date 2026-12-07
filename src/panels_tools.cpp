@@ -1,4 +1,4 @@
-// designElectronics — the Tools collection: small stand-alone utilities.
+// ProtoVirtuo — the Tools collection: small stand-alone utilities.
 //
 // A tool is a sheet that works without a project (it opens from the start page as well
 // as from the top bar's Tools menu). The first one is the resistor colour code

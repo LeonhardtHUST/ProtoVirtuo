@@ -39,7 +39,7 @@ template as the default.
 
 Run it with::
 
-    PV_TEST_BINARY=/path/to/designElectronics bash tests/gui/run.sh
+    PV_TEST_BINARY=/path/to/ProtoVirtuo bash tests/gui/run.sh
 
 Standard library only for Python. External test toolchain (reported at startup
 and recorded in the report): ``Xvfb``, ``xdotool`` (XTEST) and one of
@@ -73,7 +73,7 @@ FIXTURES = REPO / "tests" / "fixtures" / "gui"
 DOCS_PROJECT = REPO / "docs" / "contracts" / "examples" / "project.v4.json"
 BUILTIN_MINI = REPO / "resources" / "templates" / "mini.pvtemplate"
 
-WINDOW_TITLE = "designElectronics"
+WINDOW_TITLE = "ProtoVirtuo"
 WINDOW_WIDTH, WINDOW_HEIGHT = 1280, 800
 SCREEN_SIZE = "1600x1000x24"
 SCREEN_DPI = "96"
@@ -1897,7 +1897,7 @@ def run_scenario(scenario, binary, out_root, fixture_status, toolchain):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="ProtoVirtuo GUI interaction suite (G4/A19)")
     parser.add_argument("--binary", default=os.environ.get("PV_TEST_BINARY"),
-                        help="native designElectronics binary (or PV_TEST_BINARY)")
+                        help="native ProtoVirtuo binary (or PV_TEST_BINARY)")
     parser.add_argument("--out", default=os.environ.get("PV_TEST_OUT"),
                         help="scratch/evidence directory (or PV_TEST_OUT)")
     parser.add_argument("--only", default=os.environ.get("PV_TEST_ONLY"),

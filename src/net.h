@@ -1,4 +1,4 @@
-// designElectronics — minimal localhost TCP helpers (desktop only) used to
+// ProtoVirtuo — minimal localhost TCP helpers (desktop only) used to
 // connect an AI agent's MCP process to the running app.
 #pragma once
 #include <string>

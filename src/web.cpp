@@ -1,4 +1,4 @@
-// designElectronics — the browser build and the embeddable viewer.
+// ProtoVirtuo — the browser build and the embeddable viewer.
 //
 // The same app compiles to WebAssembly (Emscripten). On the web site it runs as
 // a full editor (/app/) and as a read-only viewer for <iframe> embeds (/embed/).
@@ -11,6 +11,7 @@
 #include <cstring>
 
 #include "app.h"
+#include "appdata.h"
 #include "i18n.h"
 #include "logo.h"
 #include "partmodels.h"
@@ -125,10 +126,8 @@ std::unique_ptr<pv::web::WebLibraryStore> g_webStore;
 
 std::string webDataDir() {
 #ifdef __EMSCRIPTEN__
-    char* pref = SDL_GetPrefPath("designElectronics", "designElectronics");
-    if (!pref) return std::string();
-    std::string path = pref;
-    SDL_free(pref);
+    std::string path = appdata::prefRoot();
+    if (path.empty()) return std::string();
     while (path.size() > 1 && path.back() == '/') path.pop_back();
     return path;
 #else
@@ -336,7 +335,7 @@ void App::openEmbedSheet() {
         std::string editorLink = std::string(kWebBase) + "app/#" + frag;
         std::string code = "<iframe src=\"" + embedUrl + "\" width=\"" + embedW + "\" height=\"" + embedH +
                            "\" style=\"border:1px solid #ddd;border-radius:8px\" loading=\"lazy\" allowfullscreen "
-                           "title=\"" + doc.title + " — designElectronics\"></iframe>";
+                           "title=\"" + doc.title + " — ProtoVirtuo\"></iframe>";
 
         float h = ui.wrappedText(Rect(body.x, y, body.w, 0), tr("web.embed_body"), th.textDim, 13.5f * s);
         y += h + 12 * s;

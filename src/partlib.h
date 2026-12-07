@@ -1,9 +1,9 @@
-// designElectronics — part definitions and the built-in parts library.
+// ProtoVirtuo — part definitions and the built-in parts library.
 //
 // A PartDef describes how a part looks and connects in each of the three views
 // (breadboard, schematic, PCB). Graphics are simple vector primitives so the
 // definitions can be embedded verbatim inside .dez project files, which makes a
-// shared project self-contained: it opens on any designElectronics install even
+// shared project self-contained: it opens on any ProtoVirtuo install even
 // if that install doesn't ship the part.
 #pragma once
 #include <cstdint>

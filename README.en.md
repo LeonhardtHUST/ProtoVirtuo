@@ -40,11 +40,11 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release --parallel
 
 # macOS
-open build/designElectronics.app
+open build/ProtoVirtuo.app
 # Linux
-./build/designElectronics
+./build/ProtoVirtuo
 # Windows (PowerShell)
-.\build\Release\designElectronics.exe
+.\build\Release\ProtoVirtuo.exe
 ```
 
 Open an example: `File ▸ Examples`, or `designElectronics examples/LED_with_battery.dez`.
@@ -55,7 +55,7 @@ To build for **iOS and Android**, see [docs/BUILDING.md](docs/BUILDING.md).
 
 ```sh
 # Claude Code
-claude mcp add designElectronics -- "$PWD/build/designElectronics.app/Contents/MacOS/designElectronics" --mcp
+claude mcp add ProtoVirtuo -- "$PWD/build/ProtoVirtuo.app/Contents/MacOS/ProtoVirtuo" --mcp
 ```
 
 Then ask: *"Design an ESP32 circuit that blinks an LED on GPIO2, simulate it and save it to ~/blink.dez."*
@@ -64,9 +64,9 @@ Setup for Claude Desktop, Cursor and other clients is in [docs/MCP.md](docs/MCP.
 ### Self-test
 
 ```sh
-./build/designElectronics.app/Contents/MacOS/designElectronics --selftest   # macOS
-./build/designElectronics --selftest                                        # Linux
-.\build\Release\designElectronics.exe --selftest                                  # Windows
+./build/ProtoVirtuo.app/Contents/MacOS/ProtoVirtuo --selftest   # macOS
+./build/ProtoVirtuo --selftest                                        # Linux
+.\build\Release\ProtoVirtuo.exe --selftest                                  # Windows
 ```
 
 This runs headless checks over the whole model: every part definition, file
@@ -140,7 +140,7 @@ Built in C++17 with **SDL3** and SDL3_ttf. No other dependencies.
 | **Videos & GIFs** | **File ▸ Export ▸ Video or GIF** records the running circuit for Instagram Reels / YouTube Shorts / TikTok (9:16), Instagram posts (4:5), square (1:1) and YouTube (16:9): MP4 (H.264, bundled public-domain encoder) or animated GIF, optionally touring breadboard → schematic → PCB. |
 | **Embed & web** | **File ▸ Embed in a Website** gives you an `<iframe>` for blogs: readers switch views, pan, zoom and run the simulation. The design is packed into the link, so nothing is uploaded. The same app runs in the browser at [LeonhardtHUST.github.io/ProtoVirtuo/app](https://LeonhardtHUST.github.io/ProtoVirtuo/app/) (WebAssembly). |
 | **AI tab** | Describe a circuit in plain language and the AI tool you already have — **Claude Code** (or Codex / Gemini CLI, or any custom command) — builds it live in the open design: parts, breadboard placement, wiring, sketches and a simulation check. Every change is undoable; the agent may only use ProtoVirtuo's tools and connects over 127.0.0.1 with a one-time token. |
-| **AI assistants (MCP)** | Run `designElectronics --mcp` and Claude, Cursor or any MCP client can design for you: search parts, add and wire them, plug them into breadboards, simulate, autoroute, run DRC and export Gerbers. It attaches to the window you have open, so the work lands in the design on your screen. Works offline over stdio. See [docs/MCP.md](docs/MCP.md). |
+| **AI assistants (MCP)** | Run `ProtoVirtuo --mcp` and Claude, Cursor or any MCP client can design for you: search parts, add and wire them, plug them into breadboards, simulate, autoroute, run DRC and export Gerbers. It attaches to the window you have open, so the work lands in the design on your screen. Works offline over stdio. See [docs/MCP.md](docs/MCP.md). |
 | **Desktop niceties** | Menus, shortcuts, tooltips, trackpad pinch/scroll, drag-and-drop of `.dez` files onto the window, file associations (macOS, Linux). |
 
 ## What's new in 0.8
@@ -191,7 +191,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md); contributors sign a short
 ## Brand and compatibility status
 
 - User-visible name: **ProtoVirtuo** (app UI, platform launchers and documentation in this slice).
-- Unchanged on purpose: `.dez` / `.dezpart` extensions, reading legacy `format: designElectronics` projects, MCP tool names, `DE_*` / `PV_*` environment variables, the user data directory and bridge protocol fields.
+- Unchanged on purpose: `.dez` / `.dezpart` extensions, reading legacy `format: designElectronics` projects, MCP tool names, `DE_*` / `PV_*` environment variables, the user data directory (copied from the legacy root on first start) and bridge protocol fields.
 - Waiting on a separately authorized migration: the GitHub repository name, Pages/share URLs and release asset filenames. See [docs/BRAND_RENAME.md](docs/BRAND_RENAME.md).
 
 ## License

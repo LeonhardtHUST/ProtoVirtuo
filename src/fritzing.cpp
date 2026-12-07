@@ -1,4 +1,4 @@
-// designElectronics — Fritzing part import: zip + inflate, a small XML reader,
+// ProtoVirtuo — Fritzing part import: zip + inflate, a small XML reader,
 // SVG -> primitives and the .fzp connector table.
 //
 // Ported from designElectronics upstream commit 0d0b690 (MIT, © Nesara Hippla).

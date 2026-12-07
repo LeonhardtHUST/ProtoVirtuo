@@ -1,4 +1,4 @@
-// designElectronics — the Settings sheet: keyboard shortcuts and mouse roles.
+// ProtoVirtuo — the Settings sheet: keyboard shortcuts and mouse roles.
 //
 // Everything here edits App::binds and saves config.toml straight away; the canvas
 // reads the same table every frame, so a change is live without a restart.

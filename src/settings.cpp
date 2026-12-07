@@ -5,19 +5,16 @@
 #include <ctime>
 #include <string>
 
+#include "appdata.h"
 #include "json.h"
 #include "toml.h"
 
 namespace {
 
-// SDL_GetPrefPath returns the path with a trailing separator, so no join helper is
-// needed here (and adding one produced double slashes in past code).
-std::string prefDir() {
-    char* p = SDL_GetPrefPath("designElectronics", "designElectronics");
-    std::string s = p ? p : "";
-    if (p) SDL_free(p);
-    return s;
-}
+// appdata::prefRoot() returns the path with a trailing separator (it is
+// SDL_GetPrefPath), so no join helper is needed here: adding one produced double
+// slashes in past code.
+std::string prefDir() { return appdata::prefRoot(); }
 
 std::string g_warning;      // translation key of a problem worth telling the user about
 toml::Doc g_doc;            // the preferences, as read

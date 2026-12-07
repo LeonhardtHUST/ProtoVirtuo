@@ -1,4 +1,4 @@
-// designElectronics — the Layers panel: a hierarchy of components (one row per
+// ProtoVirtuo — the Layers panel: a hierarchy of components (one row per
 // level, groups move as one) plus a Photoshop-style list of everything in the
 // design. Rows select, double-click zooms, and each part can be hidden in this
 // view or locked. Users see components, never the renderer's layer internals.

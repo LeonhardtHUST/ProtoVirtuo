@@ -1,4 +1,4 @@
-// designElectronics — the vendored single-header image libraries, expanded once.
+// ProtoVirtuo — the vendored single-header image libraries, expanded once.
 //
 // Each of these headers is a "compile it in exactly one translation unit" library,
 // so every implementation macro lives here and nowhere else: other files only

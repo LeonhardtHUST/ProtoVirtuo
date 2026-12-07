@@ -1,4 +1,4 @@
-// designElectronics — a uniform grid over one view's wires.
+// ProtoVirtuo — a uniform grid over one view's wires.
 //
 // Drawing asks "is this wire end touching another wire?" twice per wire. Scanning
 // every wire for every end is O(W²) per frame, which starts to show at a few hundred

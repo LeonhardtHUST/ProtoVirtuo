@@ -1,4 +1,4 @@
-// designElectronics — return-path analysis.
+// ProtoVirtuo — return-path analysis.
 //
 // While a circuit runs, the simulator exposes the current each part pushes into each
 // net (SimResult::partNetCurrent). From those currents this file answers "where does

@@ -1,4 +1,4 @@
-// designElectronics — translations.
+// ProtoVirtuo — translations.
 //
 // Language packs are flat JSON objects ("menu.file.new": "新建") compiled into the
 // binary by cmake/embed_parts.cmake, so every build (desktop, web, mobile) carries

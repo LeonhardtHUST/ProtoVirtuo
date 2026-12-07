@@ -1,4 +1,4 @@
-// designElectronics — breadboard autorouter.
+// ProtoVirtuo — breadboard autorouter.
 //
 // Routes the connections a breadboard view is still missing (one jumper wire per
 // ratsnest pair) as neat orthogonal runs on the breadboard grid: around part bodies,

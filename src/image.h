@@ -1,4 +1,4 @@
-// designElectronics — pictures in a design.
+// ProtoVirtuo — pictures in a design.
 //
 // A design can carry pictures (logos, pinouts, board photos, screenshots) and put
 // them on the canvas as image annotations. The picture itself is stored once,

@@ -1,4 +1,4 @@
-// designElectronics — upload a board's sketch to real hardware with arduino-cli
+// ProtoVirtuo — upload a board's sketch to real hardware with arduino-cli
 // (the command-line tool behind Arduino IDE 2, which also ships inside the IDE).
 // Desktop only: compiling needs the real toolchains for each board family.
 #include <cctype>
@@ -8,6 +8,7 @@
 #include <mutex>
 
 #include "app.h"
+#include "appdata.h"
 #include "i18n.h"
 
 namespace {
@@ -335,9 +336,7 @@ void App::startUpload(bool compileOnly) {
     PartInst* p = doc.part(uploadPart);
     if (!p) return;
     // write the sketch into its own folder (arduino-cli needs folder/folder.ino)
-    char* pref = SDL_GetPrefPath("designElectronics", "designElectronics");
-    std::string base = std::string(pref ? pref : "") + "sketches/";
-    SDL_free(pref);
+    std::string base = appdata::prefRoot() + "sketches/";
     std::string name;
     for (char c : doc.title + "_" + p->label) name += std::isalnum((unsigned char)c) ? c : '_';
     std::string dir = base + name;

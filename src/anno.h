@@ -1,4 +1,4 @@
-// designElectronics — drawing annotations: rectangles, lines, circles and text
+// ProtoVirtuo — drawing annotations: rectangles, lines, circles and text
 // placed over a design in any view.
 //
 // Annotations are pure markup. They are never connected, never simulated and

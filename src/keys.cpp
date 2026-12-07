@@ -1,4 +1,4 @@
-// designElectronics — the rebindable action table (see keys.h).
+// ProtoVirtuo — the rebindable action table (see keys.h).
 #include "keys.h"
 
 #include <SDL3/SDL_keycode.h>

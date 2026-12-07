@@ -23,7 +23,7 @@ cmd[cmd.index(main['file'])] = str(Path(__file__).resolve().with_name('probe.cpp
 if a.legacy:
     cmd.insert(1, '-DBASELINE_LEGACY')
 subprocess.run(cmd, cwd=cwd, check=True)
-cmd = shlex.split((build / 'CMakeFiles/designElectronics.dir/link.txt').read_text())
+cmd = shlex.split((build / 'CMakeFiles/ProtoVirtuo.dir/link.txt').read_text())
 old_index, = (i for i, arg in enumerate(cmd) if arg.endswith('main.cpp.o') and (build / arg).resolve() == obj)
 cmd[old_index] = str(new_obj)
 cmd[cmd.index('-o') + 1] = str(output)

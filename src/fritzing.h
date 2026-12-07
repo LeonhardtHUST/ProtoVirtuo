@@ -1,4 +1,4 @@
-// designElectronics — Fritzing parts (.fzpz / .fzp): read a community part's
+// ProtoVirtuo — Fritzing parts (.fzpz / .fzp): read a community part's
 // breadboard artwork and connectors.
 //
 // Ported from designElectronics upstream commit 0d0b690 ("Fritzing parts: import

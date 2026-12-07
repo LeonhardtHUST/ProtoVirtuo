@@ -1,4 +1,4 @@
-// designElectronics web loader, shared by /app/ (full editor) and /embed/ (viewer).
+// ProtoVirtuo web loader, shared by /app/ (full editor) and /embed/ (viewer).
 //
 // Link parameters (after #, joined with &):
 //   d=<data>       the design itself: deflate-raw + base64url of its compact JSON
@@ -53,7 +53,7 @@
   // SDL_GetPrefPath() on Emscripten returns /libsdl/<org>/<app>/ (SDL's default
   // SDL_EMSCRIPTEN_PERSISTENT_PATH_STRING). The app verifies this root against
   // its own SDL_GetPrefPath() and fails closed on a mismatch.
-  const DEFAULT_DATA_ROOT = '/libsdl/designElectronics/designElectronics';
+  const DEFAULT_DATA_ROOT = '/libsdl/ProtoVirtuo/ProtoVirtuo';
   const DATA_ROOT = String(
     (typeof window !== 'undefined' && window.PV_WEB_DATA_DIR) || DEFAULT_DATA_ROOT,
   ).replace(/\/+$/, '');
@@ -749,11 +749,11 @@
           try {
             await libraryStore.mount();
           } catch (e) {
-            console.warn('designElectronics: durable library unavailable', e);
+            console.warn('ProtoVirtuo: durable library unavailable', e);
           }
           if (libraryStore.state === 'refused') {
             console.warn(
-              'designElectronics: no durable library (' +
+              'ProtoVirtuo: no durable library (' +
                 (libraryStore.error ? libraryStore.error.code : 'unknown') +
                 '). Imported parts will not survive a reload.',
             );
@@ -780,7 +780,7 @@
       },
     };
     const s = document.createElement('script');
-    s.src = APP_BASE + 'designElectronics.js';
+    s.src = APP_BASE + 'ProtoVirtuo.js';
     s.onerror = () => setStatus('Could not load the app.', true);
     document.body.appendChild(s);
   }

@@ -1,4 +1,4 @@
-// designElectronics — Arduino sketch interpreter (see arduino.h).
+// ProtoVirtuo — Arduino sketch interpreter (see arduino.h).
 //
 // Pipeline: preprocess (#define) → tokens → single-pass recursive-descent
 // compiler → bytecode → stack VM that can suspend at delay().

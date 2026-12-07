@@ -53,7 +53,7 @@ def netlist_xml(pairs):
             f'    </connector>\n' for token in pins) + "  </net>\n"
         for name, pins in pairs)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
-            '<!-- designElectronics netlist: one <net> per electrical connection -->\n'
+            '<!-- ProtoVirtuo netlist: one <net> per electrical connection -->\n'
             f'<netlist sketch="test" date="2026-12-06 00:00:00">\n{body}</netlist>\n')
 
 

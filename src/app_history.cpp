@@ -1,4 +1,4 @@
-// designElectronics — version history and GitHub screens (File ▸ Version History,
+// ProtoVirtuo — version history and GitHub screens (File ▸ Version History,
 // Commit to GitHub, GitHub Account). The storage and network code is in history.cpp.
 #include <algorithm>
 #include <cctype>

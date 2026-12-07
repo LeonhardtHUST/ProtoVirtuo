@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <!-- New installs use application/x-protovirtuo*; the legacy application/x-designelectronics*
+       ids stay registered so existing associations keep working. -->
+  <mime-type type="application/x-protovirtuo">
+    <comment>ProtoVirtuo project</comment>
+    <sub-class-of type="application/json"/>
+    <glob pattern="*.pvt"/>
+  </mime-type>
+  <mime-type type="application/x-designelectronics">
+    <comment>ProtoVirtuo project (legacy .dez)</comment>
+    <sub-class-of type="application/json"/>
+    <glob pattern="*.dez"/>
+  </mime-type>
+  <mime-type type="application/x-protovirtuo-part">
+    <comment>ProtoVirtuo part</comment>
+    <sub-class-of type="application/json"/>
+    <glob pattern="*.dezpart"/>
+  </mime-type>
+  <mime-type type="application/x-designelectronics-part">
+    <comment>ProtoVirtuo part</comment>
+    <sub-class-of type="application/json"/>
+    <glob pattern="*.dezpart"/>
+  </mime-type>
+</mime-info>

@@ -222,7 +222,7 @@ footer .inner { max-width: 1120px; margin: 0 auto; padding: 22px 16px 40px; disp
   </div>
 
   <div class="ph-card">
-    <img src="https://ph-files.imgix.net/cf5ed0c0-dac6-4cb0-b233-9d1ed20cc0af.svg?auto=compress,format&amp;codec=mozjpeg&amp;cs=strip&amp;fit=crop&amp;h=80&amp;w=80" width="56" height="56" alt="designElectronics logo">
+    <img src="https://ph-files.imgix.net/cf5ed0c0-dac6-4cb0-b233-9d1ed20cc0af.svg?auto=compress,format&amp;codec=mozjpeg&amp;cs=strip&amp;fit=crop&amp;h=80&amp;w=80" width="56" height="56" alt="ProtoVirtuo logo">
     <div class="ph-text">
       <h3>The upstream project on Product Hunt</h3>
       <p>Describe a circuit, watch an AI agent build it.</p>
@@ -304,9 +304,9 @@ footer .inner { max-width: 1120px; margin: 0 auto; padding: 22px 16px 40px; disp
   <h3>First launch</h3>
   <p>The downloads aren't code-signed yet, so your system asks once before opening them:</p>
   <ul>
-    <li><b>macOS:</b> unzip, move <code>designElectronics.app</code> to Applications, then <b>right-click ▸ Open ▸ Open</b>. If macOS says the app is damaged, run <code>xattr -dr com.apple.quarantine /Applications/designElectronics.app</code> once.</li>
-    <li><b>Windows:</b> unzip and run <code>designElectronics.exe</code>; if SmartScreen appears, choose <b>More info ▸ Run anyway</b>. Keep the <code>assets</code> folder next to the exe.</li>
-    <li><b>Linux:</b> <code>tar xzf designElectronics-Linux-x86_64.tar.gz &amp;&amp; ./designElectronics/designElectronics</code></li>
+    <li><b>macOS:</b> unzip, move <code>ProtoVirtuo.app</code> to Applications, then <b>right-click ▸ Open ▸ Open</b>. If macOS says the app is damaged, run <code>xattr -dr com.apple.quarantine /Applications/ProtoVirtuo.app</code> once.</li>
+    <li><b>Windows:</b> unzip and run <code>ProtoVirtuo.exe</code>; if SmartScreen appears, choose <b>More info ▸ Run anyway</b>. Keep the <code>assets</code> folder next to the exe.</li>
+    <li><b>Linux:</b> <code>tar xzf designElectronics-Linux-x86_64.tar.gz &amp;&amp; ./ProtoVirtuo/ProtoVirtuo</code></li>
   </ul>
   <p>Then open <b>File ▸ Examples</b> or follow the <a href="#quickstart">quick start</a>.</p>
 
@@ -319,35 +319,35 @@ footer .inner { max-width: 1120px; margin: 0 auto; padding: 22px 16px 40px; disp
   <div data-os-panel="mac">
 <pre><code>brew install cmake sdl3 sdl3_ttf
 git clone https://github.com/LeonhardtHUST/ProtoVirtuo.git
-cd designElectronics
+cd ProtoVirtuo
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
-open build/designElectronics.app</code></pre>
+open build/ProtoVirtuo.app</code></pre>
   </div>
   <div data-os-panel="linux" hidden>
 <pre><code># Debian / Ubuntu 24.10+ (older releases: build SDL3 from source, see docs/BUILDING.md)
 sudo apt install build-essential cmake git libsdl3-dev libsdl3-ttf-dev libcurl4-openssl-dev
 git clone https://github.com/LeonhardtHUST/ProtoVirtuo.git
-cd designElectronics
+cd ProtoVirtuo
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
-./build/designElectronics</code></pre>
+./build/ProtoVirtuo</code></pre>
   </div>
   <div data-os-panel="win" hidden>
 <pre><code># with vcpkg (or let CMake download SDL: -DDE_VENDOR_SDL=ON)
 vcpkg install sdl3 sdl3-ttf curl
 git clone https://github.com/LeonhardtHUST/ProtoVirtuo.git
-cd designElectronics
+cd ProtoVirtuo
 cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=%VCPKG_ROOT%/scripts/buildsystems/vcpkg.cmake
 cmake --build build --config Release
-build\Release\designElectronics.exe</code></pre>
+build\Release\ProtoVirtuo.exe</code></pre>
   </div>
   <div data-os-panel="mobile" hidden>
     <p>On a phone, open the <a href="#app">web app</a> in your browser. There's nothing to install, and the layout adapts to small screens and touch. Native iOS and Android apps aren't in the app stores yet. To build them yourself you need Xcode or Android Studio; follow <a href="https://github.com/LeonhardtHUST/ProtoVirtuo/blob/main/docs/BUILDING.md">docs/BUILDING.md</a>. On phones, GitHub sync isn't available yet; local version history works.</p>
   </div>
   <h3>Check your build</h3>
-<pre><code># macOS: ./build/designElectronics.app/Contents/MacOS/designElectronics --selftest
-./build/designElectronics --selftest</code></pre>
+<pre><code># macOS: ./build/ProtoVirtuo.app/Contents/MacOS/ProtoVirtuo --selftest
+./build/ProtoVirtuo --selftest</code></pre>
   <p>The self-test checks every part, the simulator (555 timing, logic, op-amps, comparators…), routing, DRC, version history and every exporter, and ends with <code>All tests passed.</code></p>
 </section>
 
@@ -613,12 +613,12 @@ D9=PWM:30           # 30 % duty, simulated as the average voltage</code></pre>
   <p>Prefer Claude Desktop, Cursor, VS Code, Conductor or another MCP client? ProtoVirtuo has a built-in <a href="https://modelcontextprotocol.io">Model Context Protocol</a> server. The AI tab's <b>Copy MCP config for other apps</b> button copies the setup below. Started with <code>--mcp</code>, it finds the ProtoVirtuo window you have open and works on <i>that</i> design: parts, wiring, simulations, autorouting and DRC appear on your canvas as they happen, and Gerbers or a <code>.dez</code> come out of it. With no window running it keeps its own design instead, and <code>get_design</code> says which case you are in. It runs locally; nothing goes over the network.</p>
   <h3>Set up</h3>
   <p><b>Claude Code</b></p>
-<pre><code>claude mcp add designElectronics -- /path/to/designElectronics --mcp
-# macOS: /path/to/designElectronics.app/Contents/MacOS/designElectronics</code></pre>
+<pre><code>claude mcp add ProtoVirtuo -- /path/to/ProtoVirtuo --mcp
+# macOS: /path/to/ProtoVirtuo.app/Contents/MacOS/ProtoVirtuo</code></pre>
   <p><b>Claude Desktop, Cursor, VS Code and others</b>: add to the client's MCP config:</p>
 <pre><code>{
   "mcpServers": {
-    "designElectronics": { "command": "/path/to/designElectronics", "args": ["--mcp"] }
+    "ProtoVirtuo": { "command": "/path/to/ProtoVirtuo", "args": ["--mcp"] }
   }
 }</code></pre>
   <p>Each window with a design open publishes where its local bridge listens (one small file per window in the app's preferences folder); the server attaches to the window you used last and drops the file when it quits. Start the app before the client, or restart the client after opening a design. <code>--standalone</code> never attaches, <code>--attach</code> refuses to start without the app.</p>
@@ -677,10 +677,10 @@ D9=PWM:30           # 30 % duty, simulated as the average voltage</code></pre>
   "wires": [ … ], "library": [ … ]
 }</code></pre>
   <h3>Command line</h3>
-<pre><code>designElectronics [file.dez]              open a design
-designElectronics --selftest              run the built-in tests
-designElectronics --mcp                   run as an MCP server for AI assistants
-designElectronics --export-examples DIR   write the example designs as .dez files</code></pre>
+<pre><code>ProtoVirtuo [file.pvt|file.dez]              open a design
+ProtoVirtuo --selftest                    run the built-in tests
+ProtoVirtuo --mcp                         run as an MCP server for AI assistants
+ProtoVirtuo --export-examples DIR         write the example designs as .dez files</code></pre>
 </section>
 
 <!-- ============================== FAQ ============================== -->

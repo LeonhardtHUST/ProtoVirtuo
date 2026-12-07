@@ -42,7 +42,7 @@ handling (bucket b), upstream attribution (allowlist), and URLs/artifacts
 
 ## 2. Bucket (a) — display brand changed locally in this slice
 
-All edits are text-only; no build step, artifact name or protocol field changed.
+The T15 display-only slice described below was text-only. The later 1.0 source rename (see §4.1) changed build and code identity as well.
 Line numbers are for the post-edit files at this commit.
 
 | File | String changed | Why |
@@ -147,6 +147,23 @@ change owned by the source owner, and the precedence rule must be documented
 | Download assets `designElectronics-macOS.zip`, `-Windows-x64.zip`, `-Linux-x86_64.tar.gz` | `.github/workflows/build.yml` matrix, readmes | Release asset URLs are quoted in readmes and external links. |
 | Linux icon name `designelectronics` | `.desktop` `Icon=`, `CMakeLists.txt:441-442` (`RENAME designelectronics.png/.svg`) | Installed icon file names referenced by the `.desktop` file. |
 
+### 3.1 ProtoVirtuo 1.0 source rename (executed 2026-12-07)
+
+Authorized by the owner and implemented on `main`: the CMake project/target, Linux binary,
+macOS bundle/executable and Windows executable are `ProtoVirtuo`; the preference/data root is
+`ProtoVirtuo` with a bounded first-start copy from the legacy `designElectronics` root (the old
+tree is never deleted or overwritten); the MCP `serverInfo.name` is `ProtoVirtuo`; the live bridge
+keeps protocol 1 and accepts the legacy `designElectronics` client identity; Web artifacts are
+`ProtoVirtuo.js/.wasm/.data` and the loader mounts the new root. Native projects default to
+`.pvt`; `.dez` is still read and saved, and the legacy `format: designElectronics` /
+`designElectronics-part` markers and builtin ids stay readable.
+
+Deliberately kept: `org.designelectronics.app` (update/preference continuity), MIME/UTI ids and
+`application/x-designelectronics*`, the `DE_*`/`PV_*` environment variables, the legacy bridge
+identity, and the `designElectronics-*` release asset filenames so existing download links and
+checksums stay valid. Upstream attribution (`rORrEtboLt/designElectronics`, Nesara Hippla, MIT)
+is untouched.
+
 ## 4. Bucket (c) — remote migration (executed 2026-12-06 under explicit owner authorization)
 
 The owner authorized the remote migration. Executed: repository rename to
@@ -163,7 +180,7 @@ the pre-migration inventory retained as the migration record.
 | Project basePath | `/designElectronics/` | Tied to the Pages URL; loader uses relative paths (`docs/app/loader.js`, `docs/embed`) — renaming the project path requires loader/CI coordination (T16). |
 | Release asset filenames/URLs | `designElectronics-macOS.zip`, `designElectronics-Windows-x64.zip`, `designElectronics-Linux-x86_64.tar.gz` | Historical release URLs would 404 after rename; keep the filenames or publish redirect notes. |
 | Web build artifacts + loader | `designElectronics.js/.wasm/.data`, `docs/app/`, `docs/embed/`, `.gitignore`, `pages.yml` build loop | Coordinated source+CI+loader rename (T16). |
-| Executable / bundle / app display in code | `build/designElectronics`, `build/designElectronics.app`, `designElectronics.exe`, window title `src/app.cpp:81`, About `src/app.cpp:917`, `SDL_SetAppMetadata` `src/app.cpp:26` | CMake/source rename; owner integrates. This slice only changed the *launcher display* strings. |
+| Executable / bundle / app display in code | `build/ProtoVirtuo`, `build/ProtoVirtuo.app`, `designElectronics.exe`, window title `src/app.cpp:81`, About `src/app.cpp:917`, `SDL_SetAppMetadata` `src/app.cpp:26` | CMake/source rename; owner integrates. This slice only changed the *launcher display* strings. |
 | New app id `io.github.leonhardthust.protovirtuo` (proposed) | not implemented | Plan says T01 freezes the id and the platform owner validates install/file association. Do not rename bundle ids ad hoc. |
 | MCP `serverInfo.name`, bridge `app` identity, generated `mcp.json` server key | `designElectronics` (`src/mcp.cpp:1314`, `src/live.cpp:233`, `src/agent.cpp:634`) | Atomic app+client change; see §3.2. |
 | i18n display strings (`i18n/en.json`, `i18n/zh-CN.json`, 11 keys per language) | e.g. `menu.help.about`, `filter.project`, `about.fork` | Source-owned; `tools/i18n_check.py --strict` must stay green. Not in this lease. |

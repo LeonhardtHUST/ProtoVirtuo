@@ -82,9 +82,9 @@ jobs:
         shell: bash
         run: |
           case "$RUNNER_OS" in
-            macOS)   echo "exe=build/designElectronics.app/Contents/MacOS/designElectronics" >> "$GITHUB_OUTPUT" ;;
-            Windows) echo "exe=build/Release/designElectronics.exe" >> "$GITHUB_OUTPUT" ;;
-            Linux)   echo "exe=build/designElectronics" >> "$GITHUB_OUTPUT" ;;
+            macOS)   echo "exe=build/ProtoVirtuo.app/Contents/MacOS/ProtoVirtuo" >> "$GITHUB_OUTPUT" ;;
+            Windows) echo "exe=build/Release/ProtoVirtuo.exe" >> "$GITHUB_OUTPUT" ;;
+            Linux)   echo "exe=build/ProtoVirtuo" >> "$GITHUB_OUTPUT" ;;
           esac
 
       - name: Translations check
@@ -177,15 +177,15 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           mkdir -p dist
-          ditto -c -k --keepParent build/designElectronics.app "dist/${{ matrix.asset }}"
+          ditto -c -k --keepParent build/ProtoVirtuo.app "dist/${{ matrix.asset }}"
 
       - name: Package (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $d = "dist/designElectronics"
+          $d = "dist/ProtoVirtuo"
           New-Item -ItemType Directory -Force -Path "$d/assets/fonts", "$d/examples" | Out-Null
-          Copy-Item build/Release/designElectronics.exe $d
+          Copy-Item build/Release/ProtoVirtuo.exe $d
           Copy-Item assets/fonts/* "$d/assets/fonts"
           Copy-Item examples/*.dez "$d/examples"
           Copy-Item README.md, README.en.md, CREDITS.md, LICENSE, THIRD_PARTY_NOTICES.md $d
@@ -194,14 +194,14 @@ jobs:
       - name: Package (Linux)
         if: runner.os == 'Linux'
         run: |
-          d=dist/designElectronics
+          d=dist/ProtoVirtuo
           mkdir -p "$d/assets/fonts" "$d/examples"
-          cp build/designElectronics "$d/"
+          cp build/ProtoVirtuo "$d/"
           cp assets/fonts/* "$d/assets/fonts/"
           cp examples/*.dez "$d/examples/"
-          cp assets/icon/icon_256.png "$d/designelectronics.png"
-          cp platform/linux/designelectronics.desktop platform/linux/designelectronics-mime.xml README.md README.en.md CREDITS.md LICENSE THIRD_PARTY_NOTICES.md "$d/"
-          tar -C dist -czf "dist/${{ matrix.asset }}" designElectronics
+          cp assets/icon/icon_256.png "$d/protovirtuo.png"
+          cp platform/linux/protovirtuo.desktop platform/linux/protovirtuo-mime.xml README.md README.en.md CREDITS.md LICENSE THIRD_PARTY_NOTICES.md "$d/"
+          tar -C dist -czf "dist/${{ matrix.asset }}" ProtoVirtuo
 
       - uses: actions/upload-artifact@v4
         with:
@@ -235,7 +235,7 @@ jobs:
         if: matrix.name == 'iOS'
         run: |
           cmake -S . -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 -DDE_VENDOR_SDL=ON
-          xcodebuild -project build-ios/designElectronics.xcodeproj -target designElectronics \
+          xcodebuild -project build-ios/ProtoVirtuo.xcodeproj -target ProtoVirtuo \
             -configuration Release -sdk iphonesimulator -arch arm64 CODE_SIGNING_ALLOWED=NO build -quiet
 
       - name: Build the Android library (arm64-v8a)

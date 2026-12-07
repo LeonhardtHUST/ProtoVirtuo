@@ -288,8 +288,8 @@ inline const std::vector<ToolSpec>& toolSpecs() {
             outputSchema({{"ok", prop("boolean", "True")}, {"hint", prop("string", "Suggested next steps")}}),
             kDocumentWrite | kTargetReplace);
 
-        add("open_design", "Open a .dez file.",
-            objectSchema({{"path", prop("string", "Path to a .dez file")}}, {"path"}),
+        add("open_design", "Open a project file (.pvt, or a .dez file from 0.x).",
+            objectSchema({{"path", prop("string", "Path to a .pvt or legacy .dez project file")}}, {"path"}),
             outputSchema({{"title", prop("string", "Design title")},
                           {"parts", prop("array", "Parts in the design")},
                           {"wires", prop("array", "Wires in the design")},
@@ -310,9 +310,9 @@ inline const std::vector<ToolSpec>& toolSpecs() {
             kDocumentWrite | kTargetReplace);
 
         add("save_design",
-            "Save the design as a .dez file (open it in the designElectronics app on any device). Every save is also kept as a version "
+            "Save the design as a .pvt file (open it in the ProtoVirtuo app on any device; a .dez path is still accepted). Every save is also kept as a version "
             "in the app's Version History.",
-            objectSchema({{"path", prop("string", "Output path ending in .dez; defaults to the last opened/saved path")},
+            objectSchema({{"path", prop("string", "Output path ending in .pvt (or .dez); defaults to the last opened/saved path")},
                           {"message", prop("string", "Optional note for this version, e.g. \"Added status LED\"")}}),
             outputSchema({{"saved", prop("string", "Written file")},
                           {"version", prop("integer", "History version number")},

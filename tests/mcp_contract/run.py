@@ -7,7 +7,7 @@ with CMAKE_EXPORT_COMPILE_COMMANDS=ON), without opening SDL or a network socket:
     python3 -B tests/mcp_contract/run.py build
 
 The black-box protocol test is separate:
-    python3 -B tests/mcp_contract/contract.py build/designElectronics
+    python3 -B tests/mcp_contract/contract.py build/ProtoVirtuo
 """
 import json
 from pathlib import Path
@@ -23,7 +23,7 @@ def main(build):
     test = Path(__file__).with_name("command_service_test.cpp").resolve()
     compile_db = json.loads((build / "compile_commands.json").read_text())
     entry = next(e for e in compile_db if Path(e["file"]).name == "mcp.cpp")
-    link = shlex.split((build / "CMakeFiles/designElectronics.dir/link.txt").read_text())
+    link = shlex.split((build / "CMakeFiles/ProtoVirtuo.dir/link.txt").read_text())
     with tempfile.TemporaryDirectory(prefix="pv-t14a-contract-") as temp:
         root = Path(temp)
         env = isolated_env(root / "data", strict=False)
