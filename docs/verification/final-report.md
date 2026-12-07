@@ -45,10 +45,10 @@ of the merged tree.
 
 | Item | Value |
 | --- | --- |
-| Current GitHub Release | **`v0.9.1`**, built from `b22a9e7` by the tag workflow with all five platform jobs green ([release](../../../../evidence/protovirtuo/v091-release-CFEA/release.json)) |
-| Assets | `designElectronics-Linux-x86_64.tar.gz` 11 946 166 B; `designElectronics-macOS.zip` 16 496 568 B; `designElectronics-Windows-x64.zip` 10 191 750 B |
-| Asset verification | the published Linux asset was downloaded (SHA-256 in [sha256.txt](../../../../evidence/protovirtuo/v091-release-CFEA/sha256.txt)), unpacked, passed `--selftest`, and its MCP endpoint reports `serverInfo version 0.9.1` with **47 tools** ([mcp.log](../../../../evidence/protovirtuo/v091-release-CFEA/mcp.log), [selftest.log](../../../../evidence/protovirtuo/v091-release-CFEA/selftest.log)) |
-| Previous release | `v0.9.0` (same three-asset layout, built at the pre-Fritzing tree) remains downloadable for rollback |
+| Current GitHub Release | **`v1.0.0`**, built from `84b4699` by the tag workflow with all five platform jobs green ([release](../../../../evidence/protovirtuo/v100-release-UdzR/release.json)) |
+| Assets | `designElectronics-Linux-x86_64.tar.gz` 11 957 313 B; `designElectronics-macOS.zip` 16 509 817 B; `designElectronics-Windows-x64.zip` 10 200 035 B (implementation renamed to `ProtoVirtuo`; filenames kept for link compatibility) |
+| Asset verification | the published Linux asset was downloaded, unpacked (`ProtoVirtuo/ProtoVirtuo`), passed `--selftest`, and its MCP endpoint reports `serverInfo ProtoVirtuo 1.0.0` with **47 tools** ([mcp.log](../../../../evidence/protovirtuo/v100-release-UdzR/mcp.log), [selftest.log](../../../../evidence/protovirtuo/v100-release-UdzR/selftest.log), [hashes](../../../../evidence/protovirtuo/v100-release-UdzR/sha256.txt)) |
+| Previous releases | `v0.9.1` and `v0.9.0` remain downloadable for rollback |
 | Web artifacts | built locally with Emscripten 7.0.3 ([baseline](../../../../evidence/protovirtuo/web-build-yuSB/)); Pages deploys the CI build |
 | MCP startup | `tools/list` returns 47 tools; `initialize` advertises `2025-06-18` |
 
