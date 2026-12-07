@@ -1,6 +1,6 @@
 # ProtoVirtuo final report (T19)
 
-Status: **released as `v0.9.0` under explicit owner authorization (2026-12-06).** The repository was
+Status: **released as `v0.9.0` and then `v0.9.1` under explicit owner authorization.** The repository was
 renamed to `LeonhardtHUST/ProtoVirtuo`, `main` was fast-forwarded to the integrated tree, GitHub
 Pages now serves the new path, and the GitHub Release `v0.9.0` publishes the three platform
 packages. Release evidence: [release.json](../../../../evidence/protovirtuo/t19-release-Azhi/release.json), [URL checks](../../../../evidence/protovirtuo/t19-release-Azhi/urls.txt),
@@ -41,18 +41,19 @@ Merged-tree verification at the final integration head: native **CTest 14/14**
 **11** GUI lifecycle tests, MCP gate probe 12/12, Web **43/43** browser checks against a rebuild
 of the merged tree.
 
-## 2. Release artifact evidence (local only)
+## 2. Release artifact evidence
 
 | Item | Value |
 | --- | --- |
-| Local Linux package (rebuilt at `edbc946`) | `designElectronics-Linux-x86_64-local.tar.gz`, SHA-256 `0714d70eab0aa26e335391357ec5114513655b75509a1bab8cb5ddfb4188a4ab`; binary SHA-256 `72134a069f4f6fb340e7bcc7ef70b3d1f6c447501a89576e363b7db973a0d9f8` ([hashes](../../../../evidence/protovirtuo/local-release-Dx3t/sha256.txt)) |
-| Package content | binary + `assets/fonts`; the Web loader (`docs/app/loader.js`) is shipped separately with the WASM artifacts |
-| Package self-test | exit 0, `All tests passed.` ([log](../../../../evidence/protovirtuo/local-release-Dx3t/pkg-selftest.log)) |
-| Web artifacts | `designElectronics.js` / `.wasm` / `.data`, built locally with Emscripten 7.0.3 ([baseline](../../../../evidence/protovirtuo/web-build-yuSB/)) |
-| MCP startup (packaged binary) | `tools/list` returns 42 tools and `initialize` advertises the frozen protocol `2025-06-18` ([transcript](../../../../evidence/protovirtuo/local-release-Dx3t/mcp-tools-list.log)) |
+| Current GitHub Release | **`v0.9.1`**, built from `b22a9e7` by the tag workflow with all five platform jobs green ([release](../../../../evidence/protovirtuo/v091-release-CFEA/release.json)) |
+| Assets | `designElectronics-Linux-x86_64.tar.gz` 11 946 166 B; `designElectronics-macOS.zip` 16 496 568 B; `designElectronics-Windows-x64.zip` 10 191 750 B |
+| Asset verification | the published Linux asset was downloaded (SHA-256 in [sha256.txt](../../../../evidence/protovirtuo/v091-release-CFEA/sha256.txt)), unpacked, passed `--selftest`, and its MCP endpoint reports `serverInfo version 0.9.1` with **47 tools** ([mcp.log](../../../../evidence/protovirtuo/v091-release-CFEA/mcp.log), [selftest.log](../../../../evidence/protovirtuo/v091-release-CFEA/selftest.log)) |
+| Previous release | `v0.9.0` (same three-asset layout, built at the pre-Fritzing tree) remains downloadable for rollback |
+| Web artifacts | built locally with Emscripten 7.0.3 ([baseline](../../../../evidence/protovirtuo/web-build-yuSB/)); Pages deploys the CI build |
+| MCP startup | `tools/list` returns 47 tools; `initialize` advertises `2025-06-18` |
 
-This package is **not published**. Its name deliberately keeps the pre-rename artifact name so
-existing download URLs and checksums stay valid until the authorized migration.
+Release asset names deliberately keep `designElectronics-*` so existing download URLs stay valid
+after the repository rename.
 
 ## 3. Gates
 
