@@ -104,7 +104,7 @@ No **P0** (data loss, silent corruption, protocol incompatibility, crash) was fo
 | `--spice-xcheck` | No `libngspice` on the host; the backend reports `error` and circuits are skipped |
 | Web/cross-platform live bridge | No path executed |
 | GUI clean quit | The XTEST suite ends sessions with SIGTERM (SIGKILL when the unsaved-changes dialog appears); the GUI ready/quit adapter gap is unchanged |
-| G4 remaining GUI paths | `tests/gui/**` exists and runs 9 real-XTEST scenarios (resources, bundles, export/default, insert/undo, failure paths, settings persistence across a GUI restart); **placement interaction** is the remaining uncovered GUI path |
+| G4 remaining GUI paths | `tests/gui/**` runs 10 real-XTEST scenarios (resources, bundles, export/default, insert/undo, failure paths, settings persistence, canvas drag placement). The Fritzing import dialog needs a native file chooser that is unavailable headless, and the living-specs AI panel needs a live agent session; both remain unscripted |
 | Dependabot "real updater" run | Config is on `main` and security updates are enabled, but the weekly version-update schedule has not produced a PR yet; a real updater parse/PR/CI record is still pending ([dependabot.yml](../../.github/dependabot.yml)). CLA `pull_request_target` runs now succeed, so that ops item is closed. |
 | Updater activation (app auto-update) | Not applicable: the product has no auto-updater implementation; the plan's "updater" is the Dependabot Actions updater above |
 | A18 model pilot, token/cost/quality comparison | **Explicit gap:** the owner marked the model-evaluation budget as missing; no paid model-run authorization was granted, so the no-model benchmark stays the only evidence and nothing is claimed |
