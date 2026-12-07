@@ -45,7 +45,7 @@ jobs:
             os: ubuntu-22.04
             asset: designElectronics-Linux-x86_64.tar.gz
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Fetch SDL3 and SDL3_ttf sources
         shell: bash
@@ -123,7 +123,7 @@ jobs:
 
       - name: Headless GUI evidence
         if: always() && runner.os == 'Linux'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: headless-gui-evidence
           path: gui-headless
@@ -206,7 +206,7 @@ jobs:
           cp platform/linux/protovirtuo.desktop platform/linux/protovirtuo-mime.xml README.md README.en.md CREDITS.md LICENSE THIRD_PARTY_NOTICES.md "$d/"
           tar -C dist -czf "dist/${{ matrix.asset }}" ProtoVirtuo
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: ${{ matrix.name }}
           path: dist/${{ matrix.asset }}
@@ -226,7 +226,7 @@ jobs:
           - name: Android
             os: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Fetch SDL3 and SDL3_ttf sources
         shell: bash
@@ -258,7 +258,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with:
           path: dist
