@@ -650,3 +650,14 @@ placement). Coordinates: palette `(1010,207)`, canvas drop `(400,350)`. Verified
 s7 now focuses the canvas with a real click on an empty point before `Ctrl+A`, so the
 select-all cannot land in a settings field; transient interaction timeouts get the same
 one-shot retry as navigation losses (recorded as `retried_after`).
+
+## s11 — Fritzing import dialog
+
+The menu path `File → Import Part (.fzpz)…` is real XTEST. The OS file chooser itself is
+resolved by the test-only `PV_TEST_OPEN_PATH` hook (documented in `src/app.cpp`), so the
+scenario proves the GUI callback, parser, placement and autosave without depending on a
+headless portal. The synthetic fixture `tests/fixtures/gui/synthetic-demo.fzpz` is authored
+for this test (zip + `.fzp` + one SVG) and the autosaved document must contain exactly one
+`fz_*` part. A native zenity dialog was also probed manually but is not used by CI.
+
+Run: `PV_TEST_ONLY=s11-fritzing-import-dialog ...`. Verified 11/11 PASS twice.

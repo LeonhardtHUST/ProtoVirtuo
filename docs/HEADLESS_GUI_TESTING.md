@@ -93,3 +93,12 @@ A19 必需覆盖：Headless 启动、三视图与设置、真实交互、失败�
 - Ubuntu [xvfb-run 手册](https://manpages.ubuntu.com/manpages/tenacious/man1/xvfb-run.1.html)。
 - Playwright [执行配置与 Headless/截图/trace](https://playwright.dev/docs/test-use-options)，仅用于备用路径设计。
 - ego_browser 可用性依据用户本轮说明；具体能力以目标 DSH 实际检查结果为准。
+
+## Deterministic file-chooser seam
+
+Native file choosers cannot be driven in the headless suite. `src/app.cpp` therefore
+honours two test-only environment variables: `PV_TEST_OPEN_PATH` (open/import/image
+dialogs return this path immediately) and `PV_TEST_SAVE_PATH` (save dialogs return it).
+They are unset in normal runs and let the suite exercise the real menu path plus parser,
+placement and autosave without a portal; `tests/gui` scenario `s11` uses it with the
+synthetic `tests/fixtures/gui/synthetic-demo.fzpz`.

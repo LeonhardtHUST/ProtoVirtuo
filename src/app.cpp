@@ -683,6 +683,15 @@ struct DialogCtx {
     std::function<void()> onUnsupported;
 };
 
+// The OS file chooser cannot be driven from a headless GUI test. These test-only
+// environment hooks resolve a pick without opening it; unset in normal runs.
+static bool forcedFilePath(const char* variable, std::string* out) {
+    const char* value = SDL_getenv(variable);
+    if (!value || !*value) return false;
+    *out = value;
+    return true;
+}
+
 static void SDLCALL dialogCallback(void* userdata, const char* const* filelist, int) {
     auto* ctx = (DialogCtx*)userdata;
     App* app = ctx->app;
@@ -708,6 +717,8 @@ void App::startScreenOpen() {
     return;
 #endif
     const SDL_DialogFileFilter f[] = {{tr("filter.project").c_str(), "pvt,dez"}};
+    std::string forced;
+    if (forcedFilePath("PV_TEST_OPEN_PATH", &forced)) { loadFile(forced); return; }
     auto* ctx = new DialogCtx{this, [this](const std::string& p) { loadFile(p); }, nullptr};
     SDL_ShowOpenFileDialog(dialogCallback, ctx, win, f, 1, documentsDir().c_str(), false);
 }
@@ -722,6 +733,8 @@ static void showSave(App* app, const std::string& defName, const SDL_DialogFileF
     std::string def = documentsDir();
     if (!def.empty() && def.back() != '/' && def.back() != '\\') def += "/";
     def += defName;
+    std::string forced;
+    if (forcedFilePath("PV_TEST_SAVE_PATH", &forced)) { onPath(forced); return; }
     auto* ctx = new DialogCtx{app, onPath, [app, def, onPath]() {
         // No native dialog (e.g. iOS): save into the app's Documents folder, which
         // is visible in the Files app and can be shared from there.
@@ -749,6 +762,8 @@ void App::openDialog() {
         return;
 #endif
         const SDL_DialogFileFilter f[] = {{tr("filter.files").c_str(), "pvt;dez;dezpart;json"}, {tr("filter.all").c_str(), "*"}};
+        std::string forced;
+        if (forcedFilePath("PV_TEST_OPEN_PATH", &forced)) { loadFile(forced); return; }
         auto* ctx = new DialogCtx{this, [this](const std::string& p) { loadFile(p); }, nullptr};
         std::string dir = documentsDir();
         SDL_ShowOpenFileDialog(dialogCallback, ctx, win, f, 2, dir.c_str(), false);
@@ -762,6 +777,8 @@ void App::importFritzingDialog(bool asLook) {
 #endif
     fritzingAsLook = asLook;
     const SDL_DialogFileFilter f[] = {{tr("filter.partfile").c_str(), "fzpz;fzp"}};
+    std::string forced;
+    if (forcedFilePath("PV_TEST_OPEN_PATH", &forced)) { importFritzing(forced); return; }
     auto* ctx = new DialogCtx{this, [this](const std::string& p) { importFritzing(p); }, nullptr};
     SDL_ShowOpenFileDialog(dialogCallback, ctx, win, f, 1, documentsDir().c_str(), false);
 }
@@ -772,6 +789,8 @@ void App::importPartDialog() {
     return;
 #endif
     const SDL_DialogFileFilter f[] = {{tr("filter.part").c_str(), "dezpart;json"}};
+    std::string forced;
+    if (forcedFilePath("PV_TEST_OPEN_PATH", &forced)) { loadFile(forced); return; }
     auto* ctx = new DialogCtx{this, [this](const std::string& p) { loadFile(p); }, nullptr};
     SDL_ShowOpenFileDialog(dialogCallback, ctx, win, f, 1, documentsDir().c_str(), false);
 }
@@ -1403,6 +1422,8 @@ void App::insertImageDialog() {
     return;
 #endif
     const SDL_DialogFileFilter f[] = {{tr("filter.images").c_str(), "png;jpg;jpeg;gif;bmp;webp;svg;tga"}};
+    std::string forced;
+    if (forcedFilePath("PV_TEST_OPEN_PATH", &forced)) { insertImageFile(forced); return; }
     auto* ctx = new DialogCtx{this, [this](const std::string& p) { insertImageFile(p); }, nullptr};
     SDL_ShowOpenFileDialog(dialogCallback, ctx, win, f, 1, documentsDir().c_str(), false);
 }

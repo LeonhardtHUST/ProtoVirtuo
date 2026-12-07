@@ -138,6 +138,8 @@ SETTINGS_FONT_18 = (753, 371)      # the "18" row of that combo (12/14/16/18/20)
 PALETTE_RESISTOR = (1010, 207)    # Parts panel -> Resistor thumbnail
 CANVAS_DROP = (400, 350)          # empty canvas point (drops beside the breadboard)
 CANVAS_EMPTY = (120, 700)         # empty canvas point used to focus the canvas
+FILE_MENU = (63, 25)              # top bar "File" button
+FILE_IMPORT_FZPZ = (139, 469)     # File -> "Import Part (.fzpz)…"
 CANVAS_PART = (475, 390)       # canvas centre: fitted view centres the example part
 RESOURCES_TAB = (233, 112)     # Resources & assemblies sheet: "Resources" tab
 ASSEMBLIES_TAB = (429, 112)    # same sheet: "Assemblies" tab
@@ -461,7 +463,7 @@ def start_xvfb(run_dir):
         f"no usable Xvfb display in :{DISPLAY_START}..:{DISPLAY_START + DISPLAY_SCAN - 1}")
 
 
-def build_environment(run_dir, display):
+def build_environment(run_dir, display, extra=None):
     env = {
         "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
         # Deliberate: this suite isolates HOME per run (task requirement), so a
@@ -477,6 +479,8 @@ def build_environment(run_dir, display):
     }
     for variable, name in ISOLATED_DIRS.items():
         env[variable] = str(run_dir / name)
+    if extra:
+        env.update(extra)
     return env
 
 
@@ -1418,6 +1422,14 @@ def check_s10_drag_placed(lines, run_dir):
                 f"dragged={len(dragged)} seated_on_breadboard={len(seated)}")
 
 
+def check_s11_fritzing_import(lines, run_dir):
+    document = autosave_document(run_dir)
+    imported = [part for part in (document.get("parts") or [])
+                if str((part.get("definition") or {}).get("id", "")).startswith("fz_")]
+    ok = len(imported) == 1
+    return ok, f"imported parts={[(part.get('label'), (part.get('definition') or {}).get('id')) for part in imported]}"
+
+
 def open_settings_sheet(session):
     session.click(VIEW_MENU, settle=0.35)
     session.click(SETTINGS_ITEM, settle=0.6)
@@ -1812,6 +1824,27 @@ SCENARIOS = [
              check_s10_drag_placed),
         ],
     },
+    {
+        "name": "s11-fritzing-import-dialog",
+        "goal": ("boot -> File > Import Part (.fzpz) through the real menu -> the file chooser "
+                 "is resolved by the documented PV_TEST_OPEN_PATH test hook -> the synthetic part "
+                 "is imported, placed and autosaved"),
+        "document": "project-offset.v4.json",
+        "fixtures": [],
+        "env": {"PV_TEST_OPEN_PATH": str(FIXTURES / "synthetic-demo.fzpz")},
+        "timeout": 120.0,
+        "steps": lambda session: [
+            session.click(FILE_MENU, settle=0.5),
+            session.click(FILE_IMPORT_FZPZ, settle=1.5),
+            session.capture(session.run_dir / "out" / "s11-imported.png"),
+        ],
+        "expect": [],
+        "forbid": ["Could not import the part"],
+        "extra": None,
+        "labelled_checks": [
+            ("the imported Fritzing part was placed and autosaved", check_s11_fritzing_import),
+        ],
+    },
 ]
 
 
@@ -1905,7 +1938,7 @@ def run_scenario(scenario, binary, out_root, fixture_status, toolchain):
         session = None
         try:
             xvfb, display = start_xvfb(run_dir)
-            env = build_environment(run_dir, display)
+            env = build_environment(run_dir, display, scenario.get("env"))
             result["display"] = display
             result["environment"] = env
             session = GuiSession(binary, run_dir, env, document, toolchain)
