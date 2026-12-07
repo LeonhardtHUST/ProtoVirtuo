@@ -1,3 +1,7 @@
+> Since 1.0 the native project extension is **`.pvt`**; `.dez` files are still opened and
+> saved without loss. The JSON format marker is unchanged, so the two extensions are
+> interchangeable except for the default name.
+
 # The `.dez` file format (version 4)
 
 A designElectronics project is one UTF-8 **JSON** file with the extension

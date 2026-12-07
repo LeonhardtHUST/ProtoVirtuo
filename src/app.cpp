@@ -639,7 +639,7 @@ bool App::loadFile(const std::string& path) {
 bool App::saveFile(const std::string& pathIn, const std::string& versionMessage) {
     std::string path = pathIn;
     bool uri = path.rfind("content://", 0) == 0;
-    if (!uri && !endsWith(path, kFileExt)) path += kFileExt;
+    if (!uri && !endsWith(path, kFileExt) && !endsWith(path, kLegacyFileExt)) path += kFileExt;
     if (doc.title == "Untitled" || doc.title.empty()) doc.title = uri ? doc.title : fileBaseName(path);
     history::ensureUid(doc);
     std::string data = doc.serialize(true);
@@ -701,10 +701,10 @@ static void SDLCALL dialogCallback(void* userdata, const char* const* filelist, 
 // The welcome screen's "Open project": no discard prompt, nothing to lose yet.
 void App::startScreenOpen() {
 #ifdef __EMSCRIPTEN__
-    webPickFile(".dez,.dezpart,.json");
+    webPickFile(".pvt,.dez,.dezpart,.json");
     return;
 #endif
-    const SDL_DialogFileFilter f[] = {{tr("filter.project").c_str(), "dez"}};
+    const SDL_DialogFileFilter f[] = {{tr("filter.project").c_str(), "pvt,dez"}};
     auto* ctx = new DialogCtx{this, [this](const std::string& p) { loadFile(p); }, nullptr};
     SDL_ShowOpenFileDialog(dialogCallback, ctx, win, f, 1, documentsDir().c_str(), false);
 }
@@ -734,7 +734,7 @@ void App::showSaveDialog(const std::string& name, const SDL_DialogFileFilter* fi
 
 void App::saveAs() {
     // Not static: the filter label has to follow the interface language.
-    const SDL_DialogFileFilter f[] = {{tr("filter.project").c_str(), "dez"}};
+    const SDL_DialogFileFilter f[] = {{tr("filter.project").c_str(), "pvt,dez"}};
     std::string name = sanitize(doc.title) + kFileExt;
     showSave(this, name, f, 1, [this](const std::string& p) { saveFile(p); });
 }
@@ -742,7 +742,7 @@ void App::saveAs() {
 void App::openDialog() {
     confirmDiscard([this]() {
 #ifdef __EMSCRIPTEN__
-        webPickFile(".dez,.dezpart,.json");
+        webPickFile(".pvt,.dez,.dezpart,.json");
         return;
 #endif
         const SDL_DialogFileFilter f[] = {{tr("filter.files").c_str(), "dez;dezpart;json"}, {tr("filter.all").c_str(), "*"}};

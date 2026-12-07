@@ -963,7 +963,8 @@ Json Server::callImpl(const std::string& name, const Json& a) {
     if (name == "save_design") {
         std::string p = a["path"].str(path_);
         if (p.empty()) fail("give a path ending in .dez");
-        if (p.size() < 4 || p.substr(p.size() - 4) != kFileExt) p += kFileExt;
+        if (p.size() < 4 || (p.substr(p.size() - 4) != kFileExt && p.substr(p.size() - 4) != kLegacyFileExt))
+            p += kFileExt;
         // Saving normalizes wire ends and assigns a UID. Do neither to the
         // current design until the output write succeeds.
         Document saved = doc_;

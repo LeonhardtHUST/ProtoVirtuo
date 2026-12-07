@@ -17,7 +17,10 @@ constexpr int kFileVersion = pv::kProjectVersion;
 // Validation options of the document codec (used by the importer to validate a
 // resource it is about to bind into a design).
 pv::ResourceValidationOptions documentResourceOptions();
-constexpr const char* kFileExt = ".dez";
+// Native project extension since 1.0. The legacy .dez extension is still read and
+// accepted on save; only the default changes.
+constexpr const char* kFileExt = ".pvt";
+constexpr const char* kLegacyFileExt = ".dez";
 constexpr const char* kAppVersion = "0.9.1";
 
 // A user-given name on one pin. Pins that carry the same name are one net even
