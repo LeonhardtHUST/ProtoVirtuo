@@ -21,7 +21,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  SDL_BRANCH: release-3.4.20
+  # Latest stable SDL3 tag. release-3.4.x tip (3.4.23-dev) briefly used an
+  # undeclared `mouse` in SDL_cocoamouse.m and broke the macOS job; bump this
+  # only after a local DE_VENDOR_SDL build and a green macOS CI run.
+  SDL_BRANCH: release-3.4.22
   SDL_TTF_BRANCH: release-3.2.2
 
 jobs:

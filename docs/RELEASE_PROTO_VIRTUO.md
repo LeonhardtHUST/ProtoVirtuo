@@ -13,7 +13,7 @@ was run against a remote.
 | Create a local package | none (already granted) | **DONE** — `designElectronics-Linux-x86_64-local.tar.gz`, SHA-256 `0714d70eab0aa26e335391357ec5114513655b75509a1bab8cb5ddfb4188a4ab` (binary SHA-256 `72134a069f4f6fb340e7bcc7ef70b3d1f6c447501a89576e363b7db973a0d9f8`) |
 | Push a branch or tag | explicit remote authorization | **DONE** — `feat-protovirtuo` pushed, `main` fast-forwarded, tag `v0.9.0` pushed (2026-12-06) |
 | Rename the GitHub repository / Pages paths | explicit remote authorization | **DONE** — renamed to `LeonhardtHUST/ProtoVirtuo`; Pages live at `/ProtoVirtuo/` (HTTP 200) |
-| Publish a GitHub Release / upload assets | explicit release authorization | **DONE** — [v0.9.0](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/tag/v0.9.0) with three platform assets |
+| Publish a GitHub Release / upload assets | explicit release authorization | **DONE** — [v0.9.0](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/tag/v0.9.0) with three platform assets; **[v0.9.1](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/tag/v0.9.1)** (2026-12-06, tag on `b22a9e7`) likewise has three platform assets |
 | Dependabot/Actions updater | plan's "updater" is Dependabot | Config on `main`; the weekly run has not fired yet and alerts are disabled — evidence pending |
 | Migrate release asset names to ProtoVirtuo | explicit release authorization | **DEFERRED** — assets keep `designElectronics-*` names so existing links stay valid |
 
@@ -80,7 +80,15 @@ Recorded result: package self-test exit 0, `All tests passed.`; evidence in
 
 Executed: repository rename to `LeonhardtHUST/ProtoVirtuo`, `feat-protovirtuo` push, `main`
 fast-forward, tag `v0.9.0`, GitHub Release with the three platform packages, and the Pages
-deployment. Verified: [URL checks](../../../evidence/protovirtuo/t19-release-Azhi/urls.txt) (Pages `/`, `/app/`, `/zh/` and the release page
+deployment.
+
+**v0.9.1 (2026-12-07):** tag `v0.9.1` points at `b22a9e7`, which is `edb3451` (CI pinned to
+SDL `release-3.4.20` + SDL_ttf `release-3.2.2`, fixing the macOS `SDL_cocoamouse.m` build) plus
+the version bump to 0.9.1 (`kAppVersion`, CMake project version). The tag build
+(`47683085029`) passed on all three platforms and published three assets; the downloaded Linux
+package passes `--selftest` and writes `"app": "ProtoVirtuo 0.9.1"`. The tag was moved once
+from `211487a` because that commit still reported 0.9.0. CI now tracks SDL `release-3.4.22`
+(the latest stable tag; `release-3.4.x` tip 3.4.23-dev had the regression). Verified: [URL checks](../../../evidence/protovirtuo/t19-release-Azhi/urls.txt) (Pages `/`, `/app/`, `/zh/` and the release page
 all HTTP 200) and a downloaded Linux asset that unpacks and passes `--selftest`
 ([check](../../../evidence/protovirtuo/t19-release-Azhi/selftest.log)). Not executed: Dependabot's scheduled updater run (weekly schedule,
 alerts disabled) and any asset renaming (deliberately deferred for link compatibility).
