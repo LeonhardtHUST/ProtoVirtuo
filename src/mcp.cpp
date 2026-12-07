@@ -36,6 +36,7 @@
 #define DE_FDOPEN fdopen
 #endif
 
+#include "appdata.h"
 #include "commands/command_service.h"
 #include "doc.h"
 #include "document_session.h"
@@ -1719,6 +1720,10 @@ std::string McpSession::callTool(const std::string& name, const Json& args, bool
 }
 
 int runMcpServer(int connectPort, const std::string& token, McpAttach attach) {
+    // A standalone MCP server can open the durable library before the GUI ever
+    // starts; migrate the pre-1.0 root first so that first open does not create
+    // a non-empty ProtoVirtuo root that suppresses the copy.
+    if (attach != McpAttach::kRequire) (void)appdata::migrateOnStartup();
     // Protocol messages go to the real stdout; anything else printed by the
     // library code (diagnostics) is redirected to stderr so it can't corrupt
     // the JSON-RPC stream.

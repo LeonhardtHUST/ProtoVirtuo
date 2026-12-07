@@ -235,7 +235,7 @@ jobs:
         if: matrix.name == 'iOS'
         run: |
           cmake -S . -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 -DDE_VENDOR_SDL=ON
-          xcodebuild -project build-ios/designElectronics.xcodeproj -target designElectronics \
+          xcodebuild -project build-ios/ProtoVirtuo.xcodeproj -target ProtoVirtuo \
             -configuration Release -sdk iphonesimulator -arch arm64 CODE_SIGNING_ALLOWED=NO build -quiet
 
       - name: Build the Android library (arm64-v8a)

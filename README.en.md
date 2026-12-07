@@ -44,7 +44,7 @@ open build/ProtoVirtuo.app
 # Linux
 ./build/ProtoVirtuo
 # Windows (PowerShell)
-.\build\Release\designElectronics.exe
+.\build\Release\ProtoVirtuo.exe
 ```
 
 Open an example: `File ▸ Examples`, or `designElectronics examples/LED_with_battery.dez`.
@@ -55,7 +55,7 @@ To build for **iOS and Android**, see [docs/BUILDING.md](docs/BUILDING.md).
 
 ```sh
 # Claude Code
-claude mcp add ProtoVirtuo -- "$PWD/build/ProtoVirtuo.app/Contents/MacOS/designElectronics" --mcp
+claude mcp add ProtoVirtuo -- "$PWD/build/ProtoVirtuo.app/Contents/MacOS/ProtoVirtuo" --mcp
 ```
 
 Then ask: *"Design an ESP32 circuit that blinks an LED on GPIO2, simulate it and save it to ~/blink.dez."*
@@ -66,7 +66,7 @@ Setup for Claude Desktop, Cursor and other clients is in [docs/MCP.md](docs/MCP.
 ```sh
 ./build/ProtoVirtuo.app/Contents/MacOS/ProtoVirtuo --selftest   # macOS
 ./build/ProtoVirtuo --selftest                                        # Linux
-.\build\Release\designElectronics.exe --selftest                                  # Windows
+.\build\Release\ProtoVirtuo.exe --selftest                                  # Windows
 ```
 
 This runs headless checks over the whole model: every part definition, file

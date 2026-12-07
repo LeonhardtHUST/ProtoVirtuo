@@ -40,15 +40,15 @@ open build/ProtoVirtuo.app
 # Linux
 ./build/ProtoVirtuo
 # Windows (PowerShell)
-.\build\Release\designElectronics.exe
+.\build\Release\ProtoVirtuo.exe
 ```
 
-打开示例：`File ▸ Examples`，或运行 `designElectronics examples/LED_with_battery.dez`。iOS / Android 构建路径见 [docs/BUILDING.md](docs/BUILDING.md)。
+打开示例：`File ▸ Examples`，或运行 `ProtoVirtuo examples/LED_with_battery.dez`。iOS / Android 构建路径见 [docs/BUILDING.md](docs/BUILDING.md)。
 
 ### AI 助手（MCP）
 
 ```sh
-claude mcp add ProtoVirtuo -- "$PWD/build/ProtoVirtuo.app/Contents/MacOS/designElectronics" --mcp
+claude mcp add ProtoVirtuo -- "$PWD/build/ProtoVirtuo.app/Contents/MacOS/ProtoVirtuo" --mcp
 ```
 
 Claude Code、Codex、Gemini CLI、Cursor 等客户端可通过 MCP 搜索元件、布线、仿真、自动布线、DRC 和导出。应用开着设计时，`--mcp` 会直接连到那个窗口，改动落在你屏幕上的设计里；没开应用时它用自己的内存设计。详见 [docs/MCP.md](docs/MCP.md)。
@@ -102,7 +102,7 @@ Claude Code、Codex、Gemini CLI、Cursor 等客户端可通过 MCP 搜索元件
 ## 品牌与兼容状态
 
 - 用户可见名称：**ProtoVirtuo**（本地界面、平台启动器与文档使用该名称）。
-- 保留不改：`.dez` / `.dezpart` 扩展名、旧工程 `format: designElectronics` 读取兼容、MCP 工具名、`DE_*` / `PV_*` 环境变量、用户数据目录、桥接协议字段。
+- 保留不改：`.dez` / `.dezpart` 扩展名、旧工程 `format: designElectronics` 读取兼容、MCP 工具名、`DE_*` / `PV_*` 环境变量、用户数据目录（首次启动自动从旧目录复制）、桥接协议字段。
 - 待授权远端迁移：GitHub 仓库名、Pages 与分享 URL、Releases 资产文件名。详见 [docs/BRAND_RENAME.md](docs/BRAND_RENAME.md) 与 [docs/BUILDING.md](docs/BUILDING.md)。
 
 ## 许可与致谢

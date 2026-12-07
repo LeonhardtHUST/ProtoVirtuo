@@ -1,6 +1,6 @@
 // Headless browser test for the Web durable library (T16).
 //
-// What it proves, against the *real* built Web app (designElectronics.js/.wasm/
+// What it proves, against the *real* built Web app (ProtoVirtuo.js/.wasm/
 // .data) in a real headless Chromium:
 //
 //   1. boot:        the page mounts IndexedDB, populates the FS *before* main()
@@ -67,7 +67,7 @@ function parseArgs(argv) {
 }
 
 const args = parseArgs(process.argv);
-const artifacts = ['designElectronics.js', 'designElectronics.wasm', 'designElectronics.data'].map((name) => path.join(args.build, name));
+const artifacts = ['ProtoVirtuo.js', 'ProtoVirtuo.wasm', 'ProtoVirtuo.data'].map((name) => path.join(args.build, name));
 
 function sha256File(file) {
   return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');

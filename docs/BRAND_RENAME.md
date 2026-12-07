@@ -42,7 +42,7 @@ handling (bucket b), upstream attribution (allowlist), and URLs/artifacts
 
 ## 2. Bucket (a) — display brand changed locally in this slice
 
-All edits are text-only; no build step, artifact name or protocol field changed.
+The T15 display-only slice described below was text-only. The later 1.0 source rename (see §4.1) changed build and code identity as well.
 Line numbers are for the post-edit files at this commit.
 
 | File | String changed | Why |
@@ -146,6 +146,23 @@ change owned by the source owner, and the precedence rule must be documented
 | Web artifacts `designElectronics.js/.wasm/.data` | `CMakeLists.txt:422`, `.gitignore` (web build output), `.github/workflows/pages.yml` | Pages loader and CI copy step; renaming requires the coordinated T16 loader change. |
 | Download assets `designElectronics-macOS.zip`, `-Windows-x64.zip`, `-Linux-x86_64.tar.gz` | `.github/workflows/build.yml` matrix, readmes | Release asset URLs are quoted in readmes and external links. |
 | Linux icon name `designelectronics` | `.desktop` `Icon=`, `CMakeLists.txt:441-442` (`RENAME designelectronics.png/.svg`) | Installed icon file names referenced by the `.desktop` file. |
+
+### 4.1 ProtoVirtuo 1.0 source rename (executed 2026-12-07)
+
+Authorized by the owner and implemented on `main`: the CMake project/target, Linux binary,
+macOS bundle/executable and Windows executable are `ProtoVirtuo`; the preference/data root is
+`ProtoVirtuo` with a bounded first-start copy from the legacy `designElectronics` root (the old
+tree is never deleted or overwritten); the MCP `serverInfo.name` is `ProtoVirtuo`; the live bridge
+keeps protocol 1 and accepts the legacy `designElectronics` client identity; Web artifacts are
+`ProtoVirtuo.js/.wasm/.data` and the loader mounts the new root. Native projects default to
+`.pvt`; `.dez` is still read and saved, and the legacy `format: designElectronics` /
+`designElectronics-part` markers and builtin ids stay readable.
+
+Deliberately kept: `org.designelectronics.app` (update/preference continuity), MIME/UTI ids and
+`application/x-designelectronics*`, the `DE_*`/`PV_*` environment variables, the legacy bridge
+identity, and the `designElectronics-*` release asset filenames so existing download links and
+checksums stay valid. Upstream attribution (`rORrEtboLt/designElectronics`, Nesara Hippla, MIT)
+is untouched.
 
 ## 4. Bucket (c) — remote migration (executed 2026-12-06 under explicit owner authorization)
 
