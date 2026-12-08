@@ -111,7 +111,7 @@
 ### 5.2 CI
 - `v1.0.0` tag Build：五平台（Linux/Windows/macOS/Android/iOS）**success**，`Publish release` success。
 - main `5d69335`：Build 五平台 + Pages success；Linux Xvfb 门禁执行 11 场景。
-- main `96c88ec`：Build 首轮 macOS 被 **cancelled**（Linux/Windows/iOS/Android success，Pages success），已于 2026-12-08 触发失败作业重跑（`47869994119` attempt 2，macOS 排队中）。报告如实记录该状态，不把它写成通过。
+- main 的 Build 工作流配置了 concurrency（同分支新推送会取消进行中的运行）。`96c88ec` 首轮 macOS 被 cancelled；随后的文档推送又取消了 attempt 2 的 macOS，因此该提交没有完整的五平台结论。审计时应以 **当前 main 最新那次 Build** 的 API 结果为准；本报告不把任何被取消的作业写成通过。
 
 ### 5.3 真实 Windows 宿主
 - v1.0.0 发布 Windows 包在 Windows 宿主运行：
