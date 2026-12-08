@@ -189,9 +189,9 @@ The project format is version 3 (parts gained an optional `group`); version 1 an
 
 | System | File |
 | --- | --- |
-| macOS 11+ (Apple Silicon and Intel) | `designElectronics-macOS.zip` |
-| Windows 10/11 (64-bit) | `designElectronics-Windows-x64.zip` |
-| Linux x86_64 (glibc 2.35+, X11 or Wayland) | `designElectronics-Linux-x86_64.tar.gz` |
+| macOS 11+ (Apple Silicon and Intel) | `ProtoVirtuo-macOS.zip` |
+| Windows 10/11 (64-bit) | `ProtoVirtuo-Windows-x64.zip` |
+| Linux x86_64 (glibc 2.35+, X11 or Wayland) | `ProtoVirtuo-Linux-x86_64.tar.gz` |
 
 ## First launch
 

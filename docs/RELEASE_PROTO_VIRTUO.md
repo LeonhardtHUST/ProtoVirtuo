@@ -15,7 +15,7 @@ was run against a remote.
 | Rename the GitHub repository / Pages paths | explicit remote authorization | **DONE** — renamed to `LeonhardtHUST/ProtoVirtuo`; Pages live at `/ProtoVirtuo/` (HTTP 200) |
 | Publish a GitHub Release / upload assets | explicit release authorization | **DONE** — [v0.9.0](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/tag/v0.9.0) with three platform assets; **[v0.9.1](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/tag/v0.9.1)** (2026-12-06, tag on `b22a9e7`) likewise has three platform assets |
 | Dependabot/Actions updater | plan's "updater" is Dependabot | Config on `main`; the weekly run has not fired yet and alerts are disabled — evidence pending |
-| Migrate release asset names to ProtoVirtuo | explicit release authorization | **DEFERRED** — assets keep `designElectronics-*` names so existing links stay valid |
+| Migrate release asset names to ProtoVirtuo | explicit release authorization | **DONE (v0.9.1)** — CI now publishes `ProtoVirtuo-*`; v0.9.0 and earlier keep `designElectronics-*` so their links still resolve |
 
 ## 2. Local release-candidate procedure (verified)
 
@@ -31,7 +31,7 @@ python3 -B tests/harness/gate_resources_probe.py $PWD/build/designElectronics /t
 
 # 3. Package (keep the pre-rename artifact name until the authorized migration)
 mkdir -p pkg/assets && cp build/designElectronics pkg/ && cp -a assets/fonts pkg/assets/
-tar -C pkg -czf designElectronics-Linux-x86_64-local.tar.gz .
+tar -C pkg -czf ProtoVirtuo-Linux-x86_64-local.tar.gz .
 
 # 4. Package smoke test on an isolated data root
 TMP=$(mktemp -d); mkdir -p "$TMP"/{data,config,cache,runtime,history,parts,live,pv,tmp,work}
