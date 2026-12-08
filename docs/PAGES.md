@@ -4,7 +4,7 @@
 
 **这是部署准备说明，不是已上线声明。** 首次部署必须以 Actions 的 build/deploy 成功和实际访问验证为准。仓库 Pages 配置、workflow 是否启用及本地代码是否已推送是三件独立的事情。
 
-> **品牌与迁移状态：** 仓库已改名为 `LeonhardtHUST/ProtoVirtuo`，Pages 路径为 `/ProtoVirtuo/`；发行资产文件名自 v0.9.1 起改为 `ProtoVirtuo-*`；更早版本仍为 `designElectronics-*`（见 [BRAND_RENAME.md](BRAND_RENAME.md)）。
+> **品牌与迁移状态：** 仓库已改名为 `LeonhardtHUST/ProtoVirtuo`，Pages 路径为 `/ProtoVirtuo/`；所有 ProtoVirtuo 版本（v0.9.0/v0.9.1/v1.0.0）的发行资产均已改为 `ProtoVirtuo-*`；仅 0.8.x 历史版本保留 `designElectronics-*`（见 [BRAND_RENAME.md](BRAND_RENAME.md)）。
 
 ## 1. 设置发布来源
 

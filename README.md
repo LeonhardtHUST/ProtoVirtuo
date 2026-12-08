@@ -16,7 +16,7 @@
 
 ## 下载
 
-[macOS](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/designElectronics-macOS.zip) / [Windows x64](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/designElectronics-Windows-x64.zip) / [Linux x86_64](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/designElectronics-Linux-x86_64.tar.gz)
+[macOS](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/ProtoVirtuo-macOS.zip) / [Windows x64](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/ProtoVirtuo-Windows-x64.zip) / [Linux x86_64](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/ProtoVirtuo-Linux-x86_64.tar.gz)
 
 完整版本与校验信息见 [Releases](https://github.com/LeonhardtHUST/ProtoVirtuo/releases)。
 未签名构建在 macOS 首次打开需右键选择“打开”，Windows 需选择“更多信息 → 仍要运行”。

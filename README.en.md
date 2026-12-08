@@ -6,7 +6,7 @@
 
 > This repository is the [LeonhardtHUST/ProtoVirtuo](https://github.com/LeonhardtHUST/ProtoVirtuo) fork of the [upstream/original project](https://github.com/rORrEtboLt/designElectronics). The original author is Nesara Hippla; see [CREDITS.md](CREDITS.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution and third-party notices.
 
-> The product display name, repository path and GitHub Pages URL are now **ProtoVirtuo** (`https://LeonhardtHUST.github.io/ProtoVirtuo/`). Release assets keep the `designElectronics-*` filenames so existing download links stay valid; see [docs/BRAND_RENAME.md](docs/BRAND_RENAME.md) for the compatibility boundary and migration record.
+> The product display name, repository path and GitHub Pages URL are now **ProtoVirtuo** (`https://LeonhardtHUST.github.io/ProtoVirtuo/`). Release assets use the **ProtoVirtuo-*** filenames; older `designElectronics-*` releases remain as history and the code keeps legacy `.dez`/format compatibility. See [docs/BRAND_RENAME.md](docs/BRAND_RENAME.md) for the migration record.
 
 - **Breadboard → schematic → PCB.** All three views stay linked, and you can export Gerber files ready for any PCB fab.
 - **Live simulation.** 555s blink, LEDs glow and meters read volts. Arduino and ESP32 sketches run line by line.
@@ -20,7 +20,7 @@
 
 | macOS 11+ (Apple Silicon & Intel) | Windows 10/11 (64-bit) | Linux x86_64 |
 | --- | --- | --- |
-| [designElectronics-macOS.zip](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/designElectronics-macOS.zip) | [designElectronics-Windows-x64.zip](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/designElectronics-Windows-x64.zip) | [designElectronics-Linux-x86_64.tar.gz](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/designElectronics-Linux-x86_64.tar.gz) |
+| [ProtoVirtuo-macOS.zip](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/ProtoVirtuo-macOS.zip) | [ProtoVirtuo-Windows-x64.zip](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/ProtoVirtuo-Windows-x64.zip) | [ProtoVirtuo-Linux-x86_64.tar.gz](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/ProtoVirtuo-Linux-x86_64.tar.gz) |
 
 The builds aren't code-signed yet: on macOS right-click the app ▸ **Open** the first time; on Windows choose **More info ▸ Run anyway**. See the [release notes](https://github.com/LeonhardtHUST/ProtoVirtuo/releases) for details.
 

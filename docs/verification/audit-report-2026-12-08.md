@@ -4,7 +4,7 @@
 
 报告时间：2026-12-08（Asia/Shanghai）
 仓库：`https://github.com/LeonhardtHUST/ProtoVirtuo`（由 `designElectronics` 改名）
-当前 main：`96c88ec`（本报告提交前）
+当前 main：`f5b9d69`（资产名迁移合并；本报告的 docs 提交随后）
 最新发布：`v1.0.0`（2026-12-07T07:05:07Z）
 
 ---
@@ -57,9 +57,9 @@
 | --- | --- | --- |
 | `v0.9.0` | 早期 integrated tree | Linux/macOS/Windows 三资产 |
 | `v0.9.1` | `b22a9e7`（含版本号 bump） | 三资产 |
-| `v1.0.0` | `84b4699` | `designElectronics-Linux-x86_64.tar.gz` 11,957,313 B；`-macOS.zip` 16,509,817 B；`-Windows-x64.zip` 10,200,035 B |
+| `v1.0.0` | `84b4699` | `ProtoVirtuo-Linux-x86_64.tar.gz` 11,957,313 B；`ProtoVirtuo-macOS.zip` 16,509,817 B；`ProtoVirtuo-Windows-x64.zip` 10,200,035 B |
 
-资产文件名保留 `designElectronics-*` 以维持旧下载链接；包内实现为 ProtoVirtuo。v1.0.0 Linux 包实测 SHA-256：
+**资产名已完全迁移**（PR #19 合并 `f5b9d69`，随后把 v0.9.0/v0.9.1/v1.0.0 的现有资产改为 `ProtoVirtuo-*`，字节与哈希不变，并删除旧名、更新 release body）。仅 0.8.x 历史版本保留 `designElectronics-*`。v1.0.0 Linux 包实测 SHA-256：
 - 包：`64f3bb767deac2adb907ec0d317c4c99aaf23536af288e5b829c1732ca9776a5`
 - 包内二进制：`3a5fe947ddf851884d5c159c9bd9969491dbcb1ee239d692ee2d601eb3a41897`
 - 证据：`.agents/evidence/protovirtuo/v100-release-UdzR/`
@@ -74,6 +74,7 @@
 | `304d8c8` | `.pvt` 默认 + `.dez` 兼容 |
 | `5d69335` | `PV_TEST_OPEN_PATH` 文件选择器接缝 + 合成 `.fzpz` + s11 GUI 场景 |
 | `971312e` / PR #18 | 手工依赖升级（checkout/upload-artifact v4→v5），标注为模拟 updater 证据 |
+| `f5b9d69` / PR #19 | CI 资产矩阵与发布文档迁移到 `ProtoVirtuo-*`；v0.9.0/v0.9.1/v1.0.0 资产随后按新名重传并删除旧名 |
 | `46953df` | A18 P01 pilot 证据包 |
 | `96c88ec` | G5 取舍记录（PARTIAL，不再提醒） |
 
@@ -110,7 +111,7 @@
 
 ### 5.2 CI
 - `v1.0.0` tag Build：五平台（Linux/Windows/macOS/Android/iOS）**success**，`Publish release` success。
-- main `5d69335`：Build 五平台 + Pages success；Linux Xvfb 门禁执行 11 场景。
+- main `5d69335`：Build 五平台 + Pages success；Linux Xvfb 门禁执行 11 场景。main `f5b9d69`（资产名迁移）CI 绿。
 - main 的 Build 工作流配置了 concurrency（同分支新推送会取消进行中的运行）。`96c88ec` 首轮 macOS 被 cancelled；随后的文档推送又取消了 attempt 2 的 macOS，因此该提交没有完整的五平台结论。审计时应以 **当前 main 最新那次 Build** 的 API 结果为准；本报告不把任何被取消的作业写成通过。
 
 ### 5.3 真实 Windows 宿主

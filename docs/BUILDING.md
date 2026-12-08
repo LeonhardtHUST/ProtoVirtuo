@@ -6,7 +6,7 @@ SDL3_ttf from source next to the app.
 
 The product, executable, app bundle and repository are **ProtoVirtuo 1.0**. Download
 release asset filenames follow the ProtoVirtuo brand (`ProtoVirtuo-*`); releases
-before v0.9.1 keep their `designElectronics-*` names (see [BRAND_RENAME.md](BRAND_RENAME.md)).
+for pre-rename 0.8.x keep their `designElectronics-*` names (see [BRAND_RENAME.md](BRAND_RENAME.md)).
 Native projects default to `.pvt`; `.dez` files and the pre-1.0 data directory are
 still read and migrated on first start.
 
@@ -134,7 +134,7 @@ evidence-backed inventory.
   `format: designElectronics` projects, `DE_*`/`PV_*` environment variables,
   the user data directory and the MCP bridge identity.
 - **Kept on purpose:** GitHub release asset filenames
-  (`designElectronics-macOS.zip`, …) and the legacy bridge identity
+  (`designElectronics-macOS.zip` only for pre-rename history) and the legacy bridge identity
   `designElectronics`, which is still accepted from 0.x clients. The repository
   and Pages URL are now `LeonhardtHUST/ProtoVirtuo` and
   `https://LeonhardtHUST.github.io/ProtoVirtuo/`.

@@ -199,7 +199,7 @@ These builds aren't code-signed yet, so your system will ask before opening them
 
 - **macOS:** unzip, move `ProtoVirtuo.app` to Applications, then **right-click ▸ Open ▸ Open**. If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /Applications/ProtoVirtuo.app` once.
 - **Windows:** unzip and run `ProtoVirtuo.exe`. If SmartScreen appears, click **More info ▸ Run anyway**. Keep the `assets` folder next to the exe.
-- **Linux:** `tar xzf designElectronics-Linux-x86_64.tar.gz && ./designElectronics/designElectronics`.
+- **Linux:** `tar xzf ProtoVirtuo-Linux-x86_64.tar.gz && ./ProtoVirtuo/ProtoVirtuo`.
 
 Start with **File ▸ Examples** (555 blinker, ESP32 blink, Raspberry Pi LED…) or the [quick start](https://leonhardthust.github.io/ProtoVirtuo/#quickstart).
 

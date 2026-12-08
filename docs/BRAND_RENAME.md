@@ -137,14 +137,14 @@ change owned by the source owner, and the precedence rule must be documented
 
 | Identifier | Evidence | Why it stays |
 | --- | --- | --- |
-| CMake project / target / binary | `CMakeLists.txt` | **Renamed to `ProtoVirtuo` (1.0.0)** in the build, macOS bundle and Windows executable; release asset filenames were renamed to `ProtoVirtuo-*` in v0.9.1 (older releases keep `designElectronics-*`). |
+| CMake project / target / binary | `CMakeLists.txt` | **Renamed to `ProtoVirtuo` (1.0.0)** in the build, macOS bundle and Windows executable; release asset filenames were fully migrated to `ProtoVirtuo-*` for every ProtoVirtuo release (v0.9.0, v0.9.1, v1.0.0); only pre-rename 0.8.x history keeps `designElectronics-*`. |
 | `MACOSX_BUNDLE_GUI_IDENTIFIER org.designelectronics.app` | `CMakeLists.txt:417`; app metadata `src/app.cpp:26` | Bundle/application id. Changing it changes macOS/iOS sandbox and preferences identity. |
 | `org.designelectronics.project`, `org.designelectronics.part` | `platform/apple/Info.plist.in` (`UTTypeIdentifier`, `LSItemContentTypes`) | Exported UTI identifiers; changing them can orphan file associations. |
 | `application/x-designelectronics`, `application/x-designelectronics-part` | `platform/linux/designelectronics-mime.xml` | MIME type ids used by desktop file associations and `MimeType=` in the `.desktop` file. |
 | Gradle `applicationId "org.designelectronics.app"`, shared library `main` | `docs/BUILDING.md` §Android | Android package identity and SDL entry contract. |
 | `.dez` / `.dezpart` extensions | `src/doc.h:16`, `platform/*` | File format identity; old files must keep opening. |
 | Web artifacts | `CMakeLists.txt`, `.gitignore`, `.github/workflows/pages.yml`, `docs/app/loader.js` | **Renamed to `ProtoVirtuo.js/.wasm/.data` in 1.0**; the loader and Pages copy step were updated together. |
-| Download assets `ProtoVirtuo-macOS.zip`, `-Windows-x64.zip`, `-Linux-x86_64.tar.gz` | `.github/workflows/build.yml` matrix, readmes | Renamed in v0.9.1; v0.9.0 and earlier keep `designElectronics-*` so their published URLs still resolve. |
+| Download assets `ProtoVirtuo-macOS.zip`, `-Windows-x64.zip`, `-Linux-x86_64.tar.gz` | `.github/workflows/build.yml` matrix, readmes | Fully migrated for v0.9.0/v0.9.1/v1.0.0 (same bytes, new names); pre-rename 0.8.x releases keep the historical names. |
 | Linux icon name `designelectronics` | `.desktop` `Icon=`, `CMakeLists.txt:441-442` (`RENAME designelectronics.png/.svg`) | Installed icon file names referenced by the `.desktop` file. |
 
 ### 3.1 ProtoVirtuo 1.0 source rename (executed 2026-12-07)
@@ -160,7 +160,7 @@ keeps protocol 1 and accepts the legacy `designElectronics` client identity; Web
 
 Deliberately kept: `org.designelectronics.app` (update/preference continuity), MIME/UTI ids and
 `application/x-designelectronics*`, the `DE_*`/`PV_*` environment variables, the legacy bridge
-identity. The `designElectronics-*` release asset filenames were kept until v0.9.1 for older
+identity. The `designElectronics-*` release asset filenames were kept only for pre-rename history; every ProtoVirtuo release was migrated to `ProtoVirtuo-*` for older
 download links; v0.9.1 and later publish `ProtoVirtuo-*`. Upstream attribution (`rORrEtboLt/designElectronics`, Nesara Hippla, MIT)
 is untouched.
 
@@ -178,7 +178,7 @@ the pre-migration inventory retained as the migration record.
 | GitHub repository name | **`LeonhardtHUST/ProtoVirtuo`** (renamed 2026-12-06) | Old URLs redirect; Pages uses `/ProtoVirtuo/`. |
 | Repository/Pages URLs | **`https://LeonhardtHUST.github.io/ProtoVirtuo/`**, `/en/`, `/zh/`, `/app/`, `/embed/` | Migrated with the repository rename; old Pages paths do not auto-redirect, so external links should be updated. |
 | Project basePath | `/ProtoVirtuo/` | Migrated with the repository rename; the loader keeps using relative paths. |
-| Release asset filenames/URLs | `ProtoVirtuo-macOS.zip`, `ProtoVirtuo-Windows-x64.zip`, `ProtoVirtuo-Linux-x86_64.tar.gz` | Renamed in v0.9.1; older releases keep the historical `designElectronics-*` names, so their URLs still resolve. |
+| Release asset filenames/URLs | `ProtoVirtuo-macOS.zip`, `ProtoVirtuo-Windows-x64.zip`, `ProtoVirtuo-Linux-x86_64.tar.gz` | Fully migrated for every ProtoVirtuo release (v0.9.0/v0.9.1/v1.0.0); only pre-rename 0.8.x releases keep historical names. |
 | Web build artifacts + loader | `ProtoVirtuo.js/.wasm/.data`, `docs/app/`, `docs/embed/`, `.gitignore`, `pages.yml` build loop | Renamed together in 1.0; verified by a local Web build and Pages HTTP 200 checks. |
 | Executable / bundle / app display in code | `build/ProtoVirtuo`, `build/ProtoVirtuo.app`, `ProtoVirtuo.exe`, window title/About/`SDL_SetAppMetadata` | Renamed in 1.0 together with the MCP `serverInfo` name. |
 | New app id `io.github.leonhardthust.protovirtuo` (proposed) | not implemented | Plan says T01 freezes the id and the platform owner validates install/file association. Do not rename bundle ids ad hoc. |

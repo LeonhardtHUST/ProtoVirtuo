@@ -2,7 +2,7 @@
 
 Status: **released as `v1.0.0` (and previously `v0.9.0`/`v0.9.1`) under explicit owner authorization; the 1.0 source rename is complete.** The repository was
 renamed to `LeonhardtHUST/ProtoVirtuo`, `main` was fast-forwarded to the integrated tree, GitHub
-Pages now serves the new path, and the GitHub Release `v0.9.0` publishes the three platform
+Pages serves the new path, and the GitHub Release `v1.0.0` publishes the three platform
 packages. Release evidence: [release.json](../../../../evidence/protovirtuo/t19-release-Azhi/release.json), [URL checks](../../../../evidence/protovirtuo/t19-release-Azhi/urls.txt),
 [asset SHA-256 + package self-test](../../../../evidence/protovirtuo/t19-release-Azhi/sha256.txt), [Pages](https://leonhardthust.github.io/ProtoVirtuo/).
 
@@ -46,14 +46,13 @@ of the merged tree.
 | Item | Value |
 | --- | --- |
 | Current GitHub Release | **`v1.0.0`**, built from `84b4699` by the tag workflow with all five platform jobs green ([release](../../../../evidence/protovirtuo/v100-release-UdzR/release.json)) |
-| Assets | `designElectronics-Linux-x86_64.tar.gz` 11 957 313 B; `designElectronics-macOS.zip` 16 509 817 B; `designElectronics-Windows-x64.zip` 10 200 035 B (implementation renamed to `ProtoVirtuo`; filenames kept for link compatibility) |
+| Assets | `ProtoVirtuo-Linux-x86_64.tar.gz` 11 957 313 B; `ProtoVirtuo-macOS.zip` 16 509 817 B; `ProtoVirtuo-Windows-x64.zip` 10 200 035 B (renamed from the historical `designElectronics-*` names with identical bytes) |
 | Asset verification | the published Linux asset was downloaded, unpacked (`ProtoVirtuo/ProtoVirtuo`), passed `--selftest`, and its MCP endpoint reports `serverInfo ProtoVirtuo 1.0.0` with **47 tools** ([mcp.log](../../../../evidence/protovirtuo/v100-release-UdzR/mcp.log), [selftest.log](../../../../evidence/protovirtuo/v100-release-UdzR/selftest.log), [hashes](../../../../evidence/protovirtuo/v100-release-UdzR/sha256.txt)) |
 | Previous releases | `v0.9.1` and `v0.9.0` remain downloadable for rollback |
 | Web artifacts | built locally with Emscripten 7.0.3 ([baseline](../../../../evidence/protovirtuo/web-build-yuSB/)); Pages deploys the CI build |
 | MCP startup | `tools/list` returns 47 tools; `initialize` advertises `2025-06-18` |
 
-Release asset names deliberately keep `designElectronics-*` so existing download URLs stay valid
-after the repository rename.
+Every ProtoVirtuo release (v0.9.0/v0.9.1/v1.0.0) now uses `ProtoVirtuo-*` asset names; only pre-rename 0.8.x history keeps `designElectronics-*`.
 
 ## 3. Gates
 

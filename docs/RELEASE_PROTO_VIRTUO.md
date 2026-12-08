@@ -15,7 +15,7 @@ was run against a remote.
 | Rename the GitHub repository / Pages paths | explicit remote authorization | **DONE** — renamed to `LeonhardtHUST/ProtoVirtuo`; Pages live at `/ProtoVirtuo/` (HTTP 200) |
 | Publish a GitHub Release / upload assets | explicit release authorization | **DONE** — [v0.9.0](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/tag/v0.9.0) with three platform assets; **[v0.9.1](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/tag/v0.9.1)** (2026-12-06, tag on `b22a9e7`) likewise has three platform assets |
 | Dependabot/Actions updater | plan's "updater" is Dependabot | Config on `main`; the weekly run has not fired yet and alerts are disabled — evidence pending |
-| Migrate release asset names to ProtoVirtuo | explicit release authorization | **DONE (v0.9.1)** — CI now publishes `ProtoVirtuo-*`; v0.9.0 and earlier keep `designElectronics-*` so their links still resolve |
+| Migrate release asset names to ProtoVirtuo | explicit release authorization | **DONE (full)** — CI publishes `ProtoVirtuo-*`; v0.9.0/v0.9.1/v1.0.0 assets were renamed to `ProtoVirtuo-*` with identical bytes; only pre-rename 0.8.x history keeps old names |
 
 ## 2. Local release-candidate procedure (verified)
 
