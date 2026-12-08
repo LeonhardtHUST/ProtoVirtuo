@@ -5,8 +5,8 @@ SDL3. Desktop builds can use system packages. Mobile builds compile SDL3 and
 SDL3_ttf from source next to the app.
 
 The product, executable, app bundle and repository are **ProtoVirtuo 1.0**. Download
-asset filenames deliberately keep their historical `designElectronics-*` names so
-existing links and checksums stay valid (see [BRAND_RENAME.md](BRAND_RENAME.md)).
+release asset filenames follow the ProtoVirtuo brand (`ProtoVirtuo-*`); releases
+before v0.9.1 keep their `designElectronics-*` names (see [BRAND_RENAME.md](BRAND_RENAME.md)).
 Native projects default to `.pvt`; `.dez` files and the pre-1.0 data directory are
 still read and migrated on first start.
 

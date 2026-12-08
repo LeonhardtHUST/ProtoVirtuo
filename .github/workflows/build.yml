@@ -1,4 +1,4 @@
-# Builds designElectronics on macOS, Windows and Linux and runs the self-tests.
+# Builds ProtoVirtuo on macOS, Windows and Linux and runs the self-tests.
 # Pushing a tag like v0.1.0 publishes a GitHub Release with the downloads; you can
 # also start this workflow by hand with a tag name to publish one without a push.
 name: Build
@@ -37,13 +37,13 @@ jobs:
         include:
           - name: macOS
             os: macos-15
-            asset: designElectronics-macOS.zip
+            asset: ProtoVirtuo-macOS.zip
           - name: Windows
             os: windows-2022
-            asset: designElectronics-Windows-x64.zip
+            asset: ProtoVirtuo-Windows-x64.zip
           - name: Linux
             os: ubuntu-22.04
-            asset: designElectronics-Linux-x86_64.tar.gz
+            asset: ProtoVirtuo-Linux-x86_64.tar.gz
     steps:
       - uses: actions/checkout@v5
 
