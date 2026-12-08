@@ -10,7 +10,7 @@ was run against a remote.
 | Step | Required authorization | State in this session |
 | --- | --- | --- |
 | Build and test locally | none (already granted) | **DONE** — local package + self-test |
-| Create a local package | none (already granted) | **DONE** — `ProtoVirtuo-Linux-x86_64-local.tar.gz`, SHA-256 `0714d70eab0aa26e335391357ec5114513655b75509a1bab8cb5ddfb4188a4ab` (binary SHA-256 `72134a069f4f6fb340e7bcc7ef70b3d1f6c447501a89576e363b7db973a0d9f8`) |
+| Create a local package | none (already granted) | **DONE** — historical local artifact `designElectronics-Linux-x86_64-local.tar.gz` (kept under its recorded name; later local packages use `ProtoVirtuo-*`), SHA-256 `0714d70eab0aa26e335391357ec5114513655b75509a1bab8cb5ddfb4188a4ab` (binary SHA-256 `72134a069f4f6fb340e7bcc7ef70b3d1f6c447501a89576e363b7db973a0d9f8`) |
 | Push a branch or tag | explicit remote authorization | **DONE** — `feat-protovirtuo` pushed, `main` fast-forwarded, tag `v0.9.0` pushed (2026-12-06) |
 | Rename the GitHub repository / Pages paths | explicit remote authorization | **DONE** — renamed to `LeonhardtHUST/ProtoVirtuo`; Pages live at `/ProtoVirtuo/` (HTTP 200) |
 | Publish a GitHub Release / upload assets | explicit release authorization | **DONE** — [v0.9.0](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/tag/v0.9.0) with three platform assets; **[v0.9.1](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/tag/v0.9.1)** (2026-12-06, tag on `b22a9e7`) likewise has three platform assets |

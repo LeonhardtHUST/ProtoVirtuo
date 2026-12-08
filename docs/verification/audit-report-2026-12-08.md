@@ -4,7 +4,7 @@
 
 报告时间：2026-12-08（Asia/Shanghai）
 仓库：`https://github.com/LeonhardtHUST/ProtoVirtuo`（由 `designElectronics` 改名）
-当前 main：`b939b25`（资产名迁移、文档与审计报告收尾）
+当前 main：`f8e24fe`（资产名迁移与文档收尾合并）
 最新发布：`v1.0.0`（2026-12-07T07:05:07Z）
 
 ---
@@ -75,6 +75,7 @@
 | `5d69335` | `PV_TEST_OPEN_PATH` 文件选择器接缝 + 合成 `.fzpz` + s11 GUI 场景 |
 | `971312e` / PR #18 | 手工依赖升级（checkout/upload-artifact v4→v5），标注为模拟 updater 证据 |
 | `f5b9d69` / PR #19 | CI 资产矩阵与发布文档迁移到 `ProtoVirtuo-*`；v0.9.0/v0.9.1/v1.0.0 资产随后按新名重传并删除旧名 |
+| `f8e24fe` / PR #20 | 最后一处发布流程文档中的资产名收尾（历史本地包记录保留其真实旧文件名） |
 | `46953df` | A18 P01 pilot 证据包 |
 | `96c88ec` | G5 取舍记录（PARTIAL，不再提醒） |
 
@@ -113,7 +114,7 @@
 
 ### 5.2 CI
 - `v1.0.0` tag Build：五平台（Linux/Windows/macOS/Android/iOS）**success**，`Publish release` success。
-- main `5d69335`：Build 五平台 + Pages success；Linux Xvfb 门禁执行 11 场景。main `f5b9d69`（资产名迁移）CI 绿；`ddc8dfd`（文档收尾）Pages success，Build 在审计时仍排队/由审计 API 为准。
+- main `5d69335`：Build 五平台 + Pages success；Linux Xvfb 门禁执行 11 场景。main `f5b9d69`（资产名迁移）CI 绿；`ddc8dfd`（文档收尾）Pages success；`f8e24fe`（PR #20 收尾）Pages/Build 在写报告时仍在运行，审计时以 API 当前结果为准。
 - main 的 Build 工作流配置了 concurrency（同分支新推送会取消进行中的运行）。`96c88ec` 首轮 macOS 被 cancelled；随后的文档推送又取消了 attempt 2 的 macOS，因此该提交没有完整的五平台结论。审计时应以 **当前 main 最新那次 Build** 的 API 结果为准；本报告不把任何被取消的作业写成通过。
 
 ### 5.3 真实 Windows 宿主
