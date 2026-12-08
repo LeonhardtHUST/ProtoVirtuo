@@ -160,8 +160,8 @@ keeps protocol 1 and accepts the legacy `designElectronics` client identity; Web
 
 Deliberately kept: `org.designelectronics.app` (update/preference continuity), MIME/UTI ids and
 `application/x-designelectronics*`, the `DE_*`/`PV_*` environment variables, the legacy bridge
-identity. The `designElectronics-*` release asset filenames were kept only for pre-rename history; every ProtoVirtuo release was migrated to `ProtoVirtuo-*` for older
-download links; v0.9.1 and later publish `ProtoVirtuo-*`. Upstream attribution (`rORrEtboLt/designElectronics`, Nesara Hippla, MIT)
+identity. Every ProtoVirtuo release (v0.9.0/v0.9.1/v1.0.0) now publishes `ProtoVirtuo-*`
+assets; only pre-rename 0.8.x history keeps `designElectronics-*`. Upstream attribution (`rORrEtboLt/designElectronics`, Nesara Hippla, MIT)
 is untouched.
 
 ## 4. Bucket (c) — remote migration (executed 2026-12-06 under explicit owner authorization)

@@ -4,7 +4,7 @@
 
 报告时间：2026-12-08（Asia/Shanghai）
 仓库：`https://github.com/LeonhardtHUST/ProtoVirtuo`（由 `designElectronics` 改名）
-当前 main：`f8e24fe`（资产名迁移与文档收尾合并）
+当前 main：`92e4ade`（资产名迁移、文档与台账收尾）
 最新发布：`v1.0.0`（2026-12-07T07:05:07Z）
 
 ---
