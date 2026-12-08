@@ -192,7 +192,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md); contributors sign a short
 
 - User-visible name: **ProtoVirtuo** (app UI, platform launchers and documentation in this slice).
 - Unchanged on purpose: `.dez` / `.dezpart` extensions, reading legacy `format: designElectronics` projects, MCP tool names, `DE_*` / `PV_*` environment variables, the user data directory (copied from the legacy root on first start) and bridge protocol fields.
-- Waiting on a separately authorized migration: the GitHub repository name, Pages/share URLs and release asset filenames. See [docs/BRAND_RENAME.md](docs/BRAND_RENAME.md).
+- Migrated: the GitHub repository name and Pages/share URLs (`LeonhardtHUST/ProtoVirtuo`, `/ProtoVirtuo/`) and every ProtoVirtuo release's asset filenames (`ProtoVirtuo-*`; pre-rename 0.8.x history keeps `designElectronics-*`). See [docs/BRAND_RENAME.md](docs/BRAND_RENAME.md).
 
 ## License
 

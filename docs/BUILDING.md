@@ -133,10 +133,10 @@ evidence-backed inventory.
   `application/x-designelectronics*` MIME types, `.dez`/`.dezpart`, legacy
   `format: designElectronics` projects, `DE_*`/`PV_*` environment variables,
   the user data directory and the MCP bridge identity.
-- **Kept on purpose:** GitHub release asset filenames
-  (`designElectronics-macOS.zip` only for pre-rename history) and the legacy bridge identity
-  `designElectronics`, which is still accepted from 0.x clients. The repository
-  and Pages URL are now `LeonhardtHUST/ProtoVirtuo` and
+- **Migrated:** GitHub release asset filenames are now `ProtoVirtuo-*` for every
+  ProtoVirtuo release (pre-rename 0.8.x history keeps `designElectronics-*`).
+  The legacy bridge identity `designElectronics` is still accepted from 0.x
+  clients. The repository and Pages URL are `LeonhardtHUST/ProtoVirtuo` and
   `https://LeonhardtHUST.github.io/ProtoVirtuo/`.
 - **Legacy projects:** the legacy export writes version 3 with
   `"format": "designElectronics"` and `"app": "designElectronics …"`; the
