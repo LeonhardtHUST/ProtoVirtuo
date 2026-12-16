@@ -19,6 +19,7 @@
 #include "tools.h"
 #include "bench.h"
 #include "sds_trigger.h"
+#include "sds_serial_trigger.h"
 #include <deque>
 #include "arduino.h"
 #include "i18n.h"
@@ -281,12 +282,13 @@ struct Simulator::Impl {
         // even when the next valid edge is many screen widths away.
         std::unique_ptr<Sweep> held;
         sds::Trigger advanced;
+        sds::SerialTrigger serial;
         int depth = 2500;
         double recordSpan = 0, origin = 0, delay = 0;
         double pretrigger() const { return recordSpan/2 - delay; }
         double posttrigger() const { return recordSpan/2 + delay; }
         double pulseStart = -1, width = 0;
-        double triggerScale = 1, holdoff = 0, nextTrigger = 0, triggerLow = 0, previousTrigger = 0;
+        double triggerScale = 1, holdoff = 0, nextTrigger = 0, triggerLow = 0, previousTrigger = 0, previousTriggerTime = -1;
         std::string triggerCoupling;
         bool qualified = false;
         std::string when;
@@ -345,6 +347,8 @@ struct Simulator::Impl {
         void clearRecord() {
             pulseStart = -1;
             advanced.reset();
+            serial.reset();
+            previousTriggerTime = -1;
             nextTrigger = 0;
             qualified = false;
             averageCount = 0;
@@ -543,6 +547,7 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
     };
     std::map<int, Scope> windows;
     double samplePeriod = 1;
+    int budget=600;
     for (auto* p : parts) {
         if (p->def->sim == "utp1306") {
             auto props = p->effectiveProps();
@@ -575,7 +580,7 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
             const auto trigger = p->prop("trigger");
             double span = 10 * bench::timeDiv(p->effectiveProps());
             windows[p->id] = {span, bench::setting(p->effectiveProps(),"level",0,-300,300),
-                              trigger=="Free" ? -1 : hd && trigger=="CH4" ? 3 : hd && trigger=="CH3" ? 2 : int(trigger=="CH2"),
+                              trigger=="Free" && !(hd && p->prop("triggerType")=="Serial") ? -1 : hd && trigger=="CH4" ? 3 : hd && trigger=="CH3" ? 2 : int(trigger=="CH2"),
                               p->prop("slope")=="Falling",{p->prop("couple1"),p->prop("couple2"),p->prop("couple3"),p->prop("couple4")}};
             auto& ps = impl_->st[p->id];
             if (ps.mode != Acquisition::Stop) {
@@ -588,7 +593,15 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                 // Normal and Single still acquire complete aligned records.
                 int count = average && !scan ? bench::averageChoices[bench::averageIndex(p->prop("averages"))] : 0;
                 auto props = p->effectiveProps();
-                const int depth=hd?(p->prop("memoryDepth")=="100k"?100000:10000):2500;
+                const int depth=!hd?2500:p->prop("memoryDepth")=="1M"?1000000:
+                                p->prop("memoryDepth")=="100k"?100000:10000;
+                if (depth==1000000 && live) budget=4096;
+                sds::SerialConfig serial;
+                if (hd && p->prop("triggerType")=="Serial") serial=sds::SerialConfig(props);
+                if (ps.serial.cfg.key()!=serial.key()) {
+                    ps.serial.cfg=std::move(serial);
+                    ps.clearRecord();
+                }
                 sds::Trigger advanced=hd?sds::Trigger(props):sds::Trigger{};
                 if (ps.depth!=depth || ps.advanced.config()!=advanced.config()) {
                     ps.advanced=std::move(advanced);
@@ -714,10 +727,10 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
     // their requested end time and get a diagnostic if the budget is exhausted.
     dynamic |= !windows.empty() || samplePeriod < 1;
     const double substep = std::min(samplePeriod, stateful ? 2.5e-4 : 1e-3);
-    if (live) seconds = std::min(seconds, 600 * samplePeriod);
+    if (live) seconds = std::min(seconds, budget * samplePeriod);
     else if (seconds > 600 * samplePeriod && samplePeriod < 1)
         res.notes.push_back("Instrument sampling limited by substep budget");
-    int steps = dynamic ? (int)std::clamp(std::ceil(seconds / substep), 1.0, 600.0) : 1;
+    int steps = dynamic ? (int)std::clamp(std::ceil(seconds / substep), 1.0, double(budget)) : 1;
     double dt = dynamic ? seconds / steps : std::max(seconds, 1e-3);
 
     // Start from the previous solution: models that check their supply (op-amps,
@@ -1504,6 +1517,7 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                 }
                 if (ps.mode == Acquisition::Stop) continue;
                 double edge = -1;
+                std::array<float,4> v{(float)ps.D(8),(float)ps.D(9),(float)ps.D(10),(float)ps.D(11)};
                 if (scope.source>=0) {
                     // Trigger filtering is separate from the displayed signal (manual p. 103).
                     const auto& coupling = ps.triggerCoupling;
@@ -1515,11 +1529,14 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                     }
                     const double a = ps.previousTrigger;
                     ps.previousTrigger = b;
-                    if (!sweep.recent.empty()) {
+                    const double previous=ps.previousTriggerTime;
+                    ps.previousTriggerTime=t;
+                    if (previous>=0 && previous<t && (!sweep.recent.empty() || !ps.serial.cfg.protocol.empty())) {
                         double band = .05 * ps.triggerScale;
                         if (scope.falling ? a>=scope.level+band : a<=scope.level-band) ps.qualified = true;
-                        double previous=sweep.recent.back().t;
-                        if (!ps.advanced.type.empty())
+                        if (!ps.serial.cfg.protocol.empty())
+                            edge=ps.serial.event(previous,t,a,b,scope.level,scope.falling,v);
+                        else if (!ps.advanced.type.empty())
                             edge=ps.advanced.event(previous,a,t,b,scope.level,scope.falling);
                         else edge=scope.event(ps,previous,a,t,b);
                         if (edge<ps.nextTrigger) edge=-1;
@@ -1538,7 +1555,6 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                 }
                 // Measure on solver samples before display decimation. Neither
                 // the signal generator nor its nominal frequency is consulted.
-                std::array<float,4> v{(float)ps.D(8),(float)ps.D(9),(float)ps.D(10),(float)ps.D(11)};
                 // Keep the trigger and recent solver samples free of noise.
                 // Add input noise only to acquired samples, before peak/average
                 // processing. Rendering and MCP readback consume the same record.

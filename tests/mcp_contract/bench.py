@@ -197,16 +197,27 @@ def four_channel_bench(call):
     assert call("control_scope", part=part, action="single", seconds=.006)["state"] == "stop"
     assert call("read_scope", part=part, limit=0)["channels"]["CH3"]["volts"] == []
     # Clock two channels of TrueArb from the same simulated time base.
-    def capture(scl, sda):
+    def capture(first, second, slow=False):
         def points(bits):
             return ",".join("1" if digit == "1" else "-1" for digit in bits)
 
+        frequency = "200Hz" if slow else "1kHz"
         call("set_part_properties", part=gen["id"], properties={
             "wave1":"Arb", "wave2":"Arb", "arbMode1":"TrueArb", "arbMode2":"TrueArb",
-            "arb1":points(scl), "arb2":points(sda), "phase2":"0", "hz1":"1kHz", "hz2":"1kHz"})
+            "arb1":points(first), "arb2":points(second), "phase2":"0", "hz1":frequency, "hz2":frequency})
         call("set_part_properties", part=part, properties={
-            "trigger":"CH3", "invert4":"Off", "show4":"On", "acquire":"Sample", "delay":"-300us"})
-        assert call("control_scope", part=part, action="single", seconds=.006)["state"] == "stop"
+            "trigger":"CH3", "invert4":"Off", "show4":"On", "acquire":"Sample", "triggerType":"Edge",
+            "delay":"-1ms" if slow else "-300us", "timeDiv":"1ms" if slow else "200us"})
+        assert call("control_scope", part=part, action="single", seconds=.03 if slow else .006)["state"] == "stop"
+
+    def trigger_serial(protocol, condition, baud=9600, **fields):
+        call("set_part_properties", part=part, properties={
+            "triggerType":"Serial", "serialProtocol":protocol, "trigger":"CH3", "level":"0V",
+            "serialSecond":"CH4", "serialLevel2":"0V", "serialCS":"CH1", "serialPolarity":"Low",
+            "slope":"Rising", "serialCondition":condition, "serialBaud":str(baud), **fields})
+        result = call("control_scope", part=part, action="single", seconds=.03)
+        assert result["state"] == "stop", (protocol, result)
+        assert call("read_scope", part=part, limit=0)["trigger"] == "complete"
 
     # 20 bits per millisecond including idle, start, byte (LSB first) and stop.
     capture("1111110"+"01001011"+"11111", "1111110"+"10100101"+"11111")
@@ -219,6 +230,7 @@ def four_channel_bench(call):
     assert call("read_scope", offset=1, limit=1, **uart)["analysis"]["frames"] == frames[1:2]
     uart.update(second="Off", msb=True)
     assert call("read_scope", **uart)["analysis"]["frames"][0]["data"] == [0x4b]
+    trigger_serial("UART", "Data", 20000, serialValue="210")
 
     # I2C address 0x52, write, ACK, data 0x39, NACK. Change SDA only while SCL is low.
     bits = "10100100" + "0" + "00111001" + "1"
@@ -230,11 +242,63 @@ def four_channel_bench(call):
     assert frame["address"] == 0x52 and not frame["read"] and frame["ack"] == [True, False], frame
     assert frame["data"] == [0x39]
     assert call("read_scope", includeRW=True, **i2c)["analysis"]["frames"][0]["address"] == 0xa4
-    for invalid in ({"analysis":"I2C","second":"Off"}, {"analysis":"I2C","baud":9600},
+    trigger_serial("I2C", "Address", serialId="82")
+    call("set_part_properties", part=part, properties={"serialId":"83"})
+    assert call("control_scope", part=part, action="single", seconds=.004)["state"] == "single"
+    trigger_serial("I2C", "No Ack")
+
+    # Clock timeout separates repeated SPI bursts. The grounded CS input
+    # remains active for the subsequent single-shot data match.
+    capture("0"*16 + "0110"*8 + "0"*16, "0"*16 + "".join(b*4 for b in "10100110") + "0"*16)
+    spi = dict(part=part, analysis="SPI", source="CH3", second="CH4", threshold=0,
+               threshold2=0, csType="Clock Timeout", timeout=.0001, bits=8)
+    frames = call("read_scope", **spi)["analysis"]["frames"]
+    assert any(f["words"] == [0xa6] and f["channel"] == "CH4" for f in frames), frames
+    spi.update(second="Off", miso="CH4", threshold3=0, msb=False, falling=True)
+    assert any(f["words"] == [0x65] for f in call("read_scope", **spi)["analysis"]["frames"])
+    trigger_serial("SPI", "Data", serialValue="166", serialLevel2="0.1V")
+
+    call("set_part_properties", part=part, properties={"serialPolarity":"High"})
+    assert call("control_scope", part=part, action="single", seconds=.004)["state"] == "single"
+
+    # CAN 2.0A, ID 0x123, DLC=2, F8 7F, CRC-15 0x46AC. The literal includes
+    # inserted stuff bits through the CRC sequence, then delimiter/ACK/EOF.
+    stuffed = "000100100011000001101111100000111110111100011010101100"
+    bus = ("1"*20 + stuffed + "101" + "1"*7).ljust(125, "1")
+    capture("".join("1" if b == "0" else "0" for b in bus), bus)
+    can = dict(part=part, analysis="CAN", source="CH3", second="CH4", baud=125000,
+               threshold=0, threshold2=0)
+    frames = call("read_scope", **can)["analysis"]["frames"]
+    assert any(f["address"] == 0x123 and f["data"] == [0xf8, 0x7f] and f["length"] == 2 and
+               not f["remote"] and not f["extended"] and f["crc"] == 0x46ac and
+               f["ack"] == [True] and not f["error"] for f in frames), frames
+    trigger_serial("CAN", "ID", 125000, serialId="291")
+
+    # LIN 19.2 kbit/s. Break, delimiter, sync, PID 0x92, data and enhanced checksum.
+    def lin_stream(checksum):
+        fields = (0x55, 0x92, 0x12, 0x34, checksum)
+        payload = "".join("0" + f"{b:08b}"[::-1] + "1" for b in fields)
+        return ("1"*10 + "0"*14 + "1" + payload).ljust(96, "1")
+
+    capture(lin_stream(0x27), "11", slow=True)
+    lin = dict(part=part, analysis="LIN", source="CH3", threshold=0, baud=19200)
+    frames = call("read_scope", **lin)["analysis"]["frames"]
+    assert any(f["address"] == 0x12 and f["data"] == [0x12, 0x34] and
+               f["checksum"] == 0x27 and not f["error"] for f in frames), frames
+    trigger_serial("LIN", "ID", 19200, serialId="18")
+    capture(lin_stream(0x26), "11", slow=True)
+    assert any(f["error"] for f in call("read_scope", **lin)["analysis"]["frames"])
+
+    trigger_serial("LIN", "Error", 19200)
+
+    for invalid in ({"analysis":"SPI","bits":33}, {"analysis":"SPI","second":"Off"},
+                    {"analysis":"SPI","cs":"CH1"}, {"analysis":"SPI","csType":"Clock Timeout","timeout":0},
+                    {"analysis":"CAN","bits":8}, {"analysis":"LIN","second":"CH2"},
+                    {"analysis":"I2C","second":"Off"}, {"analysis":"I2C","baud":9600},
                     {"analysis":"UART","bits":9}, {"analysis":"UART","stop":0.5},
                     {"analysis":"UART","second":"CH1"}, {"analysis":"FFT","threshold":0}):
         call("read_scope", part=part, error=True, **invalid)
-    print("PASS SDS824X HD four-channel acquisition, analysis, math, triggers, UART and I2C")
+    print("PASS SDS824X HD four-channel acquisition, analysis, math, triggers, UART, I2C, SPI, CAN and LIN")
 
 
 def sds_triggers(call):
@@ -266,6 +330,11 @@ def sds_triggers(call):
     call("control_scope", part="OSC1", action="step", seconds=.001)
     deep = call("read_scope", part="OSC1", offset=99000, limit=2)
     assert 99002<=deep["total"]<=100001 and len(deep["x"])==2, deep["total"]
+    # Check 1M sample spacing without making every debug run wait for a full record.
+    call("set_part_properties", part="OSC1", properties={"memoryDepth":"1M", "timeDiv":"500us"})
+    call("control_scope", part="OSC1", action="run", seconds=.00003)
+    partial = call("read_scope", part="OSC1", offset=5500, limit=2)
+    assert len(partial["x"]) == 2 and 5502 <= partial["total"] <= 6001, partial["total"]
     print("PASS SDS advanced triggers, thresholds, timing qualification and depth")
 
 

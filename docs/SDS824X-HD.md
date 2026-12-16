@@ -45,18 +45,38 @@
 
 时间比较支持小于等于、大于等于、范围内和范围外。范围下限使用 pulseWidth，上限使用 upperTime。窗口采用绝对阈值。部分时间范围复用仿真器的 33 ns 至 10 s 范围和脉宽容差，未复现全部硬件档位。
 
-在 Acquire → Memory Depth 或通过 MCP 的 memoryDepth 选择 10k 或 100k。这两档见[鼎阳编程指南的 ACQuire:MDEPth 表](https://siglentna.com/wp-content/uploads/dlm_uploads/2024/09/SDS2000X-HD_ProgrammingGuide_EN11G.pdf#page=41)。本实现按四路同时采集建模，求解时间步受输入信号、时基和计算预算限制。切换深度会清空正在采集的记录。大记录在独立 MCP 中可用 control_scope 的 step 继续采集，用 read_scope 的 offset 和 limit 分页读取。采集中点数可能小于目标值。画面按像素保留局部峰谷，MCP 读取和解码使用绘图前的记录。尚未支持兆点档位。
+在 Acquire → Memory Depth 或通过 MCP 的 memoryDepth 选择 10k、100k 或 1M。档位名参照[鼎阳编程指南的 ACQuire:MDEPth 表](https://siglentna.com/wp-content/uploads/dlm_uploads/2024/09/SDS2000X-HD_ProgrammingGuide_EN11G.pdf#page=41)。本实现按四路同时采集建模，求解时间步受输入信号、时基和计算预算限制。切换深度会清空正在采集的记录。大记录在独立 MCP 中可用 control_scope 的 step 继续采集，用 read_scope 的 offset 和 limit 分页读取。采集中点数可能小于目标值。画面按像素保留局部峰谷，MCP 读取和解码使用绘图前的记录。1M 表示每通道最多一百万个时间点。面板绘制直接读取仿真记录。为限制内存，单台仪器的历史记录最多保留 64 帧且累计不超过一百万个时间点，超过 100k 的记录最多每 100 毫秒保存一帧。1M 满记录只容纳一帧历史。
+
+## 串行触发
+
+在 Setup → Type → Serial 选择协议。[HD 手册第 16 章](https://siglentna.com/wp-content/uploads/dlm_uploads/2024/02/SDS800X_HD_UserManual_EN01A.pdf#page=98) 说明了信号分配、阈值、触发条件和 Protocol Copy。仿真使用 `trigger` 和 `level` 设置第一路及判决阈值，`serialProtocol` 选择协议，`serialCondition` 选择事件。更换协议时重置为有效的首个触发条件。通过通用旋钮调整蓝色高亮值。
+
+| 协议 | 支持的触发条件 | 输入及限制 |
+| --- | --- | --- |
+| UART | Start、Stop、Data、Error | RX，8N1，高电平空闲，最低位在前 |
+| I²C | Start、Stop、Restart、No Ack、Address、Data | SCL 和 SDA，匹配 7 位地址或首个数据字节 |
+| SPI | Data | CLK、一路数据、CS，按所选边沿采样，8 位 MSB 在前。片选与数据共用第二阈值 |
+| CAN | Start、ID、Remote、ID + Data、Error | CAN_H 单路。Curr ID Byte 选择从低位起的调节字节，ID 最高为 29 位 |
+| LIN | ID、ID + Data、Error | LIN 单路，6 位 ID。未提供独立 Break 条件 |
+
+`serialSecond`、`serialLevel2` 指定 SDA 或 SPI 数据线及阈值。SPI 使用 `serialCS`、`serialPolarity`、`slope`。UART、CAN、LIN 通过 `serialBaud` 设速率。`serialId` 和 `serialValue` 使用十进制整数，面板显示十六进制，数据匹配限首字节，SPI 按完整 8 位字比较。仿真对需要校验的帧在收齐足够数据后判定，触发位置可能晚于帧首。
+
+在 Decode 或 Serial 菜单中按 Protocol Copy，可双向复制当前总线与串行触发共用的设置。复制到触发时启用 Serial 并重置条件。UART 仅接受上述格式，SPI 需要显式片选及 8 位 MSB，优先使用 MOSI，关闭 MOSI 时用 MISO。CAN 只复制 CAN_H。复制回解码时不推断未指定的额外信号，SPI 数据映射为 MOSI。总线显示开关独立控制。
 
 ## 串行解码
 
-依据 [HD 手册 EN01A 第 90、92、96–97、101–102 页](https://siglentna.com/wp-content/uploads/dlm_uploads/2024/02/SDS800X_HD_UserManual_EN01A.pdf#page=100)。按面板 Decode 键或点击 Analysis → Decode，在 Bus 中选择 Bus1 或 Bus2。Bus Operation 分别控制两条总线。Bus Display 设置纵向位置以及 Binary、Decimal、Hex 或 ASCII 显示方式。Result List 展示当前所选总线的解码帧，时间为帧起点相对于触发点的偏移。滚轮可翻阅结果。选 Protocol Signals 调通道和电压阈值，选 Protocol Config 配置协议，向下滚动侧栏可查看下方项目。
+依据 [HD 手册 EN01A 第 90–106 页](https://siglentna.com/wp-content/uploads/dlm_uploads/2024/02/SDS800X_HD_UserManual_EN01A.pdf#page=100)。按面板 Decode 键或点击 Analysis → Decode，在 Bus 中选择 Bus1 或 Bus2。Bus Operation 分别控制两条总线。Bus Display 设置纵向位置以及 Binary、Decimal、Hex 或 ASCII 显示方式。Result List 展示当前所选总线的解码帧，时间为帧起点相对于触发点的偏移。滚轮可翻阅结果。选 Protocol Signals 调通道和电压阈值，选 Protocol Config 配置协议，向下滚动侧栏可查看下方项目。
 
 - **UART**。RX、TX 可分别接不同的模拟通道，TX 可关闭。默认 9600 bit/s、8 个数据位、无校验、1 个停止位、高电平空闲、最低位先发。支持 600 至 115200 bit/s 的九个预设及自定义速率、5 至 8 个数据位、无校验、奇偶校验、固定 Mark 或 Space、1、1.5 或 2 个停止位及位序选择。算法按起始沿对齐并在位中心读数。校验或停止位不符时结果表标记 Parity 或 Framing。
 - **I²C**。SCL 和 SDA 分配给不同通道。在 SCL 高电平期间识别起始、重复起始和停止，在上升沿采集数据。支持 7 位地址和 10 位寻址的写入及重复起始读取。每个地址或数据字节后的 A、N 分别表示 ACK 和 NACK。写地址为绿色，读地址为黄色。开启 Include R/W Bit 后，7 位地址 0x4E 的写、读显示为 0x9C、0x9D。
 
-MCP 调用 `read_scope` 时将 `analysis` 设为 `UART` 或 `I2C`，用 `source` 和 `second` 指定 RX/TX 或 SCL/SDA，用 `threshold` 和 `threshold2` 设置判决电平。返回的 `analysis.frames` 包含时间、数据和错误，I²C 帧另有地址、读写方向和应答。仅支持采集后解码，尚未实现串行触发和 SPI、CAN、LIN 解码。
+- **SPI**。分配 CLK、MOSI、MISO 和 CS，可单独关闭数据线。选择上升或下降沿以及低有效、高有效或 Clock Timeout 分帧。两个方向同时开启时按行显示。Protocol Config 设置 4–32 位和 MSB 或 LSB 在前。
+- **CAN**。选择 CAN_H 和可选 CAN_L。波特率有 5、10、20、50、100、125、250、500、800 kb/s、1 Mb/s 或自定义。结果显示 ID、数据帧 D 或远程帧 R、长度、数据、CRC 和应答。不含 CAN FD。
+- **LIN**。选择一路模拟信号。提供 600、1200、2400、4800、9600、19200 bit/s 或自定义。结果显示 ID、长度、数据、ID 奇偶校验与校验和。
 
-[解码器](../src/sds_decode.h)只使用当前记录的样点和时间轴，不读取信号发生器的配置或发送内容。每个 UART 位的采样间距需不超过约半个位宽，建议至少每位 8 点。可调整水平延迟，让窗口从起始沿前的空闲区开始。窗口若从帧的中间开始，某个数据位跳变可能被误判为起始沿。I²C 需要分辨时钟和数据的独立跳变。稀疏采样、噪声、截断帧均可能导致漏报或误判。峰值包络、扫描回绕等横坐标非严格递增的记录不参与解码。总线标签按完整记录定位，结果表只列所选总线。未实现串行触发和 Protocol Copy，SPI、CAN、LIN 未加入解码菜单。
+MCP 调用 `read_scope` 时将 `analysis` 设为 `UART`、`I2C`、`SPI`、`CAN` 或 `LIN`，用 `source` 和 `second` 指定 RX/TX、SCL/SDA、CLK/MOSI 或 CAN_H/CAN_L，LIN 只用 `source`。SPI 可另设 `miso` 和 `cs`。按通道顺序使用 `threshold` 至 `threshold4` 设置判决电平。返回的 `analysis.frames` 包含时间和错误。SPI 用 `words` 返回无符号数据字，其他协议用 `data` 返回字节。CAN 和 LIN 的 `address` 表示帧 ID。
+
+[解码器](../src/sds_decode.h)只使用当前记录的样点和时间轴，不读取信号发生器的配置或发送内容。每个 UART 位的采样间距需不超过约半个位宽，建议至少每位 8 点。可调整水平延迟，让窗口从起始沿前的空闲区开始。窗口若从帧的中间开始，某个数据位跳变可能被误判为起始沿。I²C 需要分辨时钟和数据的独立跳变。稀疏采样、噪声、截断帧均可能导致漏报或误判。峰值包络、扫描回绕等横坐标非严格递增的记录不参与解码。总线标签按完整记录定位，结果表只列所选总线。屏幕宽度不足时总线红点表示隐藏了部分内容，可通过结果表或 MCP 查看。
 
 ## 固件核查
 

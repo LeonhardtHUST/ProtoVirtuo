@@ -34,6 +34,18 @@ inline bool historicalInstrumentMatches(const PartInst& saved, const pv::Resourc
         return historical.canonicalize(bytes) && bytes==saved.definition->canonicalBytes();
     };
     if (saved.type=="sds824xhd") {
+        for (auto key:{"serialProtocol","serialCondition","serialSecond","serialCS","serialPolarity","serialLevel2","serialBaud","serialId","serialValue"})
+            if (!omit(key)) return false;
+        for (size_t i=0;i<defs->size();++i) {
+            auto* field=defs->findItem(i);
+            auto key=(*field)["key"].str();
+            if (key!="memoryDepth" && key!="triggerType") continue;
+            Json options=Json::array();
+            for (const auto& option:(*field)["options"].items())
+                if (option.str()!="Serial" && option.str()!="1M") options.push(option);
+            field->set("options",std::move(options));
+        }
+        if (exact()) return true;
         for (auto key:{"memoryDepth","upperLevel","lowerLevel","timeLimit","upperTime","dropout","edgeNumber"})
             if (!omit(key)) return false;
         for (size_t i=0;i<defs->size();++i) {

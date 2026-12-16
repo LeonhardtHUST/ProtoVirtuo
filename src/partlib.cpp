@@ -1083,9 +1083,18 @@ void makeBench(PartDef& d, const Props& p) {
             d.description = "Four-channel 200 MHz oscilloscope with a shared reference and 12-bit vertical resolution.";
             for (auto& def:d.propDefs) {
                 if (def.key=="trigger") def.options={"CH1","CH2","CH3","CH4","Free"};
-                if (def.key=="triggerType") def.options={"Edge","Slope","Pulse","Window","Interval","Dropout","Runt","Nth Edge"};
+                if (def.key=="triggerType") def.options={"Edge","Slope","Pulse","Window","Interval","Dropout","Runt","Nth Edge","Serial"};
             }
-            d.propDefs.push_back({"memoryDepth","Memory depth",{"10k","100k"}});
+            d.propDefs.push_back({"serialProtocol","Bus",{"UART","I2C","SPI","CAN","LIN"}});
+            d.propDefs.push_back({"serialCondition","Condition",{"Start","Stop","Restart","No Ack","Address","Data","Error","ID","Remote","ID + Data"}});
+            d.propDefs.push_back({"serialSecond","Data line",{"CH1","CH2","CH3","CH4"}});
+            d.propDefs.push_back({"serialCS","Chip select",{"CH1","CH2","CH3","CH4"}});
+            d.propDefs.push_back({"serialPolarity","CS active",{"Low","High"}});
+            d.propDefs.push_back({"serialLevel2","Data threshold (V)",{}});
+            d.propDefs.push_back({"serialBaud","Bit rate",{}});
+            d.propDefs.push_back({"serialId","Frame ID",{}});
+            d.propDefs.push_back({"serialValue","Data byte",{}});
+            d.propDefs.push_back({"memoryDepth","Memory depth",{"10k","100k","1M"}});
             d.propDefs.push_back({"upperLevel","Upper level (V)",{}});
             d.propDefs.push_back({"lowerLevel","Lower level (V)",{}});
             d.propDefs.push_back({"timeLimit","Time limit",{"<=",">=","Inside","Outside"}});
@@ -1745,6 +1754,9 @@ const std::map<std::string, Gen>& generators() {
         {"sds824xhd", {"SIGLENT SDS824X HD", "Tools", [] {
             Props values{{"timeDiv","200us"},{"trigger","CH1"},{"slope","Rising"},{"level","0V"},
                 {"triggerCoupling","DC"},{"holdoff","8ns"},{"acquire","Sample"},
+                {"serialProtocol","UART"},{"serialCondition","Start"},{"serialSecond","CH2"},
+                {"serialCS","CH3"},{"serialPolarity","Low"},{"serialLevel2","1.5V"},
+                {"serialBaud","9600"},{"serialId","0"},{"serialValue","0"},
                 {"memoryDepth","10k"},{"upperLevel","500mV"},{"lowerLevel","-500mV"},{"timeLimit",">="},
                 {"upperTime","2ms"},{"dropout","Edge"},{"edgeNumber","3"},{"averages","16"},
                 {"delay","0s"},{"triggerType","Edge"},{"pulseWhen","="},{"pulseWidth","1ms"},{"triggerMode","Auto"},{"roll","Off"}};

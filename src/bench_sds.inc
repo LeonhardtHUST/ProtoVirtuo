@@ -113,7 +113,27 @@ struct SdsScope {
     std::array<int,4> probe{};
     std::array<bool,4> hidden{};
     struct Record { Samples x; std::array<Samples,4> y; double span=0, stamp=-1; };
-    Record live,ref;
+    Record ref;
+    struct View {
+        const Samples& x;
+        const std::array<Samples,4>& y;
+        double span, stamp;
+        Record copy() const {return {x,y,span,stamp};}
+    };
+    // A draw call borrows the simulator record. Only snapshots and history
+    // own copies. In particular, stopped 1M captures are not recopied on paint.
+    View record() const {
+        if (frame>=0 && frame<int(history.size())) {
+            const auto& h=history[frame];
+            return {h.x,h.y,h.span,h.stamp};
+        }
+        const auto& sim=app.sim;
+        auto x=sim.scopeX.find(pid);
+        auto y=sim.scope.find(pid);
+        if (app.simOn && x!=sim.scopeX.end() && y!=sim.scope.end()) return {x->second,y->second,span(),sim.time};
+        static const Record empty;
+        return {empty.x,empty.y,0,-1};
+    }
     std::deque<Record> history;
     int frame=-1, direction=0, active=0, mathA=0, mathB=1, op=0, window=0, measureCh=0, cursorCh=0;
     int cursor=0, drag=-1, lastTick=0, intensity=85, light=100, grid=40, gridType=0;
@@ -129,7 +149,7 @@ struct SdsScope {
     std::string page, drop, message;
     Strings options;
     std::function<void(int)> choose;
-    Uint64 until=0, lastPlay=0;
+    Uint64 until=0, lastPlay=0, lastDeep=0;
     int encoder=0;
     bool select=false;
     SdsScope(App& a,int id):app(a),pid(id) { buses[1].position=90; }
@@ -156,6 +176,7 @@ struct SdsScope {
         return twoLevels()?bound(upperActive):bench::setting(props,"level",0,-100,100);
     }
     double midpoint(int k) const {
+        const auto live=record();
         if (live.y[k].empty()) return 0;
         auto mm=std::minmax_element(live.y[k].begin(),live.y[k].end());
         return (*mm.first+*mm.second)/2;
@@ -163,6 +184,10 @@ struct SdsScope {
     void note(std::string m) { message=std::move(m); until=SDL_GetTicks()+1900; }
     void set(const std::string& name,const std::string& value) {
         if (props[name]==value) return;
+        if (name=="triggerType" && value=="Serial" && props["trigger"]=="Free") {
+            app.setPartProps(pid,{{"trigger","CH1"},{"triggerType","Serial"}});
+            return;
+        }
         props[name]=value;
         app.setPartProp(pid,name,value);
     }
@@ -234,6 +259,7 @@ struct SdsScope {
             set(upperActive?"upperLevel":"lowerLevel",formatSI(value,"V"));
     }
     void automatic() {
+        const auto live=record();
         if (!autoPending || live.x.empty()) return;
         autoPending=false;
         Props next{{"triggerType","Edge"},{"slope","Rising"},{"triggerMode","Auto"},{"roll","Off"}};
@@ -263,7 +289,7 @@ struct SdsScope {
     bool quickEnabled=false, quickVisited=false;
     void save() {
         if (saveType==1) {setup=props; note("Setup saved"); return;}
-        if (saveType==2) {ref=live; note("Waveform saved"); return;}
+        if (saveType==2) {ref=record().copy(); note("Waveform saved"); return;}
         images.mounted=true;
         if (!images.image(0)) { note("Storage full"); return; }
         images.pending.back().name="SDS824X_HD_BMP_"+std::to_string(++imageId)+".bmp";
@@ -411,6 +437,83 @@ struct SdsScope {
     };
     bool quick() const { return page=="Channel" || page=="Timebase" || page=="Add"; }
     bool side() const { return !page.empty() && !quick(); }
+    const Strings protocols{"I2C","SPI","UART","CAN","LIN"};
+    bool customBaud=false, copyFromTrigger=false;
+    int idByte=0;
+    int protocolIndex(const std::string& p) const {
+        auto i=std::find(protocols.begin(),protocols.end(),p);
+        return i==protocols.end()?2:int(i-protocols.begin());
+    }
+    static const char* primary(const std::string& p) {
+        return p=="UART"?"RX":p=="I2C"?"SCL":p=="SPI"?"CLK":p=="CAN"?"CAN_H":"LIN";
+    }
+    static Strings conditions(const std::string& p) {
+        if (p=="I2C") return {"Start","Stop","Restart","No Ack","Address","Data"};
+        if (p=="SPI") return {"Data"};
+        if (p=="CAN") return {"Start","ID","Remote","ID + Data","Error"};
+        if (p=="LIN") return {"ID","ID + Data","Error"};
+        return {"Start","Stop","Data","Error"};
+    }
+    static sds::Decode defaultsFor(const std::string& p) {
+        sds::Decode cfg;
+        cfg.protocol=p;
+        if (p=="LIN") cfg.baud=19200;
+        if (p=="SPI") cfg.msb=true;
+        if (p=="CAN") {
+            cfg.baud=500000;
+            cfg.threshold=3; cfg.threshold2=2;
+            cfg.second=1;
+        }
+        return cfg;
+    }
+    void copySerial(bool toTrigger) {
+        auto& b=buses[bus];
+        auto& c=b.cfg;
+        if (toTrigger) {
+            const auto& p=c.protocol;
+            if (p=="SPI" && (c.bits!=8 || !c.msb || c.csType=="Clock Timeout" || (c.second<0 && c.miso<0)))
+                return note("SPI trigger needs CS, data and 8-bit MSB");
+            if (p=="UART" && (c.bits!=8 || c.parity!="None" || c.stop!=1 || !c.idleHigh || c.msb))
+                return note("UART trigger needs 8N1, idle high, LSB");
+            Props next{{"triggerType","Serial"},{"serialProtocol",p},{"serialCondition",conditions(p).front()},
+                       {"trigger","CH"+n(c.source)},{"level",formatSI(c.threshold,"V")}};
+            if (p=="I2C" || p=="SPI") {
+                next["serialSecond"]="CH"+n(c.second<0?c.miso:c.second);
+                next["serialLevel2"]=formatSI(c.second<0?c.threshold3:c.threshold2,"V");
+            } else next["serialBaud"]=std::to_string(c.baud);
+            if (p=="SPI") {
+                next["serialCS"]="CH"+n(c.cs);
+                next["serialPolarity"]=c.csType=="Active High"?"High":"Low";
+                next["slope"]=c.falling?"Falling":"Rising";
+            }
+            app.setPartProps(pid,next);
+            customBaud=false;
+            note("Copied shared signals to serial trigger");
+        } else {
+            if (props["triggerType"]!="Serial" || props["trigger"]=="Free") return note("Select a serial trigger source first");
+            auto channelId=[&](const char* key) {
+                for (int k=0;k<4;++k) if (props[key]=="CH"+n(k)) return k;
+                return 0;
+            };
+            c=defaultsFor(props["serialProtocol"]);
+            c.source=trig(); c.threshold=level();
+            if (c.protocol=="SPI" || c.protocol=="I2C") {
+                c.second=channelId("serialSecond");
+                c.threshold2=bench::setting(props,"serialLevel2",1.5,-300,300);
+            } else {
+                c.baud=int(bench::setting(props,"serialBaud",9600,1,20000000));
+                c.second=-1;
+            }
+            if (c.protocol=="SPI") {
+                c.cs=channelId("serialCS"); c.csType=props["serialPolarity"]=="High"?"Active High":"Active Low";
+                c.falling=props["slope"]=="Falling";
+                c.threshold4=c.threshold2;
+            }
+            b.custom=false;
+            resultOffset=0;
+            note("Copied trigger signals to Bus"+n(bus));
+        }
+    }
     void menu(LCD& d) {
         if (page.empty()) return;
         const bool popup=quick();
@@ -427,13 +530,14 @@ struct SdsScope {
         }
         bool modal=!options.empty();
         if (modal) {
-            float h=48*options.size(), y=std::min(top+selected*77-scroll,536-h);
+            const float item=std::min(48.f,height/float(options.size()));
+            float h=item*options.size(), y=std::min(top+selected*77-scroll,536-h);
             choice=std::clamp(choice+encoder-d.wheel(left,y,width,h),0,int(options.size())-1);
             d.fill(left,y,width,h,grey);
             for (int i=0;i<int(options.size());++i) {
-                if (choice==i) d.fill(left,y+48*i,width,48,blue);
-                d.text(left+12,y+48*i+24,options[i],19,white,0,width-20);
-                if (d.hit(left,y+48*i,width,48)) { choice=i; select=true; }
+                if (choice==i) d.fill(left,y+item*i,width,item,blue);
+                d.text(left+12,y+item*(i+.5f),options[i],19,white,0,width-20);
+                if (d.hit(left,y+item*i,width,item)) { choice=i; select=true; }
             }
             if (select) { auto fn=choose; options.clear(); fn(choice); }
             else if (d.hit(0,0,1024,600)) options.clear();
@@ -475,6 +579,30 @@ struct SdsScope {
         };
         auto source=[&](const std::string& title,int& id) {list(title,{"C1","C2","C3","C4"},id,[&id](int i){id=i;});};
         auto dial=[&](int id,const std::string& title,const std::string& val) { turn(id,adjust(title,val),false); };
+        auto baudMenu=[&](const std::string& proto,int speed,bool trigger) {
+            Strings rates=proto=="CAN"?Strings{"5000","10000","20000","50000","100000","125000","250000","500000","800000","1000000"}:
+                Strings{"600","1200","2400","4800","9600","19200"};
+            if (proto=="UART") rates.insert(rates.end(),{"38400","57600","115200"});
+            auto& custom=trigger?customBaud:buses[bus].custom;
+            int current=custom?int(rates.size()):int(std::find(rates.begin(),rates.end(),std::to_string(speed))-rates.begin());
+            rates.push_back("Custom");
+            list("Baud",rates,current,[this,trigger,rates](int i){
+                auto& custom=trigger?customBaud:buses[bus].custom;
+                custom=rates[i]=="Custom";
+                if (!custom) {
+                    if (trigger) set("serialBaud",rates[i]);
+                    else buses[bus].cfg.baud=std::atoi(rates[i].c_str());
+                }
+            });
+            if (current==int(rates.size())-1) {
+                int t=adjust("Custom",std::to_string(speed));
+                if (t) {
+                    int v=std::clamp(speed+t,1,20000000);
+                    if (trigger) set("serialBaud",std::to_string(v));
+                    else buses[bus].cfg.baud=v;
+                }
+            }
+        };
         auto chId=n(active);
         if (page=="Channel") {
             dial(1,ch(active)+"   Scale",formatSI(scale(active)*probes[probe[active]],"V/div"));
@@ -508,45 +636,89 @@ struct SdsScope {
             property("Invert","invert"+chId,{"Off","On"});
             flag("Hide",hidden[active]);
         } else if (page=="TRIGGER") {
-            property("Type","triggerType",{"Edge","Slope","Pulse","Window","Interval","Dropout","Runt","Nth Edge"});
-            property("Source","trigger",{"CH1","CH2","CH3","CH4","Free"});
+            property("Type","triggerType",{"Edge","Slope","Pulse","Window","Interval","Dropout","Runt","Nth Edge","Serial"});
             const auto type=props["triggerType"];
-            if (type!="Window") property("Slope","slope",{"Rising","Falling"});
-            if (twoLevels()) {
-                for (bool upper:{true,false}) {
-                    if (row(upper?"Upper Level":"Lower Level",formatSI(bound(upper),"V"))) {
-                        field=index-1;
-                        upperActive=upper;
+            if (type=="Serial") {
+                const auto proto=props["serialProtocol"];
+                list("Bus",protocols,protocolIndex(proto),[this](int i) {
+                    const auto& p=protocols[i];
+                    if (p==props["serialProtocol"]) return;
+                    Props next{{"serialProtocol",p},{"serialCondition",conditions(p).front()},
+                               {"serialBaud",std::to_string(defaultsFor(p).baud)}};
+                    customBaud=false;
+                    app.setPartProps(pid,next);
+                    open("TRIGGER");
+                });
+                property(primary(proto),"trigger",{"CH1","CH2","CH3","CH4"});
+                dial(5,"Threshold",formatSI(level(),"V"));
+                if (proto=="SPI" || proto=="I2C") {
+                    property(proto=="SPI"?"MOSI / MISO":"SDA","serialSecond",{"CH1","CH2","CH3","CH4"});
+                    double v=bench::setting(props,"serialLevel2",1.5,-300,300);
+                    if (int t=adjust("Threshold",formatSI(v,"V"))) set("serialLevel2",formatSI(std::clamp(v+.05*t,-300.,300.),"V"));
+                    if (proto=="SPI") {
+                        property("CS","serialCS",{"CH1","CH2","CH3","CH4"});
+                        property("Active","serialPolarity",{"Low","High"});
+                        property("Edge","slope",{"Rising","Falling"});
                     }
-                    if (field==index-1 && encoder) {
-                        upperActive=upper;
-                        turn(5,encoder,false);
-                        encoder=0;
+                } else baudMenu(proto,int(bench::setting(props,"serialBaud",9600,1,20000000)),true);
+                property("Trigger Setting","serialCondition",conditions(proto));
+                const auto cond=props["serialCondition"];
+                if (cond=="ID" || cond=="Remote" || cond=="ID + Data" || cond=="Address") {
+                    const int maxId=proto=="CAN"?536870911:proto=="LIN"?63:127;
+                    int id=int(bench::setting(props,"serialId",0,0,maxId));
+                    int byteCount=proto=="CAN"?4:1;
+                    if (byteCount>1) {
+                        Strings bytes{"1","2","3","4"};
+                        list("Curr ID Byte",bytes,std::min(idByte,byteCount-1),[this](int i){idByte=i;});
                     }
+                    int byte=std::min(idByte,byteCount-1);
+                    if (int t=adjust(cond=="Address"?"Address":"ID",number(id,2)))
+                        set("serialId",std::to_string(std::clamp(id+t*(1LL<<(8*byte)),0LL,(long long)maxId)));
                 }
-            } else dial(5,"Level",formatSI(level(),"V"));
-            auto duration=[&](const char* title,const char* key,double seconds) {
-                if (int t=adjust(title,formatSI(seconds,"s")))
-                    set(key,formatSI(stepped(seconds,-t,33e-9,10,true),"s"));
-            };
-            if (type=="Pulse") {
-                property("Limit","pulseWhen",{"=","!=","<",">"});
-                duration("Width","pulseWidth",bench::pulseWidth(props));
-            } else if (type=="Slope" || type=="Interval") {
-                property("Limit","timeLimit",{"<=",">=","Inside","Outside"});
-                bool range=props["timeLimit"]=="Inside" || props["timeLimit"]=="Outside";
-                duration(range?"Lower Time":"Time","pulseWidth",bench::pulseWidth(props));
-                if (range) duration("Upper Time","upperTime",bench::setting(props,"upperTime",.002,33e-9,10));
-            } else if (type=="Dropout") {
-                property("Dropout","dropout",{"Edge","State"});
-                duration("Time","pulseWidth",bench::pulseWidth(props));
-            } else if (type=="Nth Edge") {
-                duration("Idle Time","pulseWidth",bench::pulseWidth(props));
-                int count=int(bench::setting(props,"edgeNumber",3,1,65535));
-                if (int t=adjust("Edge Number",std::to_string(count)))
-                    set("edgeNumber",std::to_string(std::clamp(count+t,1,65535)));
+                if (cond=="Data" || cond=="ID + Data") {
+                    int value=int(bench::setting(props,"serialValue",0,0,255));
+                    if (int t=adjust("Data",number(value,2))) set("serialValue",std::to_string(std::clamp(value+t,0,255)));
+                }
+                if (row("Protocol Copy","Bus"+n(bus))) {copyFromTrigger=true; open("PROTOCOL COPY");}
+            } else {
+                property("Source","trigger",{"CH1","CH2","CH3","CH4","Free"});
+                if (type!="Window") property("Slope","slope",{"Rising","Falling"});
+                if (twoLevels()) {
+                    for (bool upper:{true,false}) {
+                        if (row(upper?"Upper Level":"Lower Level",formatSI(bound(upper),"V"))) {
+                            field=index-1;
+                            upperActive=upper;
+                        }
+                        if (field==index-1 && encoder) {
+                            upperActive=upper;
+                            turn(5,encoder,false);
+                            encoder=0;
+                        }
+                    }
+                } else dial(5,"Level",formatSI(level(),"V"));
+                auto duration=[&](const char* title,const char* key,double seconds) {
+                    if (int t=adjust(title,formatSI(seconds,"s")))
+                        set(key,formatSI(stepped(seconds,-t,33e-9,10,true),"s"));
+                };
+                if (type=="Pulse") {
+                    property("Limit","pulseWhen",{"=","!=","<",">"});
+                    duration("Width","pulseWidth",bench::pulseWidth(props));
+                } else if (type=="Slope" || type=="Interval") {
+                    property("Limit","timeLimit",{"<=",">=","Inside","Outside"});
+                    bool range=props["timeLimit"]=="Inside" || props["timeLimit"]=="Outside";
+                    duration(range?"Lower Time":"Time","pulseWidth",bench::pulseWidth(props));
+                    if (range) duration("Upper Time","upperTime",bench::setting(props,"upperTime",.002,33e-9,10));
+                } else if (type=="Dropout") {
+                    property("Dropout","dropout",{"Edge","State"});
+                    duration("Time","pulseWidth",bench::pulseWidth(props));
+                } else if (type=="Nth Edge") {
+                    duration("Idle Time","pulseWidth",bench::pulseWidth(props));
+                    int count=int(bench::setting(props,"edgeNumber",3,1,65535));
+                    if (int t=adjust("Edge Number",std::to_string(count)))
+                        set("edgeNumber",std::to_string(std::clamp(count+t,1,65535)));
+                }
+                property("Coupling","triggerCoupling",{"DC","AC","Noise Reject","HF Reject","LF Reject"});
             }
-            property("Coupling","triggerCoupling",{"DC","AC","Noise Reject","HF Reject","LF Reject"});
             double hold=bench::setting(props,"holdoff",8e-9,8e-9,30);
             if (int t=adjust("Holdoff",formatSI(hold,"s")))
                 set("holdoff",formatSI(std::clamp(hold+t*8e-9,8e-9,30.),"s"));
@@ -556,7 +728,7 @@ struct SdsScope {
                 if (!i) note("Sin(x)/x unavailable");
                 else dots=i==2;
             });
-            property("Memory Depth","memoryDepth",{"10k","100k"});
+            property("Memory Depth","memoryDepth",{"10k","100k","1M"});
             property("Acquisition","acquire",{"Sample","Peak Detect","Average"});
             if (props["acquire"]=="Average") property("Averages","averages",{"4","16","64","128"});
             flag("XY",xy);
@@ -583,24 +755,54 @@ struct SdsScope {
             list("Bus",{"Bus1","Bus2"},bus,[this](int i){bus=i;resultOffset=0;});
             flag("Bus Operation",b.enabled);
             if (row("Bus Display",formats[b.format])) open("BUS DISPLAY");
-            list("Bus Protocol",{"I2C","UART"},b.cfg.protocol=="UART",[this](int i){
-                auto& cfg=buses[bus].cfg;
-                cfg.protocol=i?"UART":"I2C";
-                if (!i && cfg.second<0) cfg.second=(cfg.source+1)%4;
-                resultOffset=0;
+            list("Bus Protocol",protocols,protocolIndex(b.cfg.protocol),[this](int i){
+                auto& b=buses[bus];
+                if (b.cfg.protocol!=protocols[i]) {
+                    b.cfg=defaultsFor(protocols[i]); b.custom=false;
+                    resultOffset=0;
+                }
             });
             if (row("Protocol Signals","Signal")) open("SIGNAL");
             if (row("Protocol Config",b.cfg.protocol)) open(b.cfg.protocol+" CONFIG");
-            if (row("Protocol Copy","Copy")) note("Serial trigger unavailable");
+            if (row("Protocol Copy","Copy")) {copyFromTrigger=false; open("PROTOCOL COPY");}
+        } else if (page=="PROTOCOL COPY") {
+            if (row("Decode to Trigger","Copy")) copySerial(true);
+            if (row("Trigger to Decode","Copy")) copySerial(false);
+            const auto back=copyFromTrigger?"TRIGGER":"DECODE";
+            if (row("Return",back)) open(back);
         } else if (page=="SIGNAL") {
+            auto& b=buses[bus];
+            auto& cfg=b.cfg;
+            const auto& proto=cfg.protocol;
+            b.marker=-1;
+            auto line=[&](const char* title,int& id,double& v,bool optional=false) {
+                if (optional) list(title,{"Off","C1","C2","C3","C4"},id+1,[&id](int i){id=i-1;});
+                else source(title,id);
+                if (id<0) return;
+                v=std::clamp(v+.05*adjust("Threshold",formatSI(v,"V")),-50.,50.);
+                if (field==index-1) {b.marker=id;b.volts=v;}
+            };
+            line(primary(proto),cfg.source,cfg.threshold);
+            if (proto=="UART") line("TX",cfg.second,cfg.threshold2,true);
+            if (proto=="I2C") line("SDA",cfg.second,cfg.threshold2);
+            if (proto=="CAN") line("CAN_L",cfg.second,cfg.threshold2,true);
+            if (proto=="SPI") {
+                list("Edge",{"Rising","Falling"},cfg.falling,[&cfg](int i){cfg.falling=i;});
+                line("MOSI",cfg.second,cfg.threshold2,true);
+                line("MISO",cfg.miso,cfg.threshold3,true);
+                static const Strings types={"Active Low","Active High","Clock Timeout"};
+                list("CS Type",types,cfg.csType=="Clock Timeout"?2:cfg.csType=="Active High",
+                     [&cfg](int i){cfg.csType=types[i];});
+                if (cfg.csType=="Clock Timeout") {
+                    int ticks=adjust("Timeout",formatSI(cfg.timeout,"s"));
+                    if (ticks) cfg.timeout=stepped(cfg.timeout,-ticks,1e-9,10,true);
+                } else line("CS",cfg.cs,cfg.threshold4);
+            }
+            if (row("Return","DECODE")) open("DECODE");
+        } else if (page=="SPI CONFIG") {
             auto& cfg=buses[bus].cfg;
-            bool uart=cfg.protocol=="UART";
-            source(uart?"RX":"SCL",cfg.source);
-            auto threshold=[&](double& v){v=std::clamp(v+.05*adjust("Threshold",formatSI(v,"V")),-50.,50.);};
-            threshold(cfg.threshold);
-            if (uart) list("TX",{"Off","C1","C2","C3","C4"},cfg.second+1,[this](int i){buses[bus].cfg.second=i-1;});
-            else source("SDA",cfg.second);
-            if (cfg.second>=0) threshold(cfg.threshold2);
+            cfg.bits=std::clamp(cfg.bits+adjust("Data Length",std::to_string(cfg.bits)+" bit"),4,32);
+            list("Bit Order",{"LSB","MSB"},cfg.msb,[&cfg](int i){cfg.msb=i;});
             if (row("Return","DECODE")) open("DECODE");
         } else if (page=="BUS DISPLAY") {
             auto& b=buses[bus];
@@ -614,23 +816,18 @@ struct SdsScope {
         } else if (page=="I2C CONFIG") {
             flag("Include R/W Bit",buses[bus].cfg.includeRW);
             if (row("Return","DECODE")) open("DECODE");
-        } else if (page=="UART CONFIG") {
-            auto& b=buses[bus];
-            auto& cfg=b.cfg;
-            static const Strings rates={"600","1200","2400","4800","9600","19200","38400","57600","115200","Custom"};
-            static const Strings parity={"None","Odd","Even","Mark","Space"};
-            list("Baud",rates,b.rate,[this](int i){
-                auto& b=buses[bus];
-                b.rate=i;
-                if (i!=9) b.cfg.baud=std::atoi(rates[i].c_str());
-            });
-            if (b.rate==9) cfg.baud=std::clamp(cfg.baud+adjust("Custom",std::to_string(cfg.baud)),1,10000000);
-            list("Data Length",{"5","6","7","8"},cfg.bits-5,[this](int i){buses[bus].cfg.bits=i+5;});
-            list("Parity Check",parity,int(std::find(parity.begin(),parity.end(),cfg.parity)-parity.begin()),
-                 [this](int i){buses[bus].cfg.parity=parity[i];});
-            list("Stop Bit",{"1","1.5","2"},int(2*cfg.stop-2),[this](int i){buses[bus].cfg.stop=1+i*.5;});
-            list("Idle Level",{"Low","High"},cfg.idleHigh,[this](int i){buses[bus].cfg.idleHigh=i;});
-            list("Bit Order",{"LSB","MSB"},cfg.msb,[this](int i){buses[bus].cfg.msb=i;});
+        } else if (page=="CAN CONFIG" || page=="LIN CONFIG" || page=="UART CONFIG") {
+            auto& cfg=buses[bus].cfg;
+            baudMenu(cfg.protocol,cfg.baud,false);
+            if (cfg.protocol=="UART") {
+                static const Strings parity={"None","Odd","Even","Mark","Space"};
+                list("Data Length",{"5","6","7","8"},cfg.bits-5,[this](int i){buses[bus].cfg.bits=i+5;});
+                list("Parity Check",parity,int(std::find(parity.begin(),parity.end(),cfg.parity)-parity.begin()),
+                     [this](int i){buses[bus].cfg.parity=parity[i];});
+                list("Stop Bit",{"1","1.5","2"},int(2*cfg.stop-2),[this](int i){buses[bus].cfg.stop=1+i*.5;});
+                list("Idle Level",{"Low","High"},cfg.idleHigh,[this](int i){buses[bus].cfg.idleHigh=i;});
+                list("Bit Order",{"LSB","MSB"},cfg.msb,[this](int i){buses[bus].cfg.msb=i;});
+            }
             if (row("Return","DECODE")) open("DECODE");
         } else if (page=="MEASURE") {
             flag("Measure",measure);source("Source",measureCh);
@@ -642,7 +839,7 @@ struct SdsScope {
         } else if (page=="REFERENCE") {
             flag("Ref",reference);
             source("Source",refCh);
-            if (row("Save","Ref")) { ref=live; reference=true; }
+            if (row("Save","Ref")) { ref=record().copy(); reference=true; }
             if (row("Clear","Ref")) {ref={};reference=false;}
         } else if (page=="NAVIGATE") {
             int count=int(history.size());
@@ -673,27 +870,26 @@ struct SdsScope {
     int refCh=0;
     static Color trimColor() {return SdsFace::trim;}
     void acquire() {
-        auto& sim=app.sim;
-        auto xi=sim.scopeX.find(pid);
-        auto yi=sim.scope.find(pid);
-        if (app.simOn && xi!=sim.scopeX.end() && yi!=sim.scope.end()) {
-            live={xi->second,yi->second,span(),sim.time};
-            if (!stopped() && !live.x.empty() && sim.time!=lastCapture) {
-                if (sim.time<lastCapture || (!history.empty() && history.back().span!=live.span)) clearHistory();
-                // Keep deep records bounded even when several windows are open.
-                const size_t maxFrames=std::min<size_t>(64,1000000/live.x.size());
-                while (history.size()>=std::max<size_t>(1,maxFrames)) history.pop_front();
-                history.push_back(live);
-                lastCapture=sim.time;
+        const auto live=record();
+        const bool due=live.x.size()<=100000 || history.empty() || live.stamp<lastCapture || SDL_GetTicks()>=lastDeep+100;
+        if (!stopped() && frame<0 && !live.x.empty() && live.stamp!=lastCapture && due) {
+            lastDeep=SDL_GetTicks();
+            if (live.stamp<lastCapture || (!history.empty() && history.back().span!=live.span)) clearHistory();
+            size_t points=live.x.size();
+            for (auto& h:history) points+=h.x.size();
+            while (!history.empty() && (history.size()>=64 || points>1000000)) {
+                points-=history.front().x.size();
+                history.pop_front();
             }
-        } else live={};
+            if (live.x.size()<=1000000) history.push_back(live.copy());
+            lastCapture=live.stamp;
+        }
         if (direction && SDL_GetTicks()>=lastPlay+100) {
             int next=frame+direction;
             if (next>=0 && next<int(history.size())) frame=next;
             else direction=0;
             lastPlay=SDL_GetTicks();
         }
-        if (frame>=0 && frame<int(history.size())) live=history[frame];
         automatic();
     }
     void clearHistory() { history.clear(); frame=-1; direction=0; }
@@ -746,6 +942,7 @@ struct SdsScope {
     void plot(LCD& d,Rect box,bool zoomed,bool allow) {
         auto& g=d.f.g;
         if (allow) gestures(d,box,zoomed);
+        const auto live=record();
         float s=d.s;
         g.pushClip(box);
         float mid=box.center().y;
@@ -845,6 +1042,7 @@ struct SdsScope {
         g.popClip();
     }
     void descriptors(LCD& d) {
+        const auto live=record();
         int col=0;
         for (int k=0;k<4;++k) {
             if (!on(k)) continue;
@@ -879,7 +1077,7 @@ struct SdsScope {
         d.text(807,566,props["triggerMode"],16);
         d.text(941,566,formatSI(level(),"V"),16,white,2,73);
         d.text(807,586,props["triggerType"],16);
-        d.text(941,586,props["triggerType"]=="Window"?(upperActive?"Upper":"Lower"):props["slope"],16,white,2);
+        d.text(941,586,props["triggerType"]=="Serial"?props["serialProtocol"]:props["triggerType"]=="Window"?(upperActive?"Upper":"Lower"):props["slope"],16,white,2);
         if (d.hit(803,536,143,62)) open("TRIGGER");
         turn(5,d.wheel(803,536,143,62),false);
         auto now=std::time(nullptr);
@@ -941,21 +1139,27 @@ struct SdsScope {
     struct Bus {
         sds::Decode cfg;
         bool enabled=false;
-        int format=2, position=100, rate=4;
+        int format=2, position=100, marker=-1;
+        double volts=0;
+        bool custom=false;
         std::vector<sds::Frame> frames;
     };
     Bus buses[2];
     const Strings formats{"Binary","Decimal","Hex","ASCII"};
     bool decodeOn=false, resultList=true;
     int bus=0, resultOffset=0;
-    static std::string number(int value,int format) {
-        if (format==0) return std::bitset<16>(value).to_string().substr(value>255?5:8);
+    static std::string number(uint32_t value,int format,int bits=8) {
+        if (format==0) {
+            auto binary=std::bitset<32>(value).to_string();
+            return binary.substr(std::min(size_t(32-std::clamp(bits,1,32)),binary.find('1')));
+        }
         if (format==1) return std::to_string(value);
         if (format==3 && value>=32 && value<127) return std::string(1,char(value));
-        char buf[16];std::snprintf(buf,sizeof buf,"0x%02X",value);
+        char buf[16];std::snprintf(buf,sizeof buf,"0x%02X",unsigned(value));
         return buf;
     }
     void decodeScreen(LCD& d,float width,float height) {
+        const auto live=record();
         auto& g=d.f.g;
         g.pushClip(d.rect(0,44,width,height));
         for (int i=0;i<2;++i) {
@@ -963,16 +1167,20 @@ struct SdsScope {
             b.frames.clear();
             if (!b.enabled) continue;
             b.frames=sds::decode(live.x,live.y,live.span,b.cfg);
-            float top=44+(height-25)*b.position/100;
-            d.fill(24,top,width-24,24,withAlpha(black,205));
-            if (page=="SIGNAL" && bus==i && (field==1 || field==3)) {
-                int k=field==1?b.cfg.source:b.cfg.second;
-                double v=field==1?b.cfg.threshold:b.cfg.threshold2;
-                if (k>=0) d.fill(0,44+height*(.5-(v/scale(k)+pos(k))/8),width,2,channel[k]);
+            const bool duplex=b.cfg.protocol=="SPI" && b.cfg.second>=0 && b.cfg.miso>=0;
+            float base=44+(height-(duplex?49:25))*b.position/100;
+            d.fill(24,base,width-24,duplex?48:24,withAlpha(black,205));
+            if (page=="SIGNAL" && bus==i && field>=0 && b.marker>=0) {
+                int k=b.marker;
+                d.fill(0,44+height*(.5-(b.volts/scale(k)+pos(k))/8),width,2,channel[k]);
             }
-            float next=74;
-            d.text(26,top+12,"Bus"+n(i),16,cyan);
+            float ends[]={74,74};
+            d.text(26,base+12,duplex?"MOSI":"Bus"+n(i),16,cyan);
+            if (duplex) d.text(26,base+36,"MISO",16,cyan);
             for (auto& f:b.frames) {
+                const int lane=duplex && f.channel==b.cfg.miso;
+                auto& next=ends[lane];
+                float top=base+24*lane;
                 float left=std::max(74.f,float(width*f.start)),right=float(width*f.end);
                 if (right<=left || left<next) continue;
                 g.strokeRoundRect(d.rect(left,top,right-left,24),4*d.s,d.s,grey);
@@ -982,19 +1190,27 @@ struct SdsScope {
                     return true;
                 };
                 next=left+2;
-                if (f.address>=0)
-                    word(number(f.address,b.format)+(b.cfg.includeRW?"":f.read?"(R)":"(W)")+(f.ack[0]?" A":" N"),
-                         f.read?yellow:channel[3]);
+                bool i2c=b.cfg.protocol=="I2C";
+                if (i2c && f.address>=0) {
+                    word(number(f.address,b.format)+(b.cfg.includeRW?"":f.read?"(R)":"(W)")+
+                        (f.ack.empty()?"":f.ack[0]?" A":" N"),f.read?yellow:channel[3]);
+                } else if (f.address>=0) {
+                    word(number(f.address,b.format),channel[3]);
+                    word(std::to_string(f.length),b.cfg.protocol=="CAN"?yellow:cyan);
+                }
+                for (auto v:f.words) if (!word(number(v,b.format,b.cfg.bits),white)) break;
                 for (size_t j=0;j<f.data.size();++j) {
-                    std::string ack=f.address<0?"":f.ack[j+1]?" A":" N";
+                    std::string ack=i2c && j+1<f.ack.size()?(f.ack[j+1]?" A":" N"):"";
                     if (!word(number(f.data[j],b.format)+ack,f.error.empty()?white:red)) break;
                 }
+                if (f.crc>=0) word(number(f.crc,b.format),blue);
+                if (f.checksum>=0) word(number(f.checksum,b.format),blue);
             }
         }
         g.popClip();
         if (!resultList) return;
         auto& b=buses[bus];
-        bool uart=b.cfg.protocol=="UART";
+        bool uart=b.cfg.protocol=="UART",spi=b.cfg.protocol=="SPI",can=b.cfg.protocol=="CAN",lin=b.cfg.protocol=="LIN";
         int count=int(b.frames.size());
         float top=44+height;
         resultOffset=std::clamp(resultOffset-d.wheel(0,top,width,108),0,std::max(0,count-3));
@@ -1002,27 +1218,44 @@ struct SdsScope {
         d.fill(0,top,width,24,surface);
         d.text(6,top+12,"Bus"+n(bus),16,cyan);
         d.text(62,top+12,"TIME",16,cyan);
-        d.text(207,top+12,uart?"Channel":"Address",16,cyan);
-        d.text(322,top+12,uart?"RX/TX":"R/W",16,cyan);
+        d.text(207,top+12,uart||spi?"Channel":can||lin?"ID":"Address",16,cyan);
+        d.text(322,top+12,uart?"RX/TX":spi?"Signal":can?"D/R LEN":lin?"LEN":"R/W",16,cyan);
         d.text(405,top+12,"DATA",16,cyan);
+        if (can||lin) d.text(width-154,top+12,can?"CRC / ACK":"Parity / CHK",16,cyan);
         if (!count) d.text(62,top+50,b.enabled?"No decoded frames":"Bus Off",17);
         for (int j=resultOffset;j<std::min(resultOffset+3,count);++j) {
             auto& f=b.frames[j];
             float y=top+38+26*(j-resultOffset);
             d.text(6,y,std::to_string(j+1),16);
             d.text(62,y,formatSI((f.start-.5)*live.span+bench::delay(props),"s"),17,white,0,137);
-            Color color=uart?channel[f.channel]:f.read?yellow:channel[3];
-            d.text(207,y,uart?ch(f.channel):number(f.address,b.format)+(f.ack[0]?" A":" N"),16,color,0,110);
-            d.text(322,y,uart?(f.channel==b.cfg.source?"RX":"TX"):(f.read?"R":"W"),16,color);
+            auto color=uart||spi?channel[f.channel]:f.read?yellow:channel[3];
+            std::string id=uart||spi?ch(f.channel):f.address<0?"--":number(f.address,b.format);
+            if (b.cfg.protocol=="I2C" && !f.ack.empty()) id+=f.ack[0]?" A":" N";
+            d.text(207,y,id,16,color,0,110);
+            std::string kind=uart?(f.channel==b.cfg.source?"RX":"TX"):spi?(f.channel==b.cfg.second?"MOSI":"MISO"):
+                can?(f.remote?"R ":"D ")+std::to_string(f.length):lin?std::to_string(f.length):f.read?"R":"W";
+            d.text(322,y,kind,16,color,0,78);
             std::string data;
-            for (size_t k=0;k<f.data.size();++k) {
-                if (data.size()>35) {data+="...";break;}
-                data+=number(f.data[k],b.format)+(uart?" ":f.ack[k+1]?" A  ":" N  ");
+            for (auto v:f.words) {
+                if (data.size()>36) {data+="...";break;}
+                data+=number(v,b.format,b.cfg.bits)+" ";
             }
-            d.text(405,y,data+f.error,17,f.error.empty()?white:red,0,width-412);
+            for (size_t k=0;k<f.data.size();++k) {
+                if (data.size()>36) {data+="...";break;}
+                data+=number(f.data[k],b.format)+(b.cfg.protocol=="I2C" && k+1<f.ack.size()?(f.ack[k+1]?" A  ":" N  "):" ");
+            }
+            d.text(405,y,data+f.error,17,f.error.empty()?white:red,0,width-(can||lin?565:412));
+            if (can || lin) {
+                int check=can?f.crc:f.checksum;
+                std::string summary=check<0?"--":number(check,b.format);
+                if (can && !f.ack.empty()) summary+=f.ack[0]?" / A":" / N";
+                if (lin) summary=(f.error.find("Parity")!=std::string::npos?"Error / ":"OK / ")+summary;
+                d.text(width-154,y,summary,16,cyan,0,146);
+            }
         }
     }
     void measurements(LCD& d,float width) {
+        const auto live=record();
         int k=measureCh;
         auto stat=app.sim.scopeStatus.find(pid);
         double noise=stat==app.sim.scopeStatus.end()?0:stat->second.noiseRms[k];

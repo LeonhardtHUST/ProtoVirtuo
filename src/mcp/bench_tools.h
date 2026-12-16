@@ -184,20 +184,30 @@ public:
             auto put = [&](const char* name,double value) {
                 if (std::isfinite(value)) data.set(name,value);
             };
-            if (op=="UART" || op=="I2C") {
+            if (op=="UART" || op=="I2C" || op=="SPI" || op=="CAN" || op=="LIN") {
                 sds::Decode cfg;
                 cfg.protocol=op;
                 cfg.source=k;
+                auto input=[](const std::string& name) {
+                    return name=="Off"?-1:name=="CH4"?3:name=="CH3"?2:name=="CH2"?1:0;
+                };
                 const auto second=args["second"].str("CH2");
-                cfg.second=second=="Off"?-1:second=="CH4"?3:second=="CH3"?2:second=="CH2"?1:0;
-                cfg.threshold=args["threshold"].num(cfg.threshold);
-                cfg.threshold2=args["threshold2"].num(cfg.threshold2);
-                cfg.baud=args["baud"].i(cfg.baud);
+                cfg.second=input(second);
+                cfg.miso=input(args["miso"].str("Off"));
+                cfg.cs=input(args["cs"].str("CH3"));
+                cfg.csType=args["csType"].str(cfg.csType);
+                cfg.falling=args["falling"].boolean(cfg.falling);
+                cfg.timeout=args["timeout"].num(cfg.timeout);
+                cfg.threshold=args["threshold"].num(op=="CAN"?3.:cfg.threshold);
+                cfg.threshold2=args["threshold2"].num(op=="CAN"?2.:cfg.threshold2);
+                cfg.threshold3=args["threshold3"].num(cfg.threshold3);
+                cfg.threshold4=args["threshold4"].num(cfg.threshold4);
+                cfg.baud=args["baud"].i(op=="CAN"?500000:op=="LIN"?19200:cfg.baud);
                 cfg.bits=args["bits"].i(cfg.bits);
                 cfg.stop=args["stop"].num(cfg.stop);
                 cfg.parity=args["parity"].str(cfg.parity);
                 cfg.idleHigh=args["idleHigh"].boolean(cfg.idleHigh);
-                cfg.msb=args["msb"].boolean(cfg.msb);
+                cfg.msb=args["msb"].boolean(op=="SPI");
                 cfg.includeRW=args["includeRW"].boolean(cfg.includeRW);
                 // Decode before paging: a start edge and its stop bit can be on different pages.
                 const auto frames=sds::decode(x->second,trace->second,span,cfg);
@@ -214,16 +224,33 @@ public:
                     for (int value:f.data) bytes.push(value);
                     row.set("data",bytes);
                     row.set("error",f.error);
-                    if (op=="I2C") {
-                        row.set("address",f.address);
-                        row.set("read",f.read);
+                    if (op=="SPI") {
+                        Json words=Json::array();
+                        for (auto word:f.words) words.push(int64_t(word));
+                        row.set("words",words);
+                    }
+                    if (op=="LIN" || op=="I2C" || op=="CAN") row.set("address",f.address);
+                    if (op=="LIN") row.set("checksum",f.checksum);
+                    if (op=="CAN") {
+                        row.set("extended",f.extended);
+                        row.set("remote",f.remote);
+                        row.set("length",f.length);
+                        row.set("crc",f.crc);
+                    }
+                    if (op=="I2C") row.set("read",f.read);
+                    if (op=="I2C" || op=="CAN") {
                         Json ack=Json::array();
                         for (bool bit:f.ack) ack.push(bit);
                         row.set("ack",ack);
                     }
                     page.push(row);
                 }
-                data.set("second",second);
+                if (op!="LIN") data.set("second",second);
+                if (op=="SPI") {
+                    data.set("miso",args["miso"].str("Off"));
+                    data.set("csType",cfg.csType);
+                    if (cfg.csType!="Clock Timeout") data.set("cs",args["cs"].str("CH3"));
+                }
                 data.set("total",int(frames.size()));
                 data.set("frames",page);
             } else if (op=="FFT") {

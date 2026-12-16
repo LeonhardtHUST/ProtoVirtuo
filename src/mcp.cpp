@@ -150,6 +150,52 @@ bool isInt(const Json& value) {
            n <= std::numeric_limits<int>::max() && std::trunc(n) == n;
 }
 
+void validateSerial(const Json& args, const std::string& op, int channels) {
+    const bool spi=op=="SPI", uart=op=="UART", i2c=op=="I2C", can=op=="CAN", lin=op=="LIN";
+    const bool serial=spi || uart || i2c || can || lin;
+    auto reject=[](const char* key,const char* message) {
+        failIssue("INVALID_ARGUMENTS",std::string("/arguments/")+key,message);
+    };
+    auto requireMode=[&](bool allowed,std::initializer_list<const char*> keys) {
+        if (!allowed) for (auto key:keys)
+            if (args.has(key)) reject(key,"This option does not apply to the selected analysis.");
+    };
+    if (serial && channels!=4) reject("analysis","Serial decoding requires an SDS824X HD.");
+    requireMode(serial,{"threshold"});
+    requireMode(serial && !lin,{"second","threshold2"});
+    requireMode(uart,{"stop","parity","idleHigh"});
+    requireMode(uart || can || lin,{"baud"});
+    requireMode(uart || spi,{"bits","msb"});
+    requireMode(i2c,{"includeRW"});
+    requireMode(spi,{"miso","cs","threshold3","threshold4","csType","timeout","falling"});
+    if (!serial) return;
+    const auto source=args["source"].str("CH1"), second=args["second"].str("CH2");
+    const auto miso=args["miso"].str("Off"), cs=args["cs"].str("CH3");
+    const bool timed=args["csType"].str()=="Clock Timeout";
+    if (!lin && (second==source || (second=="Off" && i2c)))
+        reject("second","Select distinct inputs. I2C needs both SCL and SDA.");
+    if (spi) {
+        if (miso==source || miso==second)
+            reject("miso","Use separate clock and data channels and enable at least one data line.");
+        if (!timed && (cs==source || cs==second || cs==miso))
+            reject("cs","Choose a separate CS channel or use Clock Timeout.");
+        requireMode(!timed,{"cs","threshold4"});
+        requireMode(timed,{"timeout"});
+        if (args.has("timeout") && (!args["timeout"].isNumber() || !std::isfinite(args["timeout"].num()) || args["timeout"].num()<=0))
+            reject("timeout","Clock timeout must be positive and finite in seconds.");
+    }
+    for (auto key:{"threshold","threshold2","threshold3","threshold4"})
+        if (args.has(key) && (!args[key].isNumber() || !std::isfinite(args[key].num())))
+            reject(key,"Use a finite voltage.");
+    if (args.has("baud") && (!isInt(args["baud"]) || args["baud"].num()<=0))
+        reject("baud","Use a positive integer bit rate.");
+    if (args.has("bits") && (!isInt(args["bits"]) || args["bits"].num()<(spi?4:5) || args["bits"].num()>(spi?32:8)))
+        reject("bits","Use 5 to 8 UART data bits or 4 to 32 SPI word bits.");
+    const auto stop=args["stop"].num(1);
+    if (args.has("stop") && (!args["stop"].isNumber() || (stop!=1 && stop!=1.5 && stop!=2)))
+        reject("stop","Use 1, 1.5 or 2 stop bits.");
+}
+
 int quarterTurns(const Json& value) {
     double n = value.num();
     if (!value.isNumber() || (n != 0 && n != 90 && n != 180 && n != 270))
@@ -1210,31 +1256,7 @@ Json Server::callImpl(const std::string& name, const Json& a) {
                 failIssue("INVALID_ARGUMENTS","/arguments/analysis","CH3 and CH4 require an SDS824X HD.");
             if (upperMath && a.has("source") && !upper)
                 failIssue("INVALID_ARGUMENTS","/arguments/source","Omit source or select CH3 or CH4 for this operation.");
-            const bool uart=op=="UART", serial=uart || op=="I2C";
-            if (serial && p.scopeChannels()!=4)
-                failIssue("INVALID_ARGUMENTS","/arguments/analysis","UART and I2C require an SDS824X HD.");
-            for (auto key : {"baud","bits","stop","parity","idleHigh","msb"})
-                if (!uart && a.has(key))
-                    failIssue("INVALID_ARGUMENTS",std::string("/arguments/")+key,"This setting requires UART.");
-            if (a.has("includeRW") && op!="I2C")
-                failIssue("INVALID_ARGUMENTS","/arguments/includeRW","includeRW requires I2C.");
-            if (!serial && (a.has("second") || a.has("threshold") || a.has("threshold2")))
-                failIssue("INVALID_ARGUMENTS","/arguments","Serial input settings require UART or I2C.");
-            if (serial) {
-                const auto second=a["second"].str("CH2");
-                if (second==a["source"].str("CH1") || (second=="Off" && !uart))
-                    failIssue("INVALID_ARGUMENTS","/arguments/second","Choose different input channels. Only UART TX can be Off.");
-                for (auto key : {"threshold","threshold2"})
-                    if (a.has(key) && (!a[key].isNumber() || !std::isfinite(a[key].num())))
-                        failIssue("INVALID_ARGUMENTS",std::string("/arguments/")+key,"Use a finite voltage.");
-                if (a.has("baud") && (!isInt(a["baud"]) || a["baud"].num()<=0))
-                    failIssue("INVALID_ARGUMENTS","/arguments/baud","Use a positive UART bit rate.");
-                if (a.has("bits") && (!isInt(a["bits"]) || a["bits"].num()<5 || a["bits"].num()>8))
-                    failIssue("INVALID_ARGUMENTS","/arguments/bits","Use 5 to 8 UART data bits.");
-                double stop=a["stop"].num(1);
-                if (a.has("stop") && (!a["stop"].isNumber() || (stop!=1 && stop!=1.5 && stop!=2)))
-                    failIssue("INVALID_ARGUMENTS","/arguments/stop","Use 1, 1.5 or 2 stop bits.");
-            }
+            validateSerial(a,op,p.scopeChannels());
             bool cursors = op=="Time" || op=="Amplitude" || op=="Measure";
             for (auto key : {"cursor1","cursor2"}) {
                 if (!a.has(key)) continue;

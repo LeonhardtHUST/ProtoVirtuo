@@ -595,6 +595,77 @@
           "fallback": "Off"
         },
         {
+          "key": "serialProtocol",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "UART"
+        },
+        {
+          "key": "serialCondition",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Start"
+        },
+        {
+          "key": "serialSecond",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "CH2"
+        },
+        {
+          "key": "serialCS",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "CH3"
+        },
+        {
+          "key": "serialPolarity",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Low"
+        },
+        {
+          "key": "serialLevel2",
+          "kind": "si_number",
+          "unit": "V",
+          "property": true,
+          "fallback": "1.5",
+          "min": -300,
+          "max": 300
+        },
+        {
+          "key": "serialBaud",
+          "kind": "si_number",
+          "unit": "Hz",
+          "property": true,
+          "fallback": "9600",
+          "min": 1,
+          "max": 20000000
+        },
+        {
+          "key": "serialId",
+          "kind": "si_number",
+          "unit": "",
+          "property": true,
+          "fallback": "0",
+          "min": 0,
+          "max": 536870911
+        },
+        {
+          "key": "serialValue",
+          "kind": "si_number",
+          "unit": "",
+          "property": true,
+          "fallback": "0",
+          "min": 0,
+          "max": 255
+        },
+        {
           "key": "memoryDepth",
           "kind": "choice",
           "unit": "",
