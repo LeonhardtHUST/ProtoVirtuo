@@ -1,0 +1,14 @@
+{
+  "name": "protovirtuo-dev",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "scripts": {
+    "commitlint": "commitlint",
+    "prepare": "sh .githooks/install.sh",
+    "hooks:install": "sh .githooks/install.sh"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "21.2.4",
+    "@commitlint/config-conventional": "21.2.4"
+  }
+}

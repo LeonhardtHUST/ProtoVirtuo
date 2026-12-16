@@ -25,3 +25,16 @@ both `generators()` and `partLibrary()`.
 - Limit each pull request to one feature or fix.
 - For third-party code or assets, include the source and license. We accept
   only permissive licenses (MIT, BSD, zlib, Apache-2.0, CC0 and OFL for fonts).
+
+## Commit messages
+
+Use Conventional Commits with a Chinese summary, for example
+`fix(sim): 修正端口电流方向`. Include at least one Chinese character in the
+summary, use at most 50 Unicode code points, and omit a final period or
+semicolon. A leading identifier such as MCP is fine. Prefer an action verb.
+
+With Node.js 22.12+ and pnpm, run `pnpm install` at the repository root to
+install commitlint and the commit-msg hook. Run `pnpm run hooks:install` to
+repeat setup or if install scripts were skipped. If you already manage hooks, call [.githooks/commit-msg](.githooks/commit-msg)
+with the message file from your existing hook. These tools are optional for
+building ProtoVirtuo. Check a message with `echo 'docs: 更新构建说明' | pnpm run commitlint`.

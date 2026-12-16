@@ -1,0 +1,7 @@
+#!/bin/sh
+[ "${VP_GIT_HOOKS:-1}" != 0 ] || exit 0
+if [ ! -x node_modules/.bin/commitlint ]; then
+    echo "Commit checks require pnpm install at the repository root." >&2
+    exit 1
+fi
+exec node_modules/.bin/commitlint --edit "$1"

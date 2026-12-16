@@ -26,3 +26,13 @@ docs/app/ProtoVirtuo.js
 docs/app/ProtoVirtuo.wasm
 docs/app/ProtoVirtuo.data
 build-web/
+
+# Local agent runs and release staging. Keep repository skills visible.
+/.agents/build/
+/.agents/evidence/
+/.agents/worktrees/
+/.agents/release-*/
+/.agents/docs/ProtoVirtuo-work-plan-*
+
+# Local commit checks
+/node_modules/

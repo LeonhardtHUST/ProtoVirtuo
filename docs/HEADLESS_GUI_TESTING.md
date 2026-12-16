@@ -27,7 +27,7 @@ sudo apt-get install -y xvfb xauth
 
 字体优先使用项目随构建携带的字体。中文回退字体需要固定字体文件及版本；确需系统字体时在环境清单记录包版本和实际字体路径。X11 backend 缺失时补齐构建依赖并重新配置 SDL，保留 configure 输出。仅安装 Xvfb 不会改变已经编译好的 SDL backend。
 
-仓库根部的 [AGENTS.md](../AGENTS.md) 定义默认规则。[渲染 runner](../tools/gui_smoke_headless.py) 只覆盖截图 smoke，不能替代实际交互和 live MCP 用例。
+开发检出中的根目录 `AGENTS.md` 定义默认规则。[渲染 runner](../tools/gui_smoke_headless.py) 只覆盖截图 smoke，不能替代实际交互和 live MCP 用例。
 
 ## 3. 已有入口与渲染 smoke runner
 
@@ -37,7 +37,7 @@ sudo apt-get install -y xvfb xauth
 
 ```bash
 python3 tools/gui_smoke_headless.py --preflight
-python3 tools/gui_smoke_headless.py --binary ./build/designElectronics --out ./artifacts/gui-headless
+python3 tools/gui_smoke_headless.py --binary ./build/ProtoVirtuo --out ./artifacts/gui-headless
 ```
 
 runner 使用 Python 标准库，每次创建新的输出目录和进程组；为每个用例配置专属 XDG/legacy/PV_DATA_DIR 目录，清除继承的 PV_* 路径 override，清除继承的显示目标，由 `xvfb-run -a` 分配独立 X 显示。固定 Xvfb 屏幕 1600×1000×24、96 DPI、应用窗口 1280×800、语言和字号；每例 45 秒 deadline，超时后关闭本次创建的进程组并留下日志；SIGINT/SIGTERM 转为 cancelled，回收本次进程组并以非零状态退出。SIGKILL/宿主崩溃需要 Harness 外层按资源记录回收。
