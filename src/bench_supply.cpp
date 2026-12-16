@@ -18,6 +18,8 @@ void App::openSupply(int pid) {
         int focus = -1;
         Uint64 lastEdit = 0;
         int dial = -1;
+        bool rotary = false;
+        double lastAngle = 0, travel = 0;
         bool dragged = false;
         bool longPress = false;
     };
@@ -27,7 +29,8 @@ void App::openSupply(int pid) {
         if (!p || p->type != "utp1306" || readOnly) { ui.closeInstrumentWindow(); return; }
         const auto props = p->effectiveProps();
         const bool zh = i18n::lang() == "zh-CN";
-        const bool on = p->prop("output") == "On";
+        const bool powered = p->prop("mains") != "Off";
+        const bool on = powered && p->prop("output") == "On";
         const bool locked = p->prop("panelLock") == "On";
         const auto now = SDL_GetTicks();
         const bool held = now - in.pressTime >= 650;
@@ -72,18 +75,26 @@ void App::openSupply(int pid) {
         const bool enabled[2] = {p->prop("ovpEnable") == "On", p->prop("ocpEnable") == "On"};
         const auto ink = ui.th.text, dim = ui.th.textDim;
         const auto red = rgba(255,95,86), green = rgba(106,239,166), muted = rgba(147,163,180);
-        label(0,19,"DC POWER SUPPLY",15,ink);
+        const Rect powerSwitch = R(0,0,145,38);
+        if (ui.button("ps-mains",powerSwitch,powered ? "POWER   I" : "POWER   O",BTN_NORMAL,powered)) {
+            // A cold start must not re-energize a previously connected load.
+            setPartProps(pid,{{"mains",powered ? "Off" : "On"},{"output","Off"}});
+            panel = Panel{};
+            return;
+        }
+        ui.tooltip(powerSwitch,zh ? "后面板电源开关。开机时输出保持关闭" :
+                                    "Rear power switch. The output is off on power-up.");
         g.fillRect(R(160,9,1,20),ui.th.border);
         label(178,19,"32 V / 6 A / 192 W",15,dim);
         const auto ripple = p->prop("ripple");
         const bool stress = ripple=="100Hz" || ripple=="120Hz";
         const Rect noise = R(345,0,132,38);
         if (ui.button("ps-ripple",noise,std::string(zh ? "纹波 " : "Ripple ") +
-                      (stress ? ripple : zh ? "关" : "Off"), BTN_NORMAL,stress,!locked))
+                      (stress ? ripple : zh ? "关" : "Off"), BTN_NORMAL,stress,powered && !locked))
             setPartProp(pid,"ripple",!stress ? "100Hz" : ripple=="100Hz" ? "120Hz" : "Off");
         ui.tooltip(noise,zh ? "仿真测试 / 10 mV 或 5 mA RMS 正弦纹波" :
                               "Simulation test / 10 mV or 5 mA RMS sinusoidal ripple");
-        if (panel.preset>=0 && now<panel.memoryUntil) {
+        if (powered && panel.preset>=0 && now<panel.memoryUntil) {
             auto status = panel.stored ? (zh ? "已保存" : "Saved") : (zh ? "已调取" : "Recalled");
             label(580,19,"M"+std::to_string(panel.preset+1)+"  "+status,14,ui.th.accent,2);
         }
@@ -91,6 +102,14 @@ void App::openSupply(int pid) {
         g.fillRoundRect(R(0,52,764,117),10*s,rgba(24,32,42));
         g.fillRect(R(260,70,1,81),rgba(53,67,84));
         g.fillRect(R(520,70,1,81),rgba(53,67,84));
+        if (!powered) {
+            panel = Panel{};
+            label(642,111,"POWER OFF",16,muted,1);
+            label(382,256,zh ? "整机已关机" : "Supply powered off",21,ink,1);
+            label(382,297,zh ? "按 POWER 开机，确认设定后按 ON/OFF 接通输出。" :
+                               "Press POWER, check the settings, then press ON/OFF to enable output.",14,dim,1);
+            return;
+        }
         const bool live = simOn && on && !trip;
         const bool cv = live && meter.rfind("CV ",0)==0;
         const bool cc = live && meter.rfind("CC ",0)==0;
@@ -121,15 +140,30 @@ void App::openSupply(int pid) {
             const std::string id = ch ? "ps-i" : "ps-v";
             Rect knob = R(x+262,y+13,96,96);
             const bool overKnob = ui.hovered(knob) && dist(in.mouse,knob.center())<=48*s;
-            if (!locked && in.pressed && overKnob) panel.dial = ch;
+            const Vec2 center = knob.center();
+            const auto angleAt = [&](Vec2 pt) { return std::atan2(pt.y-center.y,pt.x-center.x); };
+            if (!locked && in.pressed && overKnob) {
+                panel.dial = ch;
+                panel.rotary = dist(in.pressPos,center) >= 31*s;
+                panel.lastAngle = angleAt(in.pressPos);
+                panel.travel = 0;
+            }
             if (overKnob) {
                 if (locked) ui.tooltip(knob,zh ? "长按电流旋钮解锁" : "Hold CURRENT to unlock");
-                else ui.tooltip(knob,zh ? "短按选位，上下拖动或滚动调节" :
-                                         "Press to select a digit. Drag vertically or scroll to adjust.");
+                else ui.tooltip(knob,zh ? "短按选位。沿外圈旋转、上下拖动中心或滚动调节" :
+                                         "Press to select a digit. Turn the rim, drag the center vertically or scroll.");
             }
             int ticks = 0;
             if (panel.dial == ch && !panel.longPress && (in.down || in.released)) {
-                ticks = (int)((in.pressPos.y-in.mouse.y)/(6*s));
+                if (panel.rotary) {
+                    // SDL coordinates increase downwards, so increasing angles
+                    // turn clockwise. Unwrap the seam over multiple revolutions.
+                    const auto angle = angleAt(in.mouse);
+                    if (dist(in.mouse,center) >= 12*s)
+                        panel.travel += std::remainder(angle-panel.lastAngle, 6.283185307179586);
+                    panel.lastAngle = angle;
+                    ticks = (int)std::round(panel.travel * (24 / 6.283185307179586));
+                } else ticks = (int)((in.pressPos.y-in.mouse.y)/(6*s));
                 if (ticks) panel.dragged = true;
                 if (panel.dragged) { panel.focus = ch; panel.lastEdit = now; }
             }
@@ -154,7 +188,6 @@ void App::openSupply(int pid) {
                 g.text({left+px*s,top+(y+51)*s},display.substr(j,1),23*s,active ? ui.th.accentText : ink,1,FONT_MONO);
             }
             label(x+110,y+51,unit,16,dim);
-            Vec2 center = knob.center();
             const bool startedOnDial = dist(in.pressPos,center)<=48*s;
             const bool pressed = in.released && startedOnDial && overKnob;
             const auto hover = ui.transition(id+"-dial",(!locked || ch) && (overKnob || panel.dial==ch));
@@ -187,7 +220,7 @@ void App::openSupply(int pid) {
             }
             const auto prot = ch ? "OCP" : "OVP";
             const Rect protection = R(x+146,y+76,104,34);
-            const bool clicked = ui.button(id+"-protect",protection,prot,BTN_NORMAL,enabled[ch],!locked);
+            const bool clicked = ui.button(id+"-protect",protection,prot,enabled[ch] ? BTN_PRIMARY : BTN_NORMAL,protect,!locked);
             if (!locked) {
                 holdMeter(protection);
                 ui.tooltip(protection,zh ? "短按开关保护，长按设置阈值" : "Press to toggle. Hold to edit the limit.");
@@ -208,10 +241,12 @@ void App::openSupply(int pid) {
             const bool edit = !trip && !locked && (protect || panel.focus == ch);
             const auto tone = ch ? green : red;
             label(led,78,ch ? "CURRENT" : "VOLTAGE",13,muted);
-            label(led+214,78,edit ? (protect ? prot : "SET") : live ? "OUT" : "",13,tone,2);
-            label(led+213,124,unit,24,tone,2);
+            label(led+214,78,trip ? "TRIP" : edit ? (protect ? prot : "SET") : live ? "OUT" : "SET",13,tone,2);
+            if (!trip) label(led+213,124,unit,24,tone,2);
             auto reading = number(ch,edit ? setting : actual[ch] == 0 ? 0 : actual[ch]);
             if ((!valid && !edit) || reading.size()!=5 || reading.front()=='-') reading="----";
+            // The alarm replaces both four-digit banks until ON/OFF clears it.
+            if (trip) reading = !ch ? "-Er " : meter.find("OVP")!=std::string::npos ? "OVP-" : "OCP-";
             constexpr int mask[] = {0x3f,0x06,0x5b,0x4f,0x66,0x6d,0x7d,0x07,0x7f,0x6f};
             float dx = led;
             int digit = 0;
@@ -221,7 +256,9 @@ void App::openSupply(int pid) {
                     dx+=10;
                     continue;
                 }
-                const int bits = c>='0' && c<='9' ? mask[c-'0'] : 0x40;
+                const int bits = c>='0' && c<='9' ? mask[c-'0'] :
+                    c=='E' ? 0x79 : c=='r' ? 0x50 : c=='O' ? 0x3f : c=='C' ? 0x39 :
+                    c=='V' ? 0x3e : c=='P' ? 0x73 : c==' ' ? 0 : 0x40;
                 const bool blink = edit && digit==panel.digit[ch] && (now-panel.lastEdit)%1000 >= 740;
                 auto bar = [&](int bit,float bx,float by,float w,float h) {
                     g.fillRoundRect(R(dx+bx,96+by,w,h),2*s,
@@ -255,12 +292,32 @@ void App::openSupply(int pid) {
             if (panel.preset==k) g.fillRoundRect(R(k*193+10,324,162,3),s,ui.th.accent);
             g.text(rect.center(),text,13*s,locked ? dim : ink,1,FONT_MONO);
         }
-        if (ui.button("ps-out",R(580,322,184,45),trip ? "ON/OFF / RESET" : "ON/OFF",on ? BTN_PRIMARY : BTN_NORMAL))
+        if (ui.button("ps-out",R(580,322,184,45),trip ? "ON/OFF / RESET" : "ON/OFF",on && !trip ? BTN_PRIMARY : BTN_NORMAL))
             setPartProp(pid,"output",on ? "Off" : "On");
         g.fillRect(R(0,382,764,1),ui.th.border);
-        label(0,402,zh ? "按旋钮或点数字选位，上下拖动或滚动调节。长按电流旋钮锁定或解锁。长按 M1–M3 保存，短按调取。" :
-                          "Select a digit and drag or scroll the dial. Hold CURRENT to lock. Hold M1–M3 to store, tap to recall.",13,dim);
-        label(0,430,zh ? "短按 OVP / OCP 开关保护，长按编辑阈值，再按结束。保护触发后按 ON/OFF 清除。" :
-                          "Tap OVP / OCP to toggle protection. Hold to edit its threshold, tap to finish. ON/OFF clears a trip.",13,dim);
+        // Software assistance derived from the displayed readings. A rounded
+        // zero current does not establish either an open circuit or a load.
+        const bool delivering = (cv || cc) && valid && actual[0]>=0 && actual[1]>=0;
+        auto metric = [&](float x,const std::string& title,const std::string& result) {
+            label(x,402,title,13,dim);
+            label(x+224,402,result,14,ink,2);
+        };
+        metric(0,zh ? "输出功率" : "Output power",
+               delivering ? formatSI(actual[0]*actual[1],"W") : "—");
+        metric(270,zh ? "负载 V/I" : "Load V/I",
+               delivering && actual[1]>0 ? formatSI(actual[0]/actual[1],"Ω") : "—");
+        metric(540,zh ? "CV / CC 分界" : "CV / CC crossover",
+               value[1]>0 ? formatSI(value[0]/value[1],"Ω") : "—");
+        ui.tooltip(R(535,384,229,32),zh ? "理想电阻负载下，低于此阻值将进入恒流模式" :
+                                         "For an ideal resistive load, a lower resistance causes current limiting.");
+        const char* help = trip ? (zh ? "保护已关断输出。按 ON/OFF 清除报警，排除原因后再按一次恢复输出。" :
+                                       "Output tripped. Press ON/OFF to clear the alarm. Correct the cause before enabling output again.") :
+            locked ? (zh ? "键盘已锁定。长按电流旋钮解锁，ON/OFF 仍可控制输出。" :
+                           "Keypad locked. Hold CURRENT to unlock. ON/OFF still controls the output.") :
+            panel.protection>=0 ? (zh ? "正在编辑保护阈值。用对应旋钮调节，再按保护键结束。" :
+                                        "Editing the trip threshold. Adjust the matching dial, then press the protection button again.") :
+            (zh ? "转动外圈或滚动调节。长按电流旋钮锁定，长按 M1–M3 保存，长按 OVP / OCP 编辑保护阈值。" :
+                  "Turn the rim or scroll. Hold CURRENT to lock, M1–M3 to save, or OVP / OCP to edit the trip threshold.");
+        label(0,430,help,13,dim);
     });
 }

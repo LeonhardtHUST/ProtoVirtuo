@@ -291,6 +291,8 @@ struct Simulator::Impl {
         int averageCount = 0, averageTarget = 0;
         double noisePercent = 0;
         std::array<double,2> noiseRms{};
+        std::array<double,2> bandwidth{50e6,50e6};
+        std::array<bool,2> inverted{};
 
         // Average independent sweeps, not successive simulation frames. The
         // trigger can land between solver samples and dt may vary each frame.
@@ -530,7 +532,7 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
     for (auto* p : parts) {
         if (p->def->sim == "utp1306") {
             auto props = p->effectiveProps();
-            Supply dc{bench::volts(props), bench::amps(props), p->prop("output") == "On",
+            Supply dc{bench::volts(props), bench::amps(props), p->prop("mains") != "Off" && p->prop("output") == "On",
                       p->prop("ovpEnable") == "On" ? std::round(100 * bench::setting(props,"ovp",32,0,32))/100 : INFINITY,
                       p->prop("ocpEnable") == "On" ? std::round(1000 * bench::setting(props,"ocp",6,0,6))/1000 : INFINITY};
             if (dc.on) {
@@ -550,7 +552,7 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                 if (ch.enabled) {
                     double samples = std::max(64.,(double)ch.points.size());
                     if (ch.wave=="Square") samples = std::max(samples,2/std::min(ch.duty,1-ch.duty));
-                    samplePeriod = std::min(samplePeriod, 1/(samples*ch.hz));
+                    samplePeriod = std::min(samplePeriod, 1/(samples*ch.maxHz()));
                 }
                 else if (ch.invalidArb) res.warnings.push_back(p->label + ": invalid Arb samples");
             }
@@ -580,7 +582,11 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                     if (noise && scope.coupling[k]!="GND") rms[k] = .01*noise*bench::voltsDiv(props,k);
                 // Never mix settings within a record, including rolling peak
                 // intervals and multi-sweep averages. STOP retains its samples.
-                if (rms!=ps.noiseRms) ps.clearRecord();
+                const std::array<double,2> bw{props["bw1"]=="20MHz"?20e6:50e6, props["bw2"]=="20MHz"?20e6:50e6};
+                const std::array<bool,2> inverted{props["invert1"]=="On",props["invert2"]=="On"};
+                if (rms!=ps.noiseRms || bw!=ps.bandwidth || inverted!=ps.inverted) ps.clearRecord();
+                ps.bandwidth = bw;
+                ps.inverted = inverted;
                 ps.noisePercent = noise;
                 ps.noiseRms = rms;
                 if (delay!=ps.delay || when!=ps.when || width!=ps.width ||
@@ -1447,7 +1453,7 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                 double span = scope.span;
                 int lo = Nid(p,"gnd");
                 // Keep the input capacitor history separate from the displayed
-                // signal. Single-pole approximations for 10 Hz AC and 50 MHz BW.
+                // signal. Single-pole approximations for 10 Hz AC and selectable bandwidth.
                 ps.d.resize(6);
                 for (int k=0;k<2;++k) {
                     int hi = Nid(p,k ? "ch2" : "ch1");
@@ -1455,7 +1461,8 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                     ps.D(k) = v;
                     ps.D(k+2) += (v-ps.D(k+2)) * -std::expm1(-6.28318530718*10*dt);
                     if (scope.coupling[k]=="AC") v -= ps.D(k+2);
-                    ps.D(k+4) += (v-ps.D(k+4)) * -std::expm1(-6.28318530718*50e6*dt);
+                    if (ps.inverted[k]) v = -v;
+                    ps.D(k+4) += (v-ps.D(k+4)) * -std::expm1(-6.28318530718*ps.bandwidth[k]*dt);
                 }
                 if (ps.mode == Acquisition::Stop) continue;
                 double edge = -1;
@@ -1717,6 +1724,7 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
             auto& status = res.scopeStatus[p.id];
             status.peak = ps.peak;
             status.noisePercent = ps.noisePercent;
+            status.noiseRms = ps.noiseRms;
             status.averageCount = ps.averageCount;
             status.averageTarget = ps.averageTarget;
             if (ps.mode==Acquisition::Stop) status.trigger = ps.singleComplete ? Trigger::Complete : Trigger::Stop;

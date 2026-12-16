@@ -1037,7 +1037,7 @@ void makeBench(PartDef& d, const Props& p) {
     b.rect(-1050,-1960,2100,1530,rgba(16,29,40),INK,15,32);
     if (dc) {
         d.description = "Adjustable DC supply with current limiting. Set voltage and current, then enable output.";
-        d.propDefs = {{"output","Output",{"Off","On"}},{"voltage","Voltage",{}},{"limit","Limit (A)",{}},
+        d.propDefs = {{"mains","Power",{"Off","On"}},{"output","Output",{"Off","On"}},{"voltage","Voltage",{}},{"limit","Limit (A)",{}},
                       {"ovpEnable","OVP",{"Off","On"}},{"ovp","OVP (V)",{}},
                       {"ocpEnable","OCP",{"Off","On"}},{"ocp","OCP (A)",{}},
                       {"panelLock","Panel lock",{"Off","On"}},
@@ -1050,6 +1050,7 @@ void makeBench(PartDef& d, const Props& p) {
         socket("minus","COM",-500,INK);
         socket("plus","+",500,rgba(204,46,48));
         schBox(d,"UTP1306",{0},{1});
+        if (prop(p,"mains")=="Off") return;
         b.text(0,-1630,formatSI(bench::volts(p),"V")+"   /   "+formatSI(bench::amps(p),"A"),145,cyan);
         b.text(0,-1170,"OFF",154,rgba(102,237,153)).tag = 2;
         b.text(0,-730,prop(p,"output") == "On" ? "OUT ON" : "OUT OFF",110,SILK);
@@ -1062,6 +1063,9 @@ void makeBench(PartDef& d, const Props& p) {
     if (scope) {
         d.description = "Dual-channel oscilloscope. Connect GND and CH1 or CH2. Start simulation to acquire.";
         d.propDefs = {{"timeDiv","Time/div",{}},{"scale1","CH1 V/div",{}},{"scale2","CH2 V/div",{}},
+                      {"bw1","CH1 BW",{"Full","20MHz"}},{"bw2","CH2 BW",{"Full","20MHz"}},
+                      {"invert1","Invert CH1",{"Off","On"}},{"invert2","Invert CH2",{"Off","On"}},
+                      {"fine1","CH1 scale",{"Coarse","Fine"}},{"fine2","CH2 scale",{"Coarse","Fine"}},
                       {"couple1","CH1",{"DC","AC","GND"}},{"couple2","CH2",{"DC","AC","GND"}},
                       {"acquire","Acquire",{"Sample","Peak Detect","Average"}},{"averages","Averages",{"4","16","64","128"}},
                       {"delay","Horizontal delay (s)",{}},{"triggerType","Trigger type",{"Edge","Pulse"}},
@@ -1082,6 +1086,9 @@ void makeBench(PartDef& d, const Props& p) {
             {"wave"+n,"CH"+n,{"Sine","Square","Triangle","Arb"}},
             {"hz"+n,"Hz",{}},{"vpp"+n,"Vpp",{}},{"offset"+n,"Offset (V)",{}},
             {"phase"+n,"Phase (°)",{}},{"duty"+n,"Duty (%)",{}},{"arb"+n,"Arb",{}},
+            {"sweep"+n,"Sweep "+n,{"Off","Linear","Log"}},
+            {"sweepDir"+n,"Direction "+n,{"Up","Down","UpDown"}},
+            {"sweepStart"+n,"Start (Hz)",{}},{"sweepStop"+n,"Stop (Hz)",{}},{"sweepTime"+n,"Sweep time (s)",{}},
             {"arbMode"+n,"Arb Mode "+n,{"DDS","TrueArb"}},
             {"load"+n,"Load (Ω)",{}},{"symmetry"+n,"Symmetry (%)",{}},{"polarity"+n,"Polarity",{"Normal","Invert"}}
         });
@@ -1089,7 +1096,7 @@ void makeBench(PartDef& d, const Props& p) {
         float y = -1690 + i*700;
         b.text(-910,y,"CH"+n+"   "+(ch.wave=="Triangle" ? "Ramp" : ch.wave),115,i ? cyan : yellow,0);
         if (ch.enabled)
-            b.text(-910,y+280,formatSI(ch.hz,"Hz")+"   "+formatSI(ch.peak*2*ch.loadFactor(),"Vpp"),105,SILK,0);
+            b.text(-910,y+280,(ch.sweeping ? "SWP "+formatSI(ch.maxHz(),"Hz") : formatSI(ch.hz,"Hz"))+"   "+formatSI(ch.peak*2*ch.loadFactor(),"Vpp"),105,SILK,0);
         else if (p.at("enable"+n) == "Off") b.text(0,y+280,"OUT OFF",90,SILK);
         else if (ch.wave == "Arb") b.text(0,y+280,"INVALID SAMPLE DATA",90,yellow);
     }
@@ -1678,12 +1685,15 @@ const std::map<std::string, Gen>& generators() {
         {"hole", {"Mounting Hole", "PCB", {{"diameter", "3.2mm"}}, makeHole}},
         {"test_probe", {"Test Probe", "Tools", {{"color", "Red"}}, makeTestProbe}},
         {"tbs1052b", {"Tektronix TBS1052B", "Tools", {{"timeDiv","200us"},{"scale1","1V"},{"scale2","1V"},{"trigger","CH1"},{"slope","Rising"},{"level","0V"},
+                        {"bw1","Full"},{"bw2","Full"},{"invert1","Off"},{"invert2","Off"},{"fine1","Coarse"},{"fine2","Coarse"},
                         {"acquire","Peak Detect"},{"averages","16"},{"delay","0s"},{"triggerType","Edge"},{"pulseWhen","="},{"pulseWidth","1ms"},
                         {"triggerMode","Auto"},{"couple1","DC"},{"couple2","DC"},{"display1","On"},{"display2","On"},{"pos1","0"},{"pos2","0"}}, makeBench}},
-        {"utp1306", {"UNI-T UTP1306", "Tools", {{"output","Off"},{"voltage","5V"},{"limit","500mA"},
+        {"utp1306", {"UNI-T UTP1306", "Tools", {{"mains","On"},{"output","Off"},{"voltage","5V"},{"limit","500mA"},
             {"ovpEnable","Off"},{"ovp","32V"},{"ocpEnable","Off"},{"ocp","6A"},{"panelLock","Off"},{"ripple","Off"},
             {"m1V","3.3V"},{"m1A","100mA"},{"m2V","5V"},{"m2A","500mA"},{"m3V","12V"},{"m3A","1A"}}, makeBench}},
         {"sdg1032x", {"SIGLENT SDG1032X", "Tools", {
+            {"sweep1","Off"},{"sweepDir1","Up"},{"sweepStart1","500Hz"},{"sweepStop1","1.5kHz"},{"sweepTime1","1s"},
+            {"sweep2","Off"},{"sweepDir2","Up"},{"sweepStart2","500Hz"},{"sweepStop2","1.5kHz"},{"sweepTime2","1s"},
             {"arbMode1","DDS"},{"arbMode2","DDS"},
             {"load1","HiZ"},{"load2","HiZ"},{"symmetry1","50"},{"symmetry2","50"},{"polarity1","Normal"},{"polarity2","Normal"},
             {"enable1","Off"},{"enable2","Off"},{"wave1","Sine"},{"hz1","1kHz"},{"vpp1","4V"},{"offset1","0V"},{"phase1","0"},{"duty1","50"},{"arb1","0,1,0,-1"},

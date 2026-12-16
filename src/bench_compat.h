@@ -33,8 +33,11 @@ inline bool historicalInstrumentMatches(const PartInst& saved, const pv::Resourc
         std::string bytes;
         return historical.canonicalize(bytes) && bytes==saved.definition->canonicalBytes();
     };
-    if (saved.type=="utp1306") return omit("ripple") && exact();
+    if (saved.type=="utp1306") return omit("mains") && (exact() || (omit("ripple") && exact()));
     if (saved.type=="tbs1052b") {
+        for (auto key : {"bw1","bw2","invert1","invert2","fine1","fine2"})
+            if (!omit(key)) return false;
+        if (exact()) return true;
         // Earlier scopes have no average count and expose only two choices.
         for (auto key : {"delay","triggerType","pulseWhen","pulseWidth","averages"})
             if (!omit(key)) return false;
@@ -56,6 +59,10 @@ inline bool historicalInstrumentMatches(const PartInst& saved, const pv::Resourc
         if (!omit("couple1") || !omit("couple2")) return false;
         for (auto key : {"display1","display2","pos1","pos2"}) if (!omit(key,false)) return false;
     } else {
+        for (auto ch : {"1","2"})
+            for (auto key : {"sweep","sweepDir","sweepStart","sweepStop","sweepTime"})
+                if (!omit((std::string(key)+ch).c_str())) return false;
+        if (exact()) return true;
         // Older generators use the default DDS interpolation.
         if (!omit("arbMode1") || !omit("arbMode2")) return false;
         if (exact()) return true;

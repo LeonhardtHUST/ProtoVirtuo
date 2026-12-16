@@ -5,6 +5,8 @@
 // The acquisition state belongs to Simulator. Closing this panel must not
 // restart a stopped or armed scope, or pause other instruments on the bench.
 #include "bench.h"
+#include "scope_analysis.h"
+#include "scope_spectrum.h"
 
 namespace {
 const char* triggerName(SimResult::TriggerState state) {
@@ -37,6 +39,10 @@ double scopeStep(double value, int direction, double low, double high) {
 void App::openScope(int pid) {
     struct Controls {
         int knob = -1;
+        int page = 0, channel = 0, op = 0, cursor = -1, zoom = 0, window = 0;
+        bool time = true, cycles = false, overlay = false;
+        std::array<double,2> times{.25,.75}, levels{.25,.75};
+        double mathScale = 1, mathPos = 0, pan = 0;
         float startY = 0;
         bool autoset = false, autorange = false;
         Uint64 nextRange = 0;
@@ -122,7 +128,7 @@ void App::openScope(int pid) {
             if (ticks) setPartProp(pid,"pulseWidth",formatSI(std::clamp(width*std::pow(10.,ticks/40.),33e-9,10.),"s"));
         } else text(516,24,free ? "Free" : formatSI(previewLevel,"V"),13,free ? white : colors[source],2);
 
-        Rect grid = box(20,52,496,336);
+        Rect grid = box(20,52,496,296);
         for (int j=0;j<=10;++j) {
             float x = grid.x+j*grid.w/10;
             g.line({x,grid.y},{x,grid.b()},s,j==5?rgba(133,155,171):divider);
@@ -145,15 +151,15 @@ void App::openScope(int pid) {
         auto referenceY = [&](int ch,double volts) {
             return grid.center().y-float(volts/bench::voltsDiv(props,ch)+bench::position(props,ch))*grid.h/8;
         };
-        if (!free && !scan) {
+        if (!free && !scan && state.page!=2 && state.page!=4) {
             double delay = bench::delay(props);
             float x = grid.center().x - float(delay/span)*grid.w;
             int ticks = ui.wheelSteps("horizontal-position",grid);
             if (ticks) setPartProp(pid,"delay",formatSI(std::clamp(delay+ticks*span/100,-span/2,span/2),"s"));
             if (ui.hotRect(grid) && in.doubleClick) setPartProp(pid,"delay","0s");
             // Keep the interaction hint outside the measurement area.
-            if (ui.hovered(grid)) text(20,396,zh ? "滚轮平移 / 双击归零" : "Scroll to pan / Double-click to reset",11,white);
-            if (delay!=0 || ui.hovered(grid)) text(516,396,"H "+formatSI(delay,"s"),11,white,2);
+            if (ui.hovered(grid)) text(20,356,zh ? "滚轮平移 / 双击归零" : "Scroll to pan / Double-click to reset",11,white);
+            if (delay!=0 || ui.hovered(grid)) text(516,356,"H "+formatSI(delay,"s"),11,white,2);
             g.fillConvex({{x-5*s,grid.y-6*s},{x+5*s,grid.y-6*s},{x,grid.y+2*s}},white);
             float y = referenceY(source,previewLevel);
             float right = grid.r()+10*s;
@@ -165,8 +171,8 @@ void App::openScope(int pid) {
                 if (state.knob==3) g.dashedLine({grid.x,y},{grid.r(),y},s,5*s,5*s,colors[source]);
             }
         }
-        g.fillRect(box(20,404,496,1),divider);
-        for (int x : {160,272,412}) g.fillRect(box(x,416,1,64),divider);
+        g.fillRect(box(20,364,496,1),divider);
+        if (!state.page) for (int x : {160,272,412}) g.fillRect(box(x,376,1,64),divider);
         std::array<SimResult::ScopeReading,2> readings{};
         auto result = sim.scopeReadings.find(pid);
         if (result!=sim.scopeReadings.end()) readings = result->second;
@@ -180,13 +186,19 @@ void App::openScope(int pid) {
         }
         for (int k=0;k<2;++k) {
             if (props[k?"display2":"display1"]=="Off" && !state.autoset) continue;
+            if (state.page==4 && (!state.overlay || k!=state.channel)) continue;
             float scale = (float)bench::voltsDiv(props,k);
-            float y = 430+36*k;
+            float y = 390+36*k;
             float zero = referenceY(k,0);
             float tip = grid.x-k*9*s;
             g.fillConvex({{tip,zero},{tip-7*s,zero-4*s},{tip-7*s,zero+4*s}},colors[k]);
-            text(20,y,k?"CH2":"CH1",14,colors[k]);
-            text(148,y,formatSI(scale,"V")+"/div",14,colors[k],2);
+            if (!state.page) {
+                std::string label = k?"CH2":"CH1";
+                if (props[k?"invert2":"invert1"]=="On") label += "↓";
+                if (props[k?"bw2":"bw1"]=="20MHz") label += " B";
+                text(20,y,label,13,colors[k]);
+                text(152,y,formatSI(scale,"V")+"/div",13,colors[k],2);
+            }
             if (simOn && trace!=sim.scope.end() && !trace->second[k].empty()) {
                 const auto& volts = trace->second[k];
                 const auto& x = sim.scopeX.at(pid);
@@ -203,13 +215,159 @@ void App::openScope(int pid) {
                 }
                 if (line.size()>1) g.polyline(line,1.8f*s,colors[k]);
                 g.popClip();
+                if (state.page) continue;
                 text(260,y,formatSI(r.high-r.low,"Vpp"),14,colors[k],2);
                 text(400,y,"Avg "+formatSI(r.mean,"V"),14,colors[k],2);
                 text(516,y,r.hz>0 ? formatSI(r.hz,"Hz") : "--",14,colors[k],2);
-            } else {
+            } else if (!state.page) {
                 for (int x : {260,400,516}) text(x,y,"--",14,colors[k],2);
             }
         }
+        // Analysis is a view of this record. It must also work in STOP and
+        // must never rearm the instrument or modify the circuit.
+        const std::vector<float> empty;
+        bool valid = simOn && trace!=sim.scope.end() && sim.scopeX.count(pid);
+        const auto& xs = valid ? sim.scopeX.at(pid) : empty;
+        const int ch = state.channel;
+        const auto& ys = valid ? trace->second[ch] : empty;
+        const auto pink = rgba(255,126,182);
+        auto channelKey = [&] {
+            if (key(16,360,74,ch?"CH2":"CH1",true)) state.channel ^= 1;
+        };
+        auto read = [](double v,const char* unit) -> std::string {
+            return std::isfinite(v) ? formatSI(v,unit) : "--";
+        };
+        auto message = [&](const std::string& msg) {
+            g.fillRoundRect(box(48,177,440,36),8*s,rgba(18,37,52));
+            g.text(grid.center(),msg,13*s,white,1);
+        };
+        if (state.page==1) {
+            channelKey();
+            const auto noise = status==sim.scopeStatus.end() ? 0 : status->second.noiseRms[ch];
+            auto m = bench::measureTrace(xs,ys,span,noise);
+            if (key(100,360,114,state.cycles?"Cycle":"Timing",state.cycles)) state.cycles = !state.cycles;
+            text(228,377,"RMS "+read(m.rms,"V"),13,colors[ch]);
+            text(515,377,"T "+read(m.period,"s"),13,colors[ch],2);
+            if (state.cycles) {
+                text(20,410,"Cycle RMS   "+read(m.cycleRms,"V"),13,white);
+                text(272,410,"Cycle Avg   "+read(m.cycleMean,"V"),13,white);
+                text(20,435,"Area   "+read(m.area,"Vs"),13,white);
+                text(272,435,"Duty   "+(std::isfinite(m.duty)?num(m.duty,2)+"%":"--"),13,white);
+            } else {
+                text(20,410,"Rise   "+read(m.rise,"s"),13,white);
+                text(272,410,"Fall   "+read(m.fall,"s"),13,white);
+                text(20,435,"+Width "+read(m.positiveWidth,"s"),13,white);
+                text(272,435,"-Width "+read(m.negativeWidth,"s"),13,white);
+            }
+        } else if (state.page==2) {
+            channelKey();
+            if (key(100,360,120,state.time?"Time":"Amplitude",true)) state.time = !state.time;
+            auto& c = state.time ? state.times : state.levels;
+            if (key(230,360,98,"Reset")) c = {.25,.75};
+            const double at = state.time ? (in.mouse.x-grid.x)/grid.w : (in.mouse.y-grid.y)/grid.h;
+            if (ui.hotRect(grid)) {
+                int near = std::abs(at-c[0])<=std::abs(at-c[1]) ? 0 : 1;
+                if (in.pressed) state.cursor = near;
+                int steps = ui.wheelSteps("cursor-"+std::to_string(pid),grid);
+                c[near] = std::clamp(c[near]+steps*(state.time?.002:-.002),0.,1.);
+            }
+            if (state.cursor>=0) {
+                c[state.cursor] = std::clamp(at,0.,1.);
+                if (!in.down) state.cursor = -1;
+            }
+            for (int i=0;i<2;++i) {
+                float x = grid.x+grid.w*c[i], y = grid.y+grid.h*c[i];
+                Vec2 a = state.time ? Vec2{x,grid.y} : Vec2{grid.x,y};
+                Vec2 b = state.time ? Vec2{x,grid.b()} : Vec2{grid.r(),y};
+                auto color = state.cursor==i ? white : colors[ch];
+                g.dashedLine(a,b,1.3f*s,6*s,4*s,color);
+                g.fillCircle(a,5*s,color);
+                g.text({a.x+8*s,a.y+10*s},std::to_string(i+1),12*s,color);
+            }
+            auto position = [&](double f) { return state.time ? f : ((.5-f)*8-bench::position(props,ch))*bench::voltsDiv(props,ch); };
+            auto r = bench::cursors(xs,ys,span,bench::delay(props),position(c[0]),position(c[1]),state.time);
+            text(516,377,"ΔV "+read(r.dv,"V"),13,colors[ch],2);
+            text(20,410,"1  "+read(r.v1,"V"),13,white);
+            text(20,435,"2  "+read(r.v2,"V"),13,white);
+            if (state.time) {
+                text(158,410,read(r.t1,"s"),13,white);
+                text(158,435,read(r.t2,"s"),13,white);
+                text(322,410,"Δt "+read(r.dt,"s"),13,colors[ch]);
+                text(322,435,"1/Δt "+read(r.hz,"Hz"),13,colors[ch]);
+            } else text(188,420,zh?"拖动游标 / 滚轮微调":"Drag cursors / Scroll to trim",13,white);
+        } else if (state.page==3) {
+            const char* ops[] = {"CH1-CH2","CH2-CH1","CH1+CH2","CH1*CH2"};
+            if (key(16,360,130,ops[state.op],true)) state.op = (state.op+1)%4;
+            const char* unit = state.op==3 ? "VV" : "V";
+            if (key(156,360,172,formatSI(state.mathScale,unit)+"/div",false,true,
+                    zh?"滚轮调量程 / 单击复位":"Scroll to scale / Click to reset")) state.mathScale = 1;
+            int ticks = ui.wheelSteps("math-scale",box(156,360,172,34));
+            if (ticks) state.mathScale = scopeStep(state.mathScale,ticks,.001,100);
+            if (key(338,360,182,"Pos "+num(state.mathPos,1)+" div",false,true,
+                    zh?"滚轮调位置 / 单击归零":"Scroll to position / Click to reset")) state.mathPos = 0;
+            state.mathPos = std::clamp(state.mathPos+.1*ui.wheelSteps("math-pos",box(338,360,182,34)),-4.,4.);
+            auto math = valid && !peak ? bench::mathTrace(trace->second,ops[state.op]) : std::vector<float>{};
+            if (math.empty()) message(zh?"请接入两个通道并使用采样或平均模式":"Connect both channels in Sample or Average");
+            else {
+                g.pushClip(grid);
+                std::vector<Vec2> line;
+                for (size_t i=0;i<math.size();++i) {
+                    if (i && xs[i]<xs[i-1]) {
+                        if (line.size()>1) g.polyline(line,1.7f*s,pink);
+                        line.clear();
+                    }
+                    line.emplace_back(grid.x+grid.w*xs[i],grid.center().y-grid.h/8*(math[i]/state.mathScale+state.mathPos));
+                }
+                if (line.size()>1) g.polyline(line,1.7f*s,pink);
+                g.popClip();
+                auto bounds = std::minmax_element(math.begin(),math.end());
+                text(20,421,"Min "+read(*bounds.first,unit),14,pink);
+                text(187,421,"Max "+read(*bounds.second,unit),14,pink);
+                text(516,421,"RMS "+read(bench::measureTrace(xs,math,span).rms,unit),14,pink,2);
+            }
+        } else if (state.page==4) {
+            channelKey();
+            const char* windows[] = {"Hanning","Flattop","Rectangular"};
+            const int zooms[] = {1,2,5,10};
+            if (key(100,360,142,windows[state.window],true)) state.window = (state.window+1)%3;
+            if (key(252,360,76,"X"+std::to_string(zooms[state.zoom]))) state.zoom = (state.zoom+1)%4;
+            if (key(338,360,182,state.overlay?"Source On":"Source Off",state.overlay)) state.overlay = !state.overlay;
+            auto fft = bench::spectrum(xs,ys,span,windows[state.window]);
+            if (fft.db.empty()) message(zh?"FFT 需要连续采样或平均记录":"FFT needs a continuous Sample or Average record");
+            else {
+                const double bins = (fft.db.size()-1.)/zooms[state.zoom];
+                state.pan = std::clamp(state.pan+ui.wheelSteps("fft-pan",grid)*bins/10,0.,fft.db.size()-1-bins);
+                if (ui.hotRect(grid) && in.doubleClick) state.pan = 0;
+                g.pushClip(grid);
+                std::vector<Vec2> line;
+                for (size_t i=0;i<fft.db.size();++i)
+                    line.emplace_back(grid.x+(i-state.pan)/bins*grid.w,grid.y+(20-fft.db[i])*grid.h/80);
+                g.polyline(line,1.6f*s,pink);
+                g.popClip();
+                text(20,410,formatSI(fft.binHz*bins/10,"Hz")+"/div",13,white);
+                text(192,410,"Center "+formatSI(fft.binHz*(state.pan+bins/2),"Hz"),13,white);
+                text(516,410,"10 dB/div",13,white,2);
+                text(20,435,"Peak "+formatSI(fft.peak*fft.binHz,"Hz")+"  "+num(fft.db[fft.peak],2)+" dBV",13,pink);
+                text(516,435,formatSI(fft.rate,"S/s"),13,white,2);
+            }
+        }
+        if (state.page==5) {
+            for (int k=0;k<2;++k) {
+                float y = 364+44*k;
+                std::string n = std::to_string(k+1);
+                text(18,y+17,"CH"+n,14,colors[k]);
+                bool bw = props["bw"+n]=="20MHz", inv = props["invert"+n]=="On", fine = props["fine"+n]=="Fine";
+                if (key(64,y,150,bw?"BW 20 MHz":"BW Full",bw,!stopped || !simOn))
+                    setPartProp(pid,"bw"+n,bw?"Full":"20MHz");
+                if (key(222,y,142,inv?"Invert On":"Invert Off",inv,!stopped || !simOn))
+                    setPartProp(pid,"invert"+n,inv?"Off":"On");
+                if (key(372,y,148,fine?"Fine":"Coarse",fine))
+                    setPartProp(pid,"fine"+n,fine?"Coarse":"Fine");
+            }
+        }
+        const char* pages[] = {"Scope","Measure","Cursor","Math","FFT","Vertical"};
+        for (int i=0;i<6;++i)
+            if (key(12+86*i,455,82,pages[i],state.page==i)) state.page = i;
         // V4.06 sm_CMD_TRIG_SETLEVEL50 rejects stopped acquisitions
         // and scan mode. At slow Auto time bases the scope rolls instead.
         bool canSetMidpoint = !stopped && !scan && !free &&
@@ -284,6 +442,8 @@ void App::openScope(int pid) {
             if (ticks) {
                 state.autorange = false;
                 if (id==3) value = std::clamp(value+ticks*levelStep,low,high);
+                else if (id<2 && props[id?"fine2":"fine1"]=="Fine")
+                    value = std::clamp(value*std::pow(10.,ticks/100.),low,high);
                 else {
                     int direction = ticks>0 ? 1 : -1;
                     for (int n=0;n<std::abs(ticks);++n) {

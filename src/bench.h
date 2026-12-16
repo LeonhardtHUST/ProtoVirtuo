@@ -17,9 +17,13 @@ struct Channel {
     std::vector<double> points;
     bool enabled = false, invalidArb = false, inverted = false, trueArb = false;
 
+    bool sweeping, logarithmic, down, upDown;
+    double minimumHz, maximumHz, sweepStart, sweepStop, sweepTime, sweepLog, sweepCycles;
+    double maxHz() const { return sweeping ? sweepStop : hz; }
+
     // Load is a readout calibration. The solver always sees a 50 Ω source.
     double loadFactor() const { return load > 0 ? load / (load + 50) : 1; }
-    double voltageLimit() const { return hz > 1e7 ? 5 : 10; }
+    double voltageLimit() const { return maxHz() > 1e7 ? 5 : 10; }
 
     Channel(const Props& p, int index) {
         std::string suffix = std::to_string(index + 1);
@@ -32,10 +36,21 @@ struct Channel {
         if (wave == "Arb") invalidArb = !parsePoints(get("arb"));
         // TrueArb clocks each of N samples once per cycle. Its limits
         // are stated in samples/second, unlike the DDS frequency limits.
-        if (trueArb && !invalidArb)
-            hz = setting(p,"hz"+suffix,1000,1e-6/points.size(),30e6/points.size());
-        else
-            hz = setting(p, "hz"+suffix, 1000, 1e-6, wave == "Triangle" ? 500e3 : wave == "Arb" ? 6e6 : 30e6);
+        const bool clocked = trueArb && !invalidArb;
+        minimumHz = clocked ? 1e-6/points.size() : 1e-6;
+        maximumHz = clocked ? 30e6/points.size() :
+                    wave == "Triangle" ? 500e3 : wave == "Arb" ? 6e6 : 30e6;
+        hz = setting(p,"hz"+suffix,1000,minimumHz,maximumHz);
+        logarithmic = get("sweep") == "Log";
+        sweeping = logarithmic || get("sweep") == "Linear";
+        down = get("sweepDir") == "Down";
+        upDown = !logarithmic && get("sweepDir") == "UpDown";
+        sweepStart = setting(p,"sweepStart"+suffix,500,minimumHz,maximumHz);
+        sweepStop = setting(p,"sweepStop"+suffix,1500,minimumHz,maximumHz);
+        if (sweepStart > sweepStop) std::swap(sweepStart,sweepStop);
+        sweepTime = setting(p,"sweepTime"+suffix,1,.001,500);
+        sweepLog = logarithmic ? std::log1p((sweepStop-sweepStart)/sweepStart) : 0;
+        sweepCycles = sweepTime * (sweepLog ? (sweepStop-sweepStart)/sweepLog : (sweepStart+sweepStop)/2);
         double limit = voltageLimit();
         load = setting(p,"load"+suffix,0,0,100000);
         if (load > 0) load = std::max(load,50.);
@@ -48,8 +63,9 @@ struct Channel {
         // Conservative interpolation between published SDG1000X square
         // duty limits (1, 10, 20 and 30 MHz), not a measured edge model.
         if (wave == "Square") {
-            double minimum = hz <= 10e6 ? std::max(.001,3.26e-8*hz)
-                                        : .326 + .084*std::min(1.,(hz-10e6)/10e6);
+            const double fastest = maxHz();
+            double minimum = fastest <= 10e6 ? std::max(.001,3.26e-8*fastest)
+                                        : .326 + .084*std::min(1.,(fastest-10e6)/10e6);
             duty = std::clamp(duty,minimum,1-minimum);
         }
         enabled = get("enable") == "On" && (wave == "Sine" || wave == "Square" || wave == "Triangle" ||
@@ -70,8 +86,23 @@ struct Channel {
         return points.size() >= 2;
     }
 
+    // Integrate instantaneous frequency. Each completed leg contributes
+    // its full (possibly fractional) cycle count, including at a retrace.
+    double cycles(double t) const {
+        if (!sweeping) return t*hz;
+        if (sweepStart == sweepStop) return t*sweepStart;
+        const double leg = std::floor(t/sweepTime);
+        const double dt = t - leg*sweepTime;
+        const bool reverse = down || (upDown && std::fmod(leg,2.) != 0);
+        const double first = reverse ? sweepStop : sweepStart;
+        const double last = reverse ? sweepStart : sweepStop;
+        if (!sweepLog) return leg*sweepCycles + dt*(first + .5*(last-first)*(dt/sweepTime));
+        const double k = (reverse ? -sweepLog : sweepLog)/sweepTime;
+        return leg*sweepCycles + first*std::expm1(k*dt)/k;
+    }
+
     double sample(double t) const {
-        double x = t * hz + phase;
+        double x = cycles(t) + phase;
         x -= std::floor(x);
         if (x >= 1) x = 0;  // rounding near a tiny negative phase
         double value;

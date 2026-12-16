@@ -1104,6 +1104,12 @@ inline const std::vector<ToolSpec>& allToolSpecs() {
             "Read actual TBS1052B display samples and pre-decimation measurements. Call control_scope first. "
             "Use stop before paging live records. Duplicate x values are peak pairs. A decrease means scan wrap.",
             objectSchema({{"part",part},{"offset",prop("integer","First display point, zero-based")},
+                          {"analysis",enumProp("string","Optional record analysis. FFT and math arrays use offset and limit.",
+                              {"Measure","Time","Amplitude","FFT","CH1-CH2","CH2-CH1","CH1+CH2","CH1*CH2"})},
+                          {"source",enumProp("string","Analysis channel (default CH1)",{"CH1","CH2"})},
+                          {"cursor1",prop("number","Time screen fraction or Amplitude volts")},
+                          {"cursor2",prop("number","Time screen fraction or Amplitude volts")},
+                          {"window",enumProp("string","FFT window",{"Hanning","Flattop","Rectangular"})},
                           {"limit",prop("integer","0 for readings only, default 256, maximum 4096")}},{"part"}),
             strictOutput({{"part",prop("integer","Scope id")},{"live",prop("boolean","GUI clock")},
                           {"state",prop("string","idle, run, stop or single")},{"trigger",prop("string","Trigger status")},
@@ -1115,6 +1121,7 @@ inline const std::vector<ToolSpec>& allToolSpecs() {
                           {"simulatedSeconds",prop("number","Circuit clock")},{"offset",prop("integer","First display point")},
                           {"total",prop("integer","Point count before paging, zero if no record")},
                           {"x",arrayOf("number","Normalized screen positions, 0 to 1")},
+                          {"analysis",prop("object","Selected measurements, cursors, math values or FFT dBV bins and binHz")},
                           {"channels",prop("object","CH1/CH2 volts, minV, maxV, meanV, vpp and optional frequencyHz")}}),
             {kNoEffects}});
         return all;

@@ -393,7 +393,7 @@ inline std::vector<ElectricalModelSpec> buildTable() {
     }
     {
         t.push_back(model("utp1306", 1, false, {role("minus"),role("plus")}, {}, {},
-                          {choice("output","Off"), si("voltage","V",5,true,0,true,32),
+                          {choice("mains","On"), choice("output","Off"), si("voltage","V",5,true,0,true,32),
                            si("limit","A",.5,true,0,true,6),
                            choice("ovpEnable","Off"),choice("ocpEnable","Off"),choice("panelLock","Off"),
                            si("ovp","V",32,true,0,true,32),si("ocp","A",6,true,0,true,6),
@@ -403,6 +403,8 @@ inline std::vector<ElectricalModelSpec> buildTable() {
         t.push_back(model("tbs1052b", 1, true, {role("gnd"),role("ch1"),role("ch2")}, {}, {},
                           {si("timeDiv","s",.0002,true,5e-9,true,50),si("scale1","V",1,true,.002,true,5),
                            si("scale2","V",1,true,.002,true,5),choice("trigger","CH1"), choice("slope","Rising"),
+                           choice("bw1","Full"),choice("bw2","Full"),choice("invert1","Off"),choice("invert2","Off"),
+                           choice("fine1","Coarse"),choice("fine2","Coarse"),
                            choice("couple1","DC"),choice("couple2","DC"),choice("display1","On"),choice("display2","On"),
                            si("pos1","div",0,true,-4,true,4),si("pos2","div",0,true,-4,true,4),
                            si("level","V",0,true,-300,true,300)}, "Dual inputs, 1 Mohm in parallel with 20 pF."));
@@ -410,6 +412,11 @@ inline std::vector<ElectricalModelSpec> buildTable() {
                                "Dual arbitrary waveform generator, high-Z amplitude, 50 ohm source.");
         for (std::string i : {"1","2"}) {
             generator.params.push_back(choice("enable"+i,"Off"));
+            generator.params.push_back(choice("sweep"+i,"Off"));
+            generator.params.push_back(choice("sweepDir"+i,"Up"));
+            generator.params.push_back(si("sweepStart"+i,"Hz",500,true,1e-6,true,30e6));
+            generator.params.push_back(si("sweepStop"+i,"Hz",1500,true,1e-6,true,30e6));
+            generator.params.push_back(si("sweepTime"+i,"s",1,true,.001,true,500));
             generator.params.push_back(choice("wave"+i,"Sine"));
             generator.params.push_back(si("hz"+i,"Hz",1000,true,1e-6,true,30e6));
             generator.params.push_back(si("vpp"+i,"V",4,true,.002,true,20));

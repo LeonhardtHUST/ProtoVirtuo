@@ -48,6 +48,11 @@ def loaded_bench(call, path):
             expected = volts if output=="On" else 0
             assert all(abs(measured[k]-expected)<.002 for k in ("minV", "maxV")), measured
 
+    call("set_part_properties", part=supply["id"], properties={"mains":"Off", "output":"On"})
+    off = call("simulate", seconds=.002)
+    assert off["meters"][supply["label"]] == "OFF"
+    assert abs(off["scopes"][scope["label"]]["CH1"]["maxV"]) < 1e-6
+    call("set_part_properties", part=supply["id"], properties={"mains":"On"})
     # Under current limit, 5 mA RMS across 10 ohms gives 50 mV RMS.
     call("set_part_properties", part=supply["id"], properties={"output":"On", "ripple":"100Hz"})
     call("set_part_properties", part=scope["id"], properties={"timeDiv":"2ms"})
@@ -118,6 +123,28 @@ def loaded_bench(call, path):
         y = call("read_scope", part=scope["id"], limit=4096)["channels"]["CH2"]["volts"]
         assert abs(min(y)+.25) < .03 and abs(max(y)-1) < .03, (mode, min(y), max(y))
         assert any(.3 < v < .7 for v in y) == (mode=="DDS"), mode
+    # Each 10 ms linear leg spans two cycles. At 5 ms the phase is
+    # 0.75 cycles up and 1.25 down. Read the voltage at the generator terminal.
+    for direction, expected in (("Up",-1),("Down",1),("UpDown",-1)):
+        call("set_part_properties", part=gen["id"], properties={"wave2":"Sine", "sweep2":"Linear",
+             "sweepStart2":"100Hz","sweepStop2":"300Hz","sweepTime2":"10ms","sweepDir2":direction})
+        call("control_scope", part=scope["id"], action="run", seconds=.005)
+        record = call("read_scope", part=scope["id"], limit=4096)
+        v = record["channels"]["CH2"]["volts"][-1]
+        assert abs(v-expected)<.01, (direction,v)
+    call("control_scope", part=scope["id"], action="step", seconds=.010)
+    assert call("read_scope", part=scope["id"], limit=4096)["channels"]["CH2"]["volts"][-1] > .99
+    call("set_part_properties", part=gen["id"], properties={"sweep2":"Log","sweepDir2":"Up"})
+    call("control_scope", part=scope["id"], action="run", seconds=.005)
+    # Integrated phase = (sqrt(3)-1)/ln(3) cycles.
+    assert abs(call("read_scope", part=scope["id"], limit=4096)["channels"]["CH2"]["volts"][-1]+.865)<.015
+    call("set_part_properties", part=gen["id"], properties={"sweep2":"Off","hz2":"10MHz"})
+    peaks = []
+    for bw in ("Full","20MHz"):
+        call("set_part_properties", part=scope["id"], properties={"timeDiv":"20ns","bw2":bw})
+        call("control_scope", part=scope["id"], action="run", seconds=.0000006)
+        peaks.append(call("read_scope", part=scope["id"], limit=0)["channels"]["CH2"]["vpp"])
+    assert .88 < peaks[1]/peaks[0] < .95, peaks
     print("PASS CV/CC, output off, reconnect, reload and matched/unloaded scope channels")
 
 
@@ -151,7 +178,33 @@ def standalone(exe, root):
         assert_trace(trace)
         assert trace["state"] == "stop"
         assert call("read_scope", part=osc, offset=4, limit=4)["x"] == trace["x"][4:]
+        def analyze(mode, **options):
+            return call("read_scope", part=osc, limit=8, analysis=mode, **options)["analysis"]
+        measured = analyze("Measure")
+        assert abs(measured["rmsV"]-2**.5)<.01 and abs(measured["periodSeconds"]-.001)<1e-6, measured
+        assert abs(measured["riseSeconds"]-.000295)<.000003 and abs(measured["dutyPercent"]-50)<.1
+        assert "periodSeconds" not in analyze("Measure",source="CH2")
+        c = analyze("Time",cursor1=.25,cursor2=.75)
+        assert abs(c["reciprocalHz"]-1000)<.01 and abs(c["deltaSeconds"]-.001)<1e-8
+        assert analyze("Amplitude",cursor1=-2,cursor2=1)["deltaV"]==3
+        call("read_scope",part=osc,analysis="Time",cursor1=1.1,error=True)
+        for op in ("CH1+CH2","CH1-CH2","CH2-CH1","CH1*CH2"):
+            values = analyze(op)["values"]
+            for i,v in enumerate(values):
+                a,b = (trace["channels"][ch]["volts"][i] for ch in ("CH1","CH2"))
+                assert abs(v-{"CH1+CH2":a+b,"CH1-CH2":a-b,"CH2-CH1":b-a,"CH1*CH2":a*b}[op]) < 1e-5
+        for window in ("Hanning","Rectangular","Flattop"):
+            dc = analyze("FFT",window=window,source="CH2")
+            assert dc["peakHz"] == 0 and abs(dc["peakDbV"]-6.02)<.01, dc
+        fft = analyze("FFT",window="Hanning")
+        assert abs(fft["peakHz"]-1000)<fft["binHz"] and abs(fft["peakDbV"]-3.01)<.2, fft
+        assert fft["total"]==1025 and len(fft["dbV"])==8
+        assert call("read_scope",part=osc,analysis="FFT",offset=4,limit=4)["analysis"]["dbV"]==fft["dbV"][4:]
         assert trace["noisePercent"] == 0
+        call("set_part_properties", part=osc, properties={"invert2":"On","fine2":"Fine"})
+        call("control_scope", part=osc, action="run")
+        assert abs(call("read_scope", part=osc, limit=0)["channels"]["CH2"]["meanV"]+2)<.001
+        call("set_part_properties", part=osc, properties={"invert2":"Off"})
         for level in (.125, .5, 5, 0):
             call("control_scope", part=osc, action="run", seconds=.005, noisePercent=level)
             record = call("read_scope", part=osc, limit=4096)
@@ -259,7 +312,10 @@ def live(exe, root):
         assert_trace(trace)
         call("control_scope", part="OSC1", action="stop")
         one = call("read_scope", part="OSC1", limit=8)
-        two = call("read_scope", part="OSC1", limit=8)
+        two = call("read_scope", part="OSC1", limit=8, analysis="Measure")
+        assert abs(two["analysis"]["rmsV"]-2**.5)<.02
+        fft = call("read_scope", part="OSC1", limit=0, analysis="FFT")["analysis"]
+        assert abs(fft["peakHz"]-1000)<fft["binHz"]
         assert one["state"] == "stop" and one["channels"] == two["channels"]
         assert one["x"] == two["x"] and two["simulatedSeconds"] > one["simulatedSeconds"]
         wire = call("get_design")["wires"][0]

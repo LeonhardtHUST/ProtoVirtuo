@@ -3,7 +3,7 @@
 #include <cstdio>
 
 // SIGLENT SDG1032X. The front panel previews one period of the programmed
-// waveform. Only the simulation and the scope include the external load.
+// waveform or the sweep frequency profile. Only the simulation and the scope include the external load.
 #include "bench.h"
 #include <memory>
 
@@ -28,7 +28,7 @@ void App::openGenerator(int pid) {
     if (!generator || generator->type != "sdg1032x" || readOnly) return;
     struct Panel {
         int channel = 0, parameter = 0, decade = 0;
-        bool turning = false, period = false, levels = false, keypad = false;
+        bool centerSpan = false, turning = false, period = false, levels = false, keypad = false;
         std::string entry;
         float startY = 0;
         double startValue = 0;
@@ -78,7 +78,7 @@ void App::openGenerator(int pid) {
             const auto wave = props["wave"+suffix] == "Off" ? "Sine" : props["wave"+suffix];
             const float x = 28 + 236*k;
             g.fillCircle(box(x,37,0,0).center(), 5*s, colors[k]);
-            const auto name = wave == "Triangle" ? "Ramp" : wave;
+            const auto name = output.sweeping ? "Sweep" : wave == "Triangle" ? "Ramp" : wave;
             if (ui.button("gen.channel"+suffix,box(x+12,20,124,34),"CH"+suffix+"  "+name,BTN_NORMAL,state.channel == k,!state.keypad)) {
                 state.channel = k;
                 state.parameter = 0;
@@ -116,19 +116,34 @@ void App::openGenerator(int pid) {
                 if (state.parameter == 4 && i != 1) state.parameter = 0;
             }
         }
-        const bool rateMode = signal.trueArb && !signal.invalidArb;
+        const bool sweep = signal.sweeping;
+        const bool rateMode = !sweep && signal.trueArb && !signal.invalidArb;
         const bool showRate = rateMode && !state.period;
-        const bool showPeriod = !rateMode && state.period;
+        const bool showPeriod = !sweep && !rateMode && state.period;
         const char* keys[] = {"hz","vpp","offset","phase",ramp ? "symmetry" : "duty"};
         const char* labels[] = {showRate ? "SRate" : showPeriod ? "Period" : "Frequency",state.levels ? "HighLevel" : "Amplitude",
                                 state.levels ? "LowLevel" : "Offset","Phase",ramp ? "Symmetry" : "Duty"};
         const char* units[] = {showRate ? "Sa/s" : showPeriod ? "s" : "Hz",state.levels ? "V" : "Vpp","V","°","%"};
-        const int count = signal.wave == "Square" || ramp ? 5 : 4;
+        if (sweep) {
+            keys[0] = "sweepStart"; keys[1] = "sweepStop"; keys[2] = "sweepTime";
+            labels[0] = state.centerSpan ? "Mid Freq" : "Start Freq";
+            labels[1] = state.centerSpan ? "Freq Span" : "Stop Freq";
+            labels[2] = "Time";
+            units[0] = units[1] = "Hz"; units[2] = "s";
+        }
+        const int count = sweep ? 3 : signal.wave == "Square" || ramp ? 5 : 4;
         if (state.parameter >= count) state.parameter = 0;
-        const double values[] = {showRate ? signal.hz*signal.points.size() : showPeriod ? 1/signal.hz : signal.hz,
+        double values[] = {showRate ? signal.hz*signal.points.size() : showPeriod ? 1/signal.hz : signal.hz,
             factor * (state.levels ? signal.offset + signal.peak : signal.peak*2),
             factor * (state.levels ? signal.offset - signal.peak : signal.offset),
             signal.phase*360, (ramp ? signal.symmetry : signal.duty)*100};
+        const double mid = (signal.sweepStop + signal.sweepStart)/2;
+        const double span = signal.sweepStop - signal.sweepStart;
+        if (sweep) {
+            values[0] = state.centerSpan ? mid : signal.sweepStart;
+            values[1] = state.centerSpan ? span : signal.sweepStop;
+            values[2] = signal.sweepTime;
+        }
         auto number = [](double v) {
             char buf[48];
             std::snprintf(buf,sizeof buf,"%.12g",v);
@@ -144,8 +159,11 @@ void App::openGenerator(int pid) {
             const float width = (488.f-6*(count-1))/count;
             if (ui.button("gen.param"+std::to_string(i),box(12+(width+6)*i,320,width,36),labels[i],BTN_NORMAL,
                           state.parameter == i,!state.keypad) || (!state.keypad && in.pressed && ui.hovered(box(268,y-15,220,31)))) {
-                if (i == 0 && state.parameter == 0) state.period = !state.period;
-                if ((i == 1 || i == 2) && state.parameter == i) state.levels = !state.levels;
+                if (state.parameter == i) {
+                    if (sweep && i < 2) state.centerSpan = !state.centerSpan;
+                    else if (!sweep && i == 0) state.period = !state.period;
+                    else if (!sweep && (i == 1 || i == 2)) state.levels = !state.levels;
+                }
                 state.parameter = i;
                 state.decade = 0;
             }
@@ -154,7 +172,25 @@ void App::openGenerator(int pid) {
             g.line(box(30+i*28,76,0,0).center(), box(30+i*28,236,0,0).center(),s,rgba(47,71,91));
             g.line(box(30,76+i*20,0,0).center(), box(254,76+i*20,0,0).center(),s,i==4 ? muted : rgba(47,71,91));
         }
-        if (signal.enabled) {
+        if (!signal.enabled) text(142,155,"INVALID ARB",15,ink,1);
+        else if (sweep) {
+            // Only the profile is drawn here. Sampling a full RF sweep at LCD
+            // resolution would produce a misleading aliased carrier preview.
+            std::vector<Vec2> trace;
+            for (int j=0; j<=128; ++j) {
+                double u = j/128.;
+                if (signal.upDown) u = 1-std::abs(2*u-1);
+                else if (signal.down) u = 1-u;
+                const double height = span == 0 ? .5 : signal.sweepLog ?
+                    std::expm1(signal.sweepLog*u)/std::expm1(signal.sweepLog) : u;
+                trace.push_back(box(30+224*j/128.f,228-144*height,0,0).center());
+            }
+            g.polyline(trace,2*s,ink);
+            text(278,199,"Amplitude",14,muted);
+            text(478,199,formatSI(signal.peak*2*factor,"Vpp"),15,ink,2);
+            text(278,225,"Offset",14,muted);
+            text(478,225,formatSI(signal.offset*factor,"V"),15,ink,2);
+        } else {
             const double scale = signal.peak + std::fabs(signal.offset);
             std::vector<Vec2> trace;
             for (int i=0;i<=256;++i) {
@@ -163,12 +199,12 @@ void App::openGenerator(int pid) {
                 trace.push_back(pt);
             }
             g.polyline(trace,2*s,ink);
-        } else text(142,155,"INVALID ARB",15,ink,1);
+        }
         const std::string load = signal.load == 0 ? "HiZ" : formatSI(signal.load,"Ω");
-        text(30,276,"PREVIEW",13,muted);
+        text(30,276,sweep ? "f(t)" : "PREVIEW",13,muted);
         g.fillRect(box(106,267,1,18),rgba(62,87,107));
         text(120,276,load,14,ink);
-        text(238,276,formatSI(1/signal.hz,"s"),14,muted,2);
+        text(238,276,formatSI(sweep ? signal.sweepTime*(signal.upDown ? 2 : 1) : 1/signal.hz,"s"),14,muted,2);
         g.fillRect(box(252,267,1,18),rgba(62,87,107));
         text(268,276,"Rs 50 Ω",14,muted);
         if (signal.inverted) text(390,276,"INV",14,ink,2);
@@ -178,8 +214,26 @@ void App::openGenerator(int pid) {
         const bool period = i == 0 && showPeriod;
         const bool rate = i == 0 && showRate;
         const double v = values[i];
+        const bool duration = sweep && i == 2;
         auto apply = [&](double next) {
             if (!std::isfinite(next) || (period && next <= 0)) return;
+            if (sweep) {
+                if (duration) setPartProp(pid,key,number(std::clamp(next,.001,500.)));
+                else {
+                    const double limit = signal.maximumHz, lower = signal.minimumHz;
+                    double start = signal.sweepStart, stop = signal.sweepStop;
+                    if (state.centerSpan) {
+                        double half = span/2, center = mid;
+                        if (i == 0) center = std::clamp(next,lower+half,std::max(lower+half,limit-half));
+                        else half = std::clamp(next/2,0.,std::max(0.,std::min(center-lower,limit-center)));
+                        start = center-half;
+                        stop = center+half;
+                    } else if (i == 0) start = std::clamp(next,lower,std::max(lower,stop));
+                    else stop = std::clamp(next,start,limit);
+                    setPartProps(pid,{{"sweepStart"+n,number(start)},{"sweepStop"+n,number(stop)}});
+                }
+                return;
+            }
             // Store open-circuit volts. Changing just the display load must
             // leave the physical waveform (including its offset) unchanged.
             if (i == 1 || i == 2) {
@@ -212,19 +266,19 @@ void App::openGenerator(int pid) {
                 if (ui.button("gen.pad"+std::to_string(j),box(516+74*(j%3),114+48*(j/3),66,42),captions[j]))
                     enterDigit(state.entry,j==9 ? '-' : captions[j][0]);
             }
-            const bool positive = i==0 || (i==1 && !state.levels);
+            const bool positive = sweep ? !(state.centerSpan && i==1) : i==0 || (i==1 && !state.levels);
             const double entered = std::strtod(state.entry.c_str(),nullptr);
-            const bool valid = !state.entry.empty() && state.entry!="-" && (!positive || entered>0);
+            const bool valid = !state.entry.empty() && state.entry!="-" && (positive ? entered>0 : !sweep || entered>=0);
             double multiplier = 0;
             auto unit = [&](int row, const std::string& label, double scale) {
                 if (ui.button("gen.scale"+std::to_string(row),box(738,114+48*row,66,42),label,
                               BTN_NORMAL,false,valid)) multiplier = scale;
             };
-            if (period) {
+            if (period || duration) {
                 unit(0,"s",1); unit(1,"ms",1e-3); unit(2,"µs",1e-6); unit(3,"ns",1e-9);
             } else if (rate) {
                 unit(0,"MSa/s",1e6); unit(1,"kSa/s",1e3); unit(2,"Sa/s",1); unit(3,"mSa/s",1e-3);
-            } else if (i==0) {
+            } else if (sweep || i==0) {
                 unit(0,"MHz",1e6); unit(1,"kHz",1e3); unit(2,"Hz",1); unit(3,"mHz",1e-3);
             } else {
                 unit(0,units[i],1);
@@ -250,7 +304,7 @@ void App::openGenerator(int pid) {
             // Drag on the dial to preview a change. Release makes a single undo entry.
             const auto dial = box(598,119,126,126);
             const Vec2 center = dial.center();
-            const double step = std::pow(10.,state.decade + (period ? -6 : i == 1 || i == 2 ? -1 : 0));
+            const double step = std::pow(10.,state.decade + (sweep ? (duration ? -3 : 0) : period ? -6 : i == 1 || i == 2 ? -1 : 0));
             const bool overDial = ui.hovered(dial) && dist(in.mouse,center)<=63*s;
             if (overDial && in.pressed) {
                 state.turning = true;
@@ -328,10 +382,24 @@ void App::openGenerator(int pid) {
         if (ui.button("gen.keypad",box(516,382,106,48),zh ? "数字键盘" : "Keypad",BTN_NORMAL,state.keypad,!state.keypad))
             state.keypad=true;
         if (ui.button("gen.sim",box(630,382,174,48),tr(simOn ? "tb.stop" : "tb.simulate"),BTN_PRIMARY)) toggleSim();
-        if (rateMode)
+        if (ui.button("gen.sweep",box(708,440,96,36),"Sweep",BTN_NORMAL,sweep,!state.keypad)) {
+            state.parameter = state.decade = 0;
+            setPartProp(pid,"sweep"+n,sweep ? "Off" : "Linear");
+        }
+        if (sweep) {
+            if (ui.button("gen.type",box(516,440,90,36),signal.logarithmic ? "Log" : "Linear",BTN_NORMAL,false,!state.keypad)) {
+                Props update{{"sweep"+n,signal.logarithmic ? "Linear" : "Log"}};
+                if (signal.upDown) update["sweepDir"+n] = "Up";
+                setPartProps(pid,update);
+            }
+            if (ui.button("gen.dir",box(612,440,90,36),signal.upDown ? "Up/Down" : signal.down ? "Down" : "Up",BTN_NORMAL,false,!state.keypad))
+                setPartProp(pid,"sweepDir"+n,signal.down ? (signal.logarithmic ? "Up" : "UpDown") : signal.upDown ? "Up" : "Down");
+            text(14,458,zh ? "内部触发 / 再按起止频率键，切换中心频率与跨度。" :
+                 "Internal / Press a frequency key again for Mid Freq and Span.",13,ui.th.textDim);
+        } else if (rateMode)
             text(14,458,(zh ? "采样率 / 频率   " : "SRate / Frequency   ")+formatSI(signal.hz*signal.points.size(),"Sa/s")+
                  " = "+formatSI(signal.hz,"Hz")+" × "+std::to_string(signal.points.size()),13,ui.th.textDim);
         else text(14,458,zh ? "再按频率键切换周期，再按幅值或偏置键切换高低电平。长按输出键 2 秒切换高阻和 50 Ω 标定。" :
-             "Press Frequency again for period, Amplitude or Offset for levels. Hold Output 2 s for HiZ / 50 Ω.",13,ui.th.textDim);
+             "Repeat Frequency for period or Amplitude for levels. Hold Output 2 s for HiZ / 50 Ω.",13,ui.th.textDim);
     });
 }

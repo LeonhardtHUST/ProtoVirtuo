@@ -389,6 +389,13 @@
       "item_kinds": [],
       "params": [
         {
+          "key": "mains",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "On"
+        },
+        {
           "key": "output",
           "kind": "choice",
           "unit": "",
@@ -575,6 +582,48 @@
           "fallback": "Rising"
         },
         {
+          "key": "bw1",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Full"
+        },
+        {
+          "key": "bw2",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Full"
+        },
+        {
+          "key": "invert1",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Off"
+        },
+        {
+          "key": "invert2",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Off"
+        },
+        {
+          "key": "fine1",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Coarse"
+        },
+        {
+          "key": "fine2",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Coarse"
+        },
+        {
           "key": "couple1",
           "kind": "choice",
           "unit": "",
@@ -664,6 +713,47 @@
           "fallback": "Off"
         },
         {
+          "key": "sweep1",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Off"
+        },
+        {
+          "key": "sweepDir1",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Up"
+        },
+        {
+          "key": "sweepStart1",
+          "kind": "si_number",
+          "unit": "Hz",
+          "property": true,
+          "fallback": "500",
+          "min": 0.000001,
+          "max": 30000000
+        },
+        {
+          "key": "sweepStop1",
+          "kind": "si_number",
+          "unit": "Hz",
+          "property": true,
+          "fallback": "1500",
+          "min": 0.000001,
+          "max": 30000000
+        },
+        {
+          "key": "sweepTime1",
+          "kind": "si_number",
+          "unit": "s",
+          "property": true,
+          "fallback": "1",
+          "min": 0.001,
+          "max": 500
+        },
+        {
           "key": "wave1",
           "kind": "choice",
           "unit": "",
@@ -728,6 +818,47 @@
           "unit": "",
           "property": true,
           "fallback": "Off"
+        },
+        {
+          "key": "sweep2",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Off"
+        },
+        {
+          "key": "sweepDir2",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Up"
+        },
+        {
+          "key": "sweepStart2",
+          "kind": "si_number",
+          "unit": "Hz",
+          "property": true,
+          "fallback": "500",
+          "min": 0.000001,
+          "max": 30000000
+        },
+        {
+          "key": "sweepStop2",
+          "kind": "si_number",
+          "unit": "Hz",
+          "property": true,
+          "fallback": "1500",
+          "min": 0.000001,
+          "max": 30000000
+        },
+        {
+          "key": "sweepTime2",
+          "kind": "si_number",
+          "unit": "s",
+          "property": true,
+          "fallback": "1",
+          "min": 0.001,
+          "max": 500
         },
         {
           "key": "wave2",

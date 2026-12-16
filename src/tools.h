@@ -60,6 +60,7 @@ struct SimResult {
         TriggerState trigger = TriggerState::Armed;
         bool peak = false;
         int averageCount = 0, averageTarget = 0;
+        std::array<double,2> noiseRms{};
         double noisePercent = 0; // RMS as a percentage of one vertical division
     };
     std::map<int, ScopeStatus> scopeStatus;

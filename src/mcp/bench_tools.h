@@ -3,6 +3,8 @@
 #pragma once
 
 #include "bench.h"
+#include "scope_analysis.h"
+#include "scope_spectrum.h"
 #include "connectivity_graph.h"
 #include "tools.h"
 #include <functional>
@@ -85,7 +87,7 @@ public:
         return out;
     }
 
-    Json read(const Document& doc, const PartInst& p, int offset, int limit) const {
+    Json read(const Document& doc, const PartInst& p, int offset, int limit, const Json& args) const {
         Json out = Json::object();
         out.set("live", live());
         out.set("part", p.id);
@@ -127,7 +129,7 @@ public:
         out.set("total", total);
         auto slice = [&](const std::vector<float>& source) {
             Json points = Json::array();
-            for (int i=offset; i<total && i-offset<limit; ++i) points.push(source[(size_t)i]);
+            for (int i=offset; i<(int)source.size() && i-offset<limit; ++i) points.push(source[(size_t)i]);
             return points;
         };
         out.set("x", slice(x->second));
@@ -146,6 +148,51 @@ public:
             channels.set(k ? "CH2":"CH1",channel);
         }
         out.set("channels",channels);
+        if (args.has("analysis")) {
+            Json data = Json::object();
+            auto op = args["analysis"].str();
+            data.set("type",op);
+            const int k = args["source"].str()=="CH2";
+            const auto& y = trace->second[k];
+            const double span = 10*bench::timeDiv(props);
+            auto put = [&](const char* name,double value) {
+                if (std::isfinite(value)) data.set(name,value);
+            };
+            if (op=="FFT") {
+                auto window = args["window"].str("Hanning");
+                auto f = bench::spectrum(x->second,y,span,window);
+                data.set("window",window);
+                data.set("total",int(f.db.size()));
+                if (f.count) {
+                    data.set("binHz",f.binHz);
+                    data.set("sampleRateHz",f.rate);
+                    data.set("inputPoints",f.count);
+                    data.set("peakHz",f.peak*f.binHz);
+                    data.set("peakDbV",f.db[f.peak]);
+                    data.set("dbV",slice(f.db));
+                }
+            } else if (op=="Time" || op=="Amplitude") {
+                bool time = op=="Time";
+                auto c = bench::cursors(x->second,y,span,bench::delay(props),
+                    args["cursor1"].num(time?.25:-1.),args["cursor2"].num(time?.75:1.),time);
+                put("t1Seconds",c.t1); put("t2Seconds",c.t2); put("deltaSeconds",c.dt);
+                put("reciprocalHz",c.hz); put("v1",c.v1); put("v2",c.v2); put("deltaV",c.dv);
+                put("meanV",c.mean); put("rmsV",c.rms);
+            } else if (op=="Measure") {
+                double noise = status==r->scopeStatus.end()?0:status->second.noiseRms[k];
+                auto m = bench::measureTrace(x->second,y,span,noise);
+                put("rmsV",m.rms); put("areaVs",m.area); put("periodSeconds",m.period);
+                put("riseSeconds",m.rise); put("fallSeconds",m.fall); put("dutyPercent",m.duty);
+                put("positiveWidthSeconds",m.positiveWidth); put("negativeWidthSeconds",m.negativeWidth);
+                put("cycleRmsV",m.cycleRms); put("cycleMeanV",m.cycleMean);
+            } else {
+                auto math = status!=r->scopeStatus.end() && status->second.peak ?
+                    std::vector<float>{} : bench::mathTrace(trace->second,op);
+                data.set("unit",op=="CH1*CH2"?"VV":"V");
+                data.set("values",slice(math));
+            }
+            out.set("analysis",data);
+        }
         return out;
     }
 };
