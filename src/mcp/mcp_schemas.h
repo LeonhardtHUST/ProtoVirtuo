@@ -1094,6 +1094,7 @@ inline const std::vector<ToolSpec>& allToolSpecs() {
             "Force triggers an armed scope. In standalone mode, use step to advance without rearming. "
             "In a GUI, poll read_scope instead. No settings are changed.",
             objectSchema({{"part",part},{"action",enumProp("string","Acquisition control",{"run","single","stop","force","step"})},
+                          {"noisePercent",prop("integer","Standalone run/single only. Sets all scopes in this session. RMS percent of one vertical division, 0 (default, off) to 5.")},
                           {"seconds",prop("number","Standalone advance, >0 to 2 seconds. Omit for GUI and stop.")}},{"part","action"}),
             strictOutput({{"part",prop("integer","Scope id")},{"live",prop("boolean","GUI clock")},
                           {"state",prop("string","Acquisition state")},{"advancedSeconds",prop("number","Actual advance")},
@@ -1106,6 +1107,7 @@ inline const std::vector<ToolSpec>& allToolSpecs() {
                           {"limit",prop("integer","0 for readings only, default 256, maximum 4096")}},{"part"}),
             strictOutput({{"part",prop("integer","Scope id")},{"live",prop("boolean","GUI clock")},
                           {"state",prop("string","idle, run, stop or single")},{"trigger",prop("string","Trigger status")},
+                          {"noisePercent",prop("integer","Recorded RMS noise in percent of one vertical division, 0 if disabled")},
                           {"delaySeconds",prop("number","Horizontal offset of screen center from trigger")},
                           {"averageCount",prop("integer","Completed acquisitions in the average")},
                           {"averageTarget",prop("integer","Acquisitions per average")},

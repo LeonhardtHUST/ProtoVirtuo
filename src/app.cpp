@@ -80,6 +80,8 @@ bool App::init(int argc, char** argv) {
     settingsInit();
     preferCtrlForParts = settingsGet("selection.modifier", "ctrl_parts") != "ctrl_pins";
     loadUIFontSize();
+    simulator.scopeNoiseEnabled = settingsBool("oscilloscope.noise_enabled");
+    simulator.scopeNoisePercent = (int)std::clamp(settingsGetInt("oscilloscope.noise_percent",2),1LL,5LL);
     // Translations before anything draws: the stored choice wins, otherwise the OS
     // locale picks the language. --lang overrides both for screenshots and tests.
     i18n::init(!startupLanguage.empty() ? startupLanguage : settingsGet("language"));

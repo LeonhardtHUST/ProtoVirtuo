@@ -9,6 +9,7 @@
 // simulated too (see docs/FILE_FORMAT.md).
 #include <array>
 #include <memory>
+#include <random>
 #include <set>
 #include <cmath>
 #include <cstdio>
@@ -252,6 +253,13 @@ double ledForwardVoltage(const std::string& color) { return ledVf(color); }
 // ---------------------------------------------------------------------------
 
 struct Simulator::Impl {
+    // A private, reproducible stream. Two uniforms give triangular noise
+    // with unit RMS and a hard bound of sqrt(6) standard deviations.
+    std::minstd_rand noise;
+    double randomSample() {
+        double first = noise();
+        return (first-noise()) * (std::sqrt(6.) / (noise.max()-noise.min()));
+    }
     struct PState {
         struct Sample { double t; std::array<float,2> v; };
         struct Interval {
@@ -281,6 +289,8 @@ struct Simulator::Impl {
         std::array<std::string,2> coupling;
         bool peak = false, scan = false, normal = false, singleComplete = false;
         int averageCount = 0, averageTarget = 0;
+        int noisePercent = 0;
+        std::array<double,2> noiseRms{};
 
         // Average independent sweeps, not successive simulation frames. The
         // trigger can land between solver samples and dt may vary each frame.
@@ -564,6 +574,15 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                 double delay = scan || scope.source<0 ? 0 : bench::delay(props);
                 std::string when = p->prop("triggerType")=="Pulse" ? p->prop("pulseWhen") : "";
                 double width = when.empty() ? 0 : bench::pulseWidth(props);
+                int noise = scopeNoiseEnabled ? std::clamp(scopeNoisePercent,1,5) : 0;
+                std::array<double,2> rms{};
+                for (int k=0;k<2;++k)
+                    if (noise && scope.coupling[k]!="GND") rms[k] = .01*noise*bench::voltsDiv(props,k);
+                // Never mix settings within a record, including rolling peak
+                // intervals and multi-sweep averages. STOP retains its samples.
+                if (rms!=ps.noiseRms) ps.clearRecord();
+                ps.noisePercent = noise;
+                ps.noiseRms = rms;
                 if (delay!=ps.delay || when!=ps.when || width!=ps.width ||
                     count != ps.averageTarget || span != ps.recordSpan || ps.coupling != scope.coupling || ps.peak != peak ||
                     ps.scan != scan || ps.normal != normal) ps.clearRecord();
@@ -1454,7 +1473,12 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                 // Measure on solver samples before display decimation. Neither
                 // the signal generator nor its nominal frequency is consulted.
                 std::array<float,2> v{(float)ps.D(4),(float)ps.D(5)};
+                // Keep the trigger and recent solver samples free of noise.
+                // Add input noise only to acquired samples, before peak/average
+                // processing. Rendering and MCP readback consume the same record.
                 sweep.recent.push_back({t,v});
+                for (int k=0;k<2;++k)
+                    if (ps.noiseRms[k]>0) v[k] += float(ps.noiseRms[k]*impl_->randomSample());
                 while (sweep.recent.size()>2500 || t-sweep.recent.front().t>span) sweep.recent.pop_front();
                 if (h.empty()) ps.origin = t;
                 // Anchor intervals to the sweep clock so rounding up to a
@@ -1692,6 +1716,7 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
             using Trigger = SimResult::TriggerState;
             auto& status = res.scopeStatus[p.id];
             status.peak = ps.peak;
+            status.noisePercent = ps.noisePercent;
             status.averageCount = ps.averageCount;
             status.averageTarget = ps.averageTarget;
             if (ps.mode==Acquisition::Stop) status.trigger = ps.singleComplete ? Trigger::Complete : Trigger::Stop;
@@ -1761,7 +1786,8 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
             for (int k=0;k<2;++k) if (connected[k]) {
                 auto& r = readings[k];
                 r.mean /= duration;
-                if (limited || r.high-r.low<1e-6) continue;
+                // Pure DC plus bounded noise cannot span five RMS amplitudes.
+                if (limited || r.high-r.low<std::max(1e-6,5*ps.noiseRms[k])) continue;
                 double mid = (r.low+r.high)/2;
                 // Slow signals may span more than the raw buffer. Only
                 // fall back to the long record when intervals resolve them.

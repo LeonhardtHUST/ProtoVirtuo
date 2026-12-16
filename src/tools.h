@@ -60,6 +60,7 @@ struct SimResult {
         TriggerState trigger = TriggerState::Armed;
         bool peak = false;
         int averageCount = 0, averageTarget = 0;
+        int noisePercent = 0; // RMS as a percentage of one vertical division
     };
     std::map<int, ScopeStatus> scopeStatus;
     std::map<int, std::string> meterText;     // multimeter display
@@ -94,6 +95,9 @@ public:
     Simulator& operator=(const Simulator&) = delete;
     void reset();
     enum class Acquisition { Run, Stop, Single };
+    // Per simulation session, never a property of the circuit.
+    bool scopeNoiseEnabled = false;
+    int scopeNoisePercent = 2;
     void acquire(int partId, Acquisition mode);
     Acquisition acquisition(int partId) const;
     void forceTrigger(int partId);

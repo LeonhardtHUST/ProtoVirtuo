@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import statistics
 import sys
 import tempfile
 import time
@@ -144,11 +145,27 @@ def standalone(exe, root):
         osc = parts["tbs1052b"]["id"]
         assert call("read_scope", part=osc)["state"] == "idle"
         call("control_scope", part=osc, action="run")
+        call("control_scope", part=osc, action="step", noisePercent=2, error=True)
         call("control_scope", part=osc, action="stop")
         trace = call("read_scope", part=osc, limit=8)
         assert_trace(trace)
         assert trace["state"] == "stop"
         assert call("read_scope", part=osc, offset=4, limit=4)["x"] == trace["x"][4:]
+        assert trace["noisePercent"] == 0
+        for level in (1, 5, 0):
+            call("control_scope", part=osc, action="run", seconds=.005, noisePercent=level)
+            record = call("read_scope", part=osc, limit=4096)
+            dc = record["channels"]["CH2"]
+            assert record["noisePercent"] == level and "frequencyHz" not in dc
+            sigma = statistics.pstdev(dc["volts"])
+            assert abs(sigma-level*.01) < max(.00001, level*.002), (level, sigma)
+            call("control_scope", part=osc, action="step", seconds=.005)
+            call("control_scope", part=osc, action="stop")
+            frozen = call("read_scope", part=osc, limit=4096)["channels"]["CH2"]
+            if level:
+                assert dc["volts"][:32] != frozen["volts"][:32], level
+            assert frozen == call("read_scope", part=osc, limit=4096)["channels"]["CH2"]
+        call("control_scope", part=osc, action="run", noisePercent=6, error=True)
         call("read_scope", part=osc, limit=4097, error=True)
         call("control_scope", part="PS1", action="run", error=True)
         call("set_part_properties", part=osc, properties={"acquire":"Average", "averages":"4"})
@@ -159,6 +176,10 @@ def standalone(exe, root):
         averaged = call("read_scope", part=osc, limit=8)
         assert averaged["acquire"]=="Average" and averaged["averageCount"]==4, averaged
         assert_trace(averaged)
+        call("control_scope", part=osc, action="single", seconds=.02, noisePercent=5)
+        filtered = call("read_scope", part=osc, limit=4096)
+        assert filtered["averageCount"] == 4 and filtered["noisePercent"] == 5
+        assert .008 < statistics.pstdev(filtered["channels"]["CH2"]["volts"]) < .032
         call("set_part_properties", part=osc, properties={"acquire":"Sample", "trigger": "CH2", "level": "9V"})
         assert call("read_scope", part=osc)["total"] == 0
         assert call("control_scope", part=osc, action="single")["state"] == "single"

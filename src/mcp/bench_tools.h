@@ -48,7 +48,7 @@ public:
 
     // The GUI owns its clock. Standalone callers advance an explicit duration
     // in solver-limited slices and can continue the same record with "step".
-    Json control(const Document& doc, int id, const std::string& action, double seconds) {
+    Json control(const Document& doc, int id, const std::string& action, double seconds, int noisePercent) {
         if (live()) {
             if (!*liveOn_) start_();
         } else if (!frame(doc)) {
@@ -56,6 +56,10 @@ public:
             result_ = {};
             epoch_ = doc.epoch();
             revision_ = doc.revision;
+        }
+        if (!live() && (action=="run" || action=="single")) {
+            standalone_.scopeNoiseEnabled = noisePercent>0;
+            standalone_.scopeNoisePercent = noisePercent;
         }
         using Mode = Simulator::Acquisition;
         if (action == "run") simulator_->acquire(id, Mode::Run);
@@ -108,6 +112,7 @@ public:
                 case State::Complete: trigger = "complete"; break;
             }
             out.set("trigger", trigger);
+            out.set("noisePercent", status->second.noisePercent);
             if (status->second.averageTarget) {
                 out.set("acquire", "Average");
                 out.set("averageCount", status->second.averageCount);

@@ -181,6 +181,8 @@ void App::openSettingsSheet() {
         bool addBendBound = binds.chord[(int)Action::AddBend].bound();
         float appearanceH = 30 * s + settingRowHeight(tr("settings.font_size"), pairedWidth) + 6 * s +
                             noteHeight("settings.font_size.note") + rowH + 12 * s;
+        float scopeH = 30*s + rowH + settingRowHeight(tr("settings.scope.strength"), pairedWidth) +
+                       6*s + noteHeight("settings.scope.note") + 12*s;
         float selectionH = 30 * s + settingRowHeight(tr("settings.selection.modifier"), pairedWidth) + 6 * s +
                            noteHeight("settings.selection.note") + 12 * s;
         float keyboardH = 30 * s + 8 * s + rowH + 16 * s;
@@ -194,7 +196,7 @@ void App::openSettingsSheet() {
                        noteHeight("settings.saved_hint") + 8 * s;
         // Entry point to the resource manager and the canvas assembly capture.
         float resourcesH = 34 * s;
-        float contentH = resourcesH + 10 * s + appearanceH + selectionH + keyboardH + mouseH;
+        float contentH = resourcesH + 10 * s + appearanceH + scopeH + selectionH + keyboardH + mouseH;
         float oy = ui.beginScroll("settings-body", body, contentH);
         float y = body.y + oy;
         if (ui.button("settings-open-resources", Rect(x, y, w, resourcesH), tr("settings.resources_open"),
@@ -238,6 +240,24 @@ void App::openSettingsSheet() {
         if (ui.checkbox("reduce-motion", Rect(x, y, w, rowH), tr("settings.reduce_motion"), ui.reduceMotion) && !scratchSession)
             settingsSetBool("appearance.reduce_motion", ui.reduceMotion);
         y += rowH + 8 * s;
+
+        heading(tr("settings.section.scope"));
+        if (ui.checkbox("scope-noise", Rect(x,y,w,rowH), tr("settings.scope.noise"), simulator.scopeNoiseEnabled) && !scratchSession)
+            settingsSetBool("oscilloscope.noise_enabled", simulator.scopeNoiseEnabled);
+        y += rowH;
+        Rect noise = settingRow(tr("settings.scope.strength"), pairedWidth);
+        auto& strength = simulator.scopeNoisePercent;
+        float stepW = std::min(44*s, noise.w*.27f);
+        int delta = 0;
+        if (ui.button("scope-less", {noise.x,noise.y,stepW,noise.h}, "−", BTN_NORMAL,false,strength>1)) delta = -1;
+        if (ui.button("scope-more", {noise.r()-stepW,noise.y,stepW,noise.h}, "+", BTN_NORMAL,false,strength<5)) delta = 1;
+        if (delta) {
+            strength = std::clamp(strength+delta,1,5);
+            if (!scratchSession) settingsSetInt("oscilloscope.noise_percent",strength);
+        }
+        g.text(noise.center(),std::to_string(strength)+"% RMS",13*s,th.text,1);
+        y += 6*s;
+        y += ui.wrappedText(Rect(x,y,w,0),tr("settings.scope.note"),th.textDim,12*s) + 12*s;
 
         // ---- selection modifiers ----
         heading(tr("settings.section.selection"));
