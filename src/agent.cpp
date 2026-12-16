@@ -267,6 +267,7 @@ void App::ensureAgentBridge() {
             SDL_Log("document operations: %s", st.operations->ledgerLoadError().c_str());
     }
     st.session = std::make_unique<McpSession>(&doc);
+    st.session->bindBench(simulator, sim, simOn, simRev, [this]() { toggleSim(); });
     st.session->beforeEdit = [this]() { checkpoint(); };
     st.session->afterEdit = [this]() {
         doc.syncWireEnds();

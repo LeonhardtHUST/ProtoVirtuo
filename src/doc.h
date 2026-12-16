@@ -79,6 +79,7 @@ struct WireEnd {
     int part = -1;  // part id the end is attached to (-1 = free)
     int pin = -1;   // pin index on that part
     int junction = 0;
+    int attachmentOrder = 0; // per terminal, 0 for files predating attachment history
     bool attached() const { return part >= 0 && pin >= 0; }
     bool free() const { return !attached() && junction == 0; }
 };
@@ -95,6 +96,7 @@ struct Wire {
     int layer = TOP;        // PCB only
     bool autorouted = false;
     bool tidy = false;      // laid out by the tidy router: re-tidied when its parts move
+    bool freehand = false;  // BB/SCH only, pts stores the sampled path
 };
 
 // Default note text size in world units (the note is drawn at textSize * zoom).

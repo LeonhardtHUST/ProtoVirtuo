@@ -4,6 +4,7 @@
 #include <cstdlib>
 
 #include "app.h"
+#include "wire_path.h"
 #include "colorcode.h"
 #include "i18n.h"
 #include "logo.h"
@@ -183,6 +184,7 @@ std::vector<MenuItem> App::viewMenu() {
         MenuItem::sep(),
         item(tr("menu.view.zoom_in"), [this]() { zoomAt(1.25f, rCanvas.center()); }, "+"),
         item(tr("menu.view.zoom_out"), [this]() { zoomAt(0.8f, rCanvas.center()); }, "−"),
+        item(tr("tip.rotate_view"), [this]() { rotateViewLeft(); }),
         item(tr("menu.view.fit"), [this]() { fitView(view, rCanvas); }, "0"),
         MenuItem::sep(),
         item(tr("menu.view.show_grid"), [this]() { showGrid = !showGrid; }, "", true, showGrid),
@@ -208,6 +210,11 @@ std::vector<MenuItem> App::routingMenu() {
         widths.push_back(item(tr(widthKeys[i]), [this, v]() { doc.rules.traceWidth = v; changed(); }, "", true, std::fabs(doc.rules.traceWidth - v) < 0.1f));
     }
     return {
+        item(tr("wire.freehand"), [this]() {
+            bool enable = !drawFreehand;
+            setTool(TOOL_SELECT);
+            drawFreehand = enable;
+        }, "Alt + Drag", !readOnly && supportsFreehand(view), drawFreehand),
         item(tr("menu.routing.tidy"), [this]() { tidyCommand(); }, "T"),
         item(tr("menu.routing.tidy_auto"), [this]() { autoTidy = !autoTidy; }, "", true, autoTidy),
         MenuItem::sep(),
@@ -279,22 +286,27 @@ void App::drawTopBar() {
     // view tabs (segmented control)
     const char* fullKeys[] = {"view.breadboard", "view.schematic", "view.pcb"};
     const char* shortKeys[] = {"tab.bread", "tab.schem", "view.pcb"};
-    float rightW = compact ? 2 * h + 8 * s : 2 * h + 230 * s;
-    float avail = r.r() - rightW - x - 8 * s;
     const int tabs = doc.multiView ? NUM_VIEWS : 1;
-    float tabW = std::min(130 * s, avail / tabs);
-    bool useShort = tabW < 98 * s;
-    float tx = compact ? x + std::max(0.f, (avail - tabW * tabs) / 2) : std::max(x + 12 * s, r.center().x - tabW * tabs / 2);
-    if (!compact && tx + tabW * tabs > r.r() - rightW) tx = x + 12 * s;
-    Rect seg(tx - 3 * s, y - 2 * s, tabW * tabs + 6 * s, h + 4 * s);
-    g.fillRoundRect(seg, 9 * s, rgba(214, 214, 218));
-    if (!doc.multiView) ui.tooltip(seg, tr("toast.multi_view"));
-    for (int v = 0; v < tabs; v++) {
-        Rect b(tx + tabW * v, y + 1 * s, tabW, h - 2 * s);
-        bool selected = view == v;
-        if (selected) g.fillRoundRect(b, 7 * s, rgba(255, 255, 255));
-        if (ui.button(std::string("tab") + viewKey(v), b, "", BTN_FLAT)) setView(v);
-        g.text(b.center(), tr(useShort ? shortKeys[v] : fullKeys[v]), 14 * s, selected ? ui.th.text : ui.th.textDim, 1);
+    // Reserve undo/redo first. The title yields space before view controls.
+    float avail = std::max(0.f,r.r()-x-108*s);
+    float tabW = std::min(128*s,avail/tabs);
+    bool useShort = tabW < 98*s;
+    float tx = x+10*s+std::clamp(r.center().x-x-10*s-tabW*tabs/2,0.f,std::max(0.f,avail-tabW*tabs));
+    Rect seg(tx-3*s,y,tabW*tabs+6*s,h);
+    if (doc.multiView) g.fillRoundRect(seg,10*s,ui.th.border);
+    else ui.tooltip(seg,tr("toast.multi_view"));
+    for (int v=0;v<tabs;v++) {
+        Rect b(tx+tabW*v,y+3*s,tabW,h-6*s);
+        bool selected = view==v;
+        auto id = std::string("tab")+viewKey(v);
+        if (doc.multiView) {
+            if (ui.button(id,b,"",BTN_FLAT)) setView(v);
+            float selectedAmount = ui.transition(id+"-active",selected);
+            if (selected || selectedAmount>0)
+                g.fillRoundRect(b,7*s,withAlpha(ui.th.button,selected ? 255 : (int)(195*selectedAmount)));
+        }
+        auto name = tr(useShort ? shortKeys[v] : fullKeys[v]);
+        g.text(b.center(),g.ellipsize(name,14*s,b.w-4*s),14*s,selected ? ui.th.text : ui.th.textDim,1);
     }
     // right side: title + undo/redo
     float rx = r.r() - 8 * s;
@@ -303,10 +315,14 @@ void App::drawTopBar() {
     if (ui.iconButton("redo", redoR, "redo", "", false, !redoStack.empty(), tr("tip.redo"))) redo();
     if (ui.iconButton("undo", undoR, "undo", "", false, !undoStack.empty(), tr("tip.undo"))) undo();
     if (!compact) {
-        std::string t = doc.title + (dirty() ? " •" : "");
-        float maxW = 210 * s;
-        t = g.ellipsize(t, 13.5f * s, maxW);
-        g.text({undoR.x - 10 * s, r.center().y}, t, 13.5f * s, ui.th.textDim, 2);
+        float right = undoR.x-16*s;
+        float maxW = std::min(210*s,right-seg.r()-12*s);
+        if (maxW>24*s) {
+            auto title = g.ellipsize(doc.title,14*s,maxW);
+            g.text({right,r.center().y},title,14*s,ui.th.textDim,2);
+            if (title!=doc.title) ui.tooltip({right-maxW,y,maxW,h},doc.title);
+        }
+        if (dirty()) g.fillCircle({right+8*s,r.center().y},3*s,ui.th.accent);
     }
 }
 
@@ -321,8 +337,8 @@ void App::drawPartsBin(Rect r) {
     customEntries = customPartEntries();
     g.fillRect(r, ui.th.panel);
     g.fillRect({r.x, r.y, std::max(1.f, s), r.h}, ui.th.border);
-    float pad = 10 * s;
-    float y = r.y + pad;
+    float pad = 12*s;
+    float y = r.y+10*s;
     if (compact) {
         g.text({r.x + pad + 2 * s, y + 11 * s}, tr("tb.parts"), 16 * s, ui.th.text, 0);
         Rect cb(r.r() - 40 * s, y - 4 * s, 32 * s, 32 * s);
@@ -395,16 +411,17 @@ void App::drawPartsBin(Rect r) {
     for (size_t k = 0; k < shown.size(); k++) {
         int idx = shown[k];
         const LibEntry& e = entryAt((size_t)idx);
-        Rect cell(area.x + pad + (float)(k % cols) * cellW, area.y + oy + (float)(k / cols) * cellH, cellW - 4 * s, cellH - 4 * s);
+        Rect cell(area.x + pad + 2*s + (float)(k % cols) * cellW, area.y + oy + (float)(k / cols) * cellH, cellW - 4 * s, cellH - 4 * s);
         if (cell.b() < area.y || cell.y > area.b()) continue;
         std::string id = "bin" + std::to_string(idx);
         bool clicked = ui.button(id, cell, "", BTN_FLAT);
         PartDefPtr def = getPartDef(e.type, e.props);
         Rect ir(cell.x + 10 * s, cell.y + 6 * s, cell.w - 20 * s, cell.h - 44 * s);
         if (def) drawPartIcon(def, ir);
-        auto lines = wrapText(g, entryTitle(e), 11.5f * s, cell.w - 6 * s);
-        for (size_t li = 0; li < lines.size() && li < 2; li++)
-            g.text({cell.center().x, cell.b() - 30 * s + (float)li * 14 * s}, lines[li], 11.5f * s, ui.th.text, 1);
+        auto lines = wrapText(g,entryTitle(e),12*s,cell.w-8*s);
+        if (lines.size()>2) lines[1] = g.ellipsize(lines[1]+"…",12*s,cell.w-8*s);
+        for (size_t li=0; li<lines.size() && li<2; ++li)
+            g.text({cell.center().x,cell.b()-29*s+li*15*s},lines[li],12*s,ui.th.text,1);
         ui.tooltip(cell, def ? partTitle(*def) + " — " + partDesc(*def) : entryTitle(e));
         // right-click a part: inspect, export or (for an installed model) delete it
         if (in.rightPressed && cell.contains(in.mouse) && !ui.blocking()) {
@@ -478,10 +495,13 @@ void App::drawInspector(Rect r) {
         g.text({x, y + 9 * s}, t, 12 * s, ui.th.textDim, 0);
         y += 22 * s;
     };
+    float lw = std::min(110*s,w*.38f);
     auto label = [&](const std::string& t) {
-        g.text({x, y + rowH / 2}, t, 13 * s, ui.th.textDim, 0);
+        float height = rowH-4*s;
+        auto shown = g.ellipsize(t,13*s,lw-8*s);
+        g.text({x,y+height/2},shown,13*s,ui.th.textDim,0);
+        if (shown!=t) ui.tooltip({x,y,lw,height},t);
     };
-    float lw = std::min(110 * s, w * 0.38f);
 
     size_t nsel = selParts.size() + selWires.size() + selNotes.size() + selAnnos.size();
     if (nsel == 1 && selParts.size() == 1) {
@@ -492,8 +512,12 @@ void App::drawInspector(Rect r) {
             g.fillRoundRect(icon, 8 * s, rgba(255, 255, 255));
             g.strokeRoundRect(icon, 8 * s, std::max(1.f, s), ui.th.border);
             drawPartIcon(p->def, icon.inset(6 * s));
-            g.text({x + 84 * s, y + 18 * s}, partTitle(*p->def), 16 * s, ui.th.text, 0);
-            g.text({x + 84 * s, y + 42 * s}, p->label + "  ·  " + partCategory(*p->def), 12.5f * s, ui.th.textDim, 0);
+            Rect info(x+84*s,y,w-84*s,72*s);
+            auto title = partTitle(*p->def);
+            auto details = p->label + " / " + partCategory(*p->def);
+            g.text({info.x,y+24*s},g.ellipsize(title,16*s,info.w),16*s,ui.th.text,0);
+            g.text({info.x,y+48*s},g.ellipsize(details,13*s,info.w),13*s,ui.th.textDim,0);
+            ui.tooltip(info,title+"\n"+details);
             y += 82 * s;
             if (p->benchInstrument() && !readOnly) {
                 if (ui.button("instrument-panel", Rect(x,y,w,rowH), tr("bench.panel"), BTN_PRIMARY))
@@ -605,7 +629,7 @@ void App::drawInspector(Rect r) {
             size_t bends = wr->pts.size() >= 2 ? wr->pts.size() - 2 : 0;
             ensureConn();
             y += ui.wrappedText(Rect(x, y, w, 0),
-                                trf("insp.msg.length", {num(length * 0.0254, 1), trn("insp.msg.bends", (long long)bends), conn.netName(conn.wireNet(wid))}),
+                                trf("insp.msg.length", {num(length * 0.0254, 1), wr->freehand ? tr("wire.freehand") : trn("insp.msg.bends", (long long)bends), conn.netName(conn.wireNet(wid))}),
                                 ui.th.textDim, 12.5f * s) + 6 * s;
             for (int e = 0; e < 2; e++) {
                 const WireEnd& end = wr->ends[e];
@@ -616,6 +640,24 @@ void App::drawInspector(Rect r) {
                 } else t += tr("insp.msg.not_attached");
                 g.text({x, y + 9 * s}, t, 12.5f * s, end.attached() ? ui.th.text : ui.th.danger, 0, FONT_MONO);
                 y += 20 * s;
+            }
+            if (supportsFreehand(wr->view)) {
+                y += 6*s;
+                float bw = (w - 6*s) / 2;
+                for (bool free : {false, true}) {
+                    const char* key = free ? "wire.freehand" : "wire.regular";
+                    Rect b(x + (free ? bw+6*s : 0), y, bw, rowH);
+                    if (ui.button(key, b, tr(key), BTN_NORMAL, wr->freehand == free) && wr->freehand != free) {
+                        Wire next = *wr;
+                        if (setWireFreehand(doc, next, free)) {
+                            checkpoint();
+                            wr = doc.wire(wid);
+                            *wr = std::move(next);
+                            changed();
+                        }
+                    }
+                }
+                y += rowH + 6*s;
             }
             if (wr->view == BB) {
                 heading(tr("insp.heading.color"));
@@ -660,7 +702,11 @@ void App::drawInspector(Rect r) {
             }
             if (ui.button("straight", Rect(x, y, w, rowH), tr("insp.btn.straighten"), BTN_NORMAL)) {
                 checkpoint();
-                if (Wire* ww = doc.wire(wid)) ww->pts = {ww->pts.front(), ww->pts.back()};
+                if (Wire* ww = doc.wire(wid)) {
+                    if (ww->freehand) setWireFreehand(doc, *ww, false);
+                    else ww->pts = {ww->pts.front(), ww->pts.back()};
+                    ww->tidy = false;
+                }
                 changed();
             }
             y += rowH + 6 * s;
@@ -1165,13 +1211,23 @@ void App::drawToolbar() {
 
     // More tools in a view (breadboard wiring, live simulation, return path) must not
     // push the zoom controls off the bar: shrink the buttons when the row gets tight.
-    float bw = compact ? std::min(66 * s, r.w / (float)tools.size())
-                       : std::max(46 * s, std::min(70 * s, (r.w - 250 * s) / (float)tools.size()));
-    float bh = r.h - 8 * s;
-    float x = r.x + (compact ? (r.w - bw * (float)tools.size()) / 2 : 10 * s);
+    const bool twoRows = compact && r.h > 80*s;
+    const int columns = (int)(tools.size() + (twoRows ? 1 : 0))/(twoRows ? 2 : 1);
+    float available = r.w - (compact ? 8 : 236)*s;
+    float bw = std::min(70*s,available/columns);
+    float bh = r.h/(twoRows ? 2 : 1)-8*s;
+    float start = compact ? r.center().x-bw*columns/2 : r.x+10*s;
+    float x = start;
+    int index = 0;
     for (auto& t : tools) {
-        Rect b(x, r.y + 4 * s, bw, bh);
-        if (ui.iconButton(t.id, b, t.icon, t.label, t.sel, t.enabled, t.tip)) {
+        if (index==columns) x = start;
+        float top = r.y + 4*s + (index>=columns ? r.h/2 : 0);
+        if (!compact && (t.id=="t-rot" || t.id=="t-sim" || t.id=="t-layer" || t.id=="t-share"))
+            g.fillRect({x,top+10*s,std::max(1.f,s),bh-20*s},ui.th.border);
+        Rect b(x+2*s,top,bw-4*s,bh);
+        ++index;
+        auto caption = (twoRows || bw<42*s) ? std::string() : t.label;
+        if (ui.iconButton(t.id, b, t.icon, caption, t.sel, t.enabled, t.tip)) {
             if (t.id == "t-share") {
                 std::vector<MenuItem> m = {
                     item(tr("tb.share.save_project"), [this]() { saveAs(); }),
@@ -1202,6 +1258,9 @@ void App::drawToolbar() {
         g.text({zin.x - tw / 2 - 2 * s, r.center().y}, buf, 13 * s, ui.th.textDim, 1, FONT_MONO);
         Rect zout(zin.x - tw - h - 4 * s, y, h, h);
         if (ui.iconButton("z-out", zout, "zoomout", "", false, true, tr("tip.zoom_out"))) zoomAt(0.8f, rCanvas.center());
+        Rect turn(zout.x-h-4*s,y,h,h);
+        if (ui.iconButton("z-turn",turn,"turn-left","",false,true,tr("tip.rotate_view"))) rotateViewLeft();
+        g.fillRect({turn.x-6*s,y+6*s,std::max(1.f,s),h-12*s},ui.th.border);
         // routing status in the middle
         ensureConn();
         RoutingStatus st;
@@ -1215,9 +1274,10 @@ void App::drawToolbar() {
             msg = trf("insp.msg.routing_todo", {std::to_string(st.routedNets), std::to_string(st.nets), std::to_string(st.connectionsToRoute)});
             col = ui.th.danger;
         }
-        float left = x + 10 * s, right = zout.x - 10 * s;
+        if (drawFreehand && supportsFreehand(view)) { msg = tr("wire.freehand") + std::string(" / Esc"); col = ui.th.accent; }
+        float left = x + 10 * s, right = turn.x - 12 * s;
         if (!msg.empty() && right - left > 120 * s) {
-            while (msg.size() > 8 && g.textWidth(msg, 13 * s) > right - left) msg = msg.substr(0, msg.size() - 2);
+            msg = g.ellipsize(msg,13*s,right-left);
             g.text({(left + right) / 2, r.center().y}, msg, 13 * s, col, 1);
         }
     }
@@ -1329,7 +1389,11 @@ void App::drawCanvasOverlay() {
         if (!(drawerParts || drawerInspector || drawerLayers || drawerAI || drawerNets) && !embedMode) {
             g.fillRoundRect(fit, 20 * s, rgba(255, 255, 255, 235));
             g.strokeRoundRect(fit, 20 * s, std::max(1.f, s), ui.th.border);
-            if (ui.iconButton("cfit", fit.inset(4 * s), "fit", "")) fitView(view, rCanvas);
+            Rect turn(fit.x-46*s,fit.y,fit.w,fit.h);
+            g.fillRoundRect(turn,20*s,rgba(255,255,255,235));
+            g.strokeRoundRect(turn,20*s,std::max(1.f,s),ui.th.border);
+            if (ui.iconButton("cturn",turn.inset(3*s),"turn-left","",false,true,tr("tip.rotate_view"))) rotateViewLeft();
+            if (ui.iconButton("cfit",fit.inset(3*s),"fit","",false,true,tr("tip.fit"))) fitView(view,rCanvas);
         }
     }
     drawSelectionBar();

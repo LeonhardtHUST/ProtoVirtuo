@@ -133,7 +133,64 @@ TooltipLayout layoutTooltip(Gfx& g, const std::string& text, Vec2 pointer, Rect 
     return result;
 }
 
+namespace {
+// Geometry stays fixed throughout a transition so the hit target never moves.
+float easeOut(Uint64 elapsed, float duration) {
+    float remaining = 1.f - std::min(1.f, elapsed / duration);
+    return 1.f - remaining * remaining * remaining;
+}
+
+float controlRadius(Rect r, float scale) {
+    return std::min({8 * scale, r.h * .24f, r.w * .32f});
+}
+
+void modalSurface(Gfx& g, Rect r, float s, const Theme& th) {
+    float radius = 16 * s;
+    g.fillRoundRect({r.x - 3*s, r.y + 4*s, r.w + 6*s, r.h + 6*s}, radius + 3*s, rgba(17,32,51,12));
+    g.fillRoundRect({r.x, r.y + 3*s, r.w, r.h}, radius, rgba(17,32,51,24));
+    g.fillRoundRect(r, radius, th.panel);
+    g.strokeRoundRect(r, radius, std::max(1.f,s), th.border);
+}
+}
+
+float UI::transition(const std::string& id, bool on) {
+    if (reduceMotion) return on ? 1.f : 0.f;
+    auto& m = motions_[hashId(id)];
+    float amount = easeOut(now_ - m.changed, m.target ? 125.f : 155.f);
+    float value = m.from + (float(m.target) - m.from) * amount;
+    if (on != m.target) {
+        m.from = value;
+        m.target = on;
+        m.changed = now_;
+    }
+    m.seen = now_;
+    return value;
+}
+
+int UI::wheelSteps(const std::string& id, Rect hit) {
+    if (!in->wheelY || in->down || !hotRect(hit) || !std::isfinite(in->wheelY)) return 0;
+    size_t owner = hashId(id);
+    if (owner != wheelOwner_ || now_ - wheelAt_ > 400 || wheelRemainder_ * in->wheelY < 0)
+        wheelRemainder_ = 0;
+    wheelOwner_ = owner;
+    wheelAt_ = now_;
+    float amount = std::clamp(wheelRemainder_ + in->wheelY, -32.f, 32.f);
+    int ticks = (int)std::trunc(amount);
+    wheelRemainder_ = amount - ticks;
+    in->wheelY = 0;
+    return ticks;
+}
+
 void UI::begin() {
+    now_ = SDL_GetTicks();
+    if (reduceMotion) motions_.clear();
+    if (now_ >= pruneAt_) {
+        for (auto it = motions_.begin(); it != motions_.end();) {
+            if (now_ - it->second.seen > 1000) it = motions_.erase(it);
+            else ++it;
+        }
+        pruneAt_ = now_ + 1000;
+    }
     tip_.clear();
     if (focus_ && in->pressed && !clipStack_.contains(in->mouse)) {
         // handled per-field: pressing outside the focused field commits it
@@ -145,7 +202,8 @@ void UI::begin() {
         if (!inside && !menuJustOpened_) menus_.clear();
     }
     menuJustOpened_ = false;
-    if (!in->down && !in->released) { pressedId_ = 0; scrollDrag_ = false; scrollDragId_ = 0; }
+    routeInstrumentInput();
+    if (!routed_ && !in->down && !in->released) { pressedId_ = 0; scrollDrag_ = false; scrollDragId_ = 0; }
 }
 
 bool UI::overBlocking(Vec2 p) const {
@@ -198,39 +256,51 @@ bool UI::button(const std::string& sid, Rect r, const std::string& lbl, ButtonSt
     if (clicked) pressedId_ = 0;
 
     uint32_t bg = 0, fg = enabled ? th.text : th.textDim, border = 0;
-    float rad = 6 * s;
+    float rad = controlRadius(r, s);
+    float hover = transition("hover/" + sid, hot && !in->touch);
+    float press = transition("press/" + sid, held && enabled);
     switch (st) {
         case BTN_NORMAL:
-            bg = held ? th.buttonDown : hot ? th.buttonHover : th.button;
+            bg = mixColor(mixColor(th.button, th.buttonHover, hover), th.buttonDown, press);
             border = th.border;
             if (selected) { bg = th.buttonDown; border = th.accent; }
             break;
         case BTN_PRIMARY:
-            bg = held ? mixColor(th.accent, rgba(0, 0, 0), 0.2f) : hot ? mixColor(th.accent, rgba(255, 255, 255), 0.1f) : th.accent;
+            bg = mixColor(th.accent, rgba(0, 34, 94), .12f*hover + .25f*press);
             fg = th.accentText;
             break;
         case BTN_FLAT:
         case BTN_TOOL:
-            if (held) bg = th.buttonDown; else if (hot) bg = th.buttonHover;
+            if (hover || press) bg = withAlpha(mixColor(th.buttonHover,th.buttonDown,press),
+                                                (int)(255*std::max(hover,press)));
             if (selected) { bg = th.buttonDown; fg = th.accent; }
             break;
         case BTN_TAB:
-            rad = 7 * s;
-            bg = selected ? th.panel : hot ? rgba(240, 240, 242) : 0;
-            fg = selected ? th.text : th.textDim;
+            bg = selected ? th.button : withAlpha(th.button, (int)(145*hover));
+            fg = selected ? th.accent : th.textDim;
             break;
         case BTN_CHIP:
             rad = r.h / 2;
-            bg = selected ? th.accent : held ? th.buttonDown : hot ? th.buttonHover : th.button;
+            bg = selected ? th.accent : mixColor(mixColor(th.button,th.buttonHover,hover),th.buttonDown,press);
             fg = selected ? th.accentText : th.text;
             border = selected ? 0 : th.border;
             break;
     }
+    if (!enabled) {
+        if (bg) bg = mixColor(bg, th.panel, .55f);
+        fg = th.textDim;
+    }
     if (bg) g->fillRoundRect(r, rad, bg);
     if (border) g->strokeRoundRect(r, rad, std::max(1.f, s), border);
-    if (st == BTN_TAB && selected) g->fillRect({r.x + 10 * s, r.b() - 3 * s, r.w - 20 * s, 3 * s}, th.accent);
-    float px = (st == BTN_CHIP ? 12.5f : 14.f) * s;
-    g->text(r.center(), lbl, px, fg, 1);
+    if (!lbl.empty()) {
+        float px = (st == BTN_CHIP ? 13.f : 14.f)*s;
+        float space = std::max(0.f, r.w - std::min(r.w*.16f, 16*s));
+        // Compact controls keep their full name in the tooltip.
+        if (g->textWidth(lbl,px)>space) px = 12*s;
+        auto visible = g->ellipsize(lbl,px,space);
+        if (visible!=lbl) tooltip(r,lbl);
+        g->text(r.center(), visible, px, fg, 1);
+    }
     return clicked;
 }
 
@@ -241,9 +311,9 @@ bool UI::iconButton(const std::string& sid, Rect r, const std::string& icon, con
         float sz = std::min(r.w, r.h) * 0.62f;
         drawIcon(icon, Rect(r.center().x - sz / 2, r.center().y - sz / 2, sz, sz), col);
     } else {
-        float sz = std::min(r.w * 0.5f, r.h * 0.48f);
+        float sz = std::min(r.w * 0.64f, r.h * 0.46f);
         drawIcon(icon, Rect(r.center().x - sz / 2, r.y + r.h * 0.12f, sz, sz), col);
-        g->text({r.center().x, r.b() - r.h * 0.2f}, lbl, 11.5f * s, col, 1);
+        g->text({r.center().x, r.b() - r.h * 0.22f}, g->ellipsize(lbl, 12*s, r.w-4*s), 12*s, col, 1);
     }
     tooltip(r, tip.empty() ? lbl : tip);
     return c;
@@ -373,7 +443,7 @@ bool UI::textField(const std::string& sid, Rect r, std::string& value, const std
     bool hot = hovered(r);
     bool committed = false;
     float px = 14 * s;
-    Rect inner = r.inset(8 * s);
+    Rect inner(r.x + 10*s, r.y + 4*s, std::max(0.f, r.w - 20*s), std::max(0.f, r.h - 8*s));
 
     bool requested = pendingFocus_ == id;
     if (requested || (!focused && hot && in->pressed && !scrollDrag_)) {
@@ -415,10 +485,10 @@ bool UI::textField(const std::string& sid, Rect r, std::string& value, const std
             if (focused && live && value != editBuf_) { value = editBuf_; committed = true; }
         }
     }
-    g->fillRoundRect(r, 5 * s, th.field);
-    g->strokeRoundRect(r, 5 * s, focused ? 2 * s : std::max(1.f, s), focused ? th.accent : (hot ? mixColor(th.border, th.accent, 0.4f) : th.border));
+    g->fillRoundRect(r, controlRadius(r,s), th.field);
+    g->strokeRoundRect(r, controlRadius(r,s), focused ? 2 * s : std::max(1.f, s), focused ? th.accent : (hot ? mixColor(th.border, th.accent, 0.4f) : th.border));
     const std::string& shown = focused ? editBuf_ : value;
-    Rect clip = Rect(r.x + 2 * s, r.y, r.w - 4 * s, r.h);
+    Rect clip(inner.x, r.y, inner.w + 2*s, r.h);
     bool hadClip = clipping_;
     Rect prevClip = clipStack_;
     Rect c2 = hadClip ? Rect(std::max(clip.x, prevClip.x), std::max(clip.y, prevClip.y),
@@ -649,7 +719,9 @@ bool UI::checkbox(const std::string& sid, Rect r, const std::string& lbl, bool& 
     g->fillRoundRect(box, 4 * s, v ? th.accent : th.field);
     g->strokeRoundRect(box, 4 * s, std::max(1.f, s), v ? th.accent : th.border);
     if (v) g->polyline({{box.x + 4 * s, box.center().y}, {box.x + 8 * s, box.b() - 5 * s}, {box.r() - 4 * s, box.y + 5 * s}}, 2.2f * s, th.accentText);
-    g->text({box.r() + 8 * s, r.center().y}, lbl, 14 * s, th.text, 0);
+    auto caption = g->ellipsize(lbl,14*s,r.r()-box.r()-12*s);
+    if (caption!=lbl) tooltip(r,lbl);
+    g->text({box.r() + 8 * s, r.center().y}, caption, 14 * s, th.text, 0);
     return c;
 }
 
@@ -751,7 +823,8 @@ void UI::dialog(const std::string& title, const std::vector<std::string>& lines,
 
 void UI::toast(const std::string& msg, float seconds) {
     toastMsg_ = msg;
-    toastUntil_ = SDL_GetTicks() + (Uint64)(seconds * 1000);
+    toastStart_ = SDL_GetTicks();
+    toastUntil_ = toastStart_ + (Uint64)(seconds * 1000);
 }
 
 void UI::drawMenus() {
@@ -781,7 +854,9 @@ void UI::drawMenus() {
             if (hot || deeper) g->fillRoundRect(ir, 5 * s, hot ? th.accent : th.buttonDown);
             uint32_t fg = !it.enabled ? th.textDim : hot ? th.accentText : th.text;
             if (it.checked) g->polyline({{ir.x + 9 * s, ir.center().y}, {ir.x + 13 * s, ir.center().y + 5 * s}, {ir.x + 20 * s, ir.center().y - 5 * s}}, 2 * s, fg);
-            g->text({ir.x + 28 * s, ir.center().y}, it.label, 14 * s, fg, 0);
+            float trailing = it.children.empty() ? 12*s : 30*s;
+            if (!it.shortcut.empty()) trailing += g->textWidth(it.shortcut,12.5f*s) + 12*s;
+            g->text({ir.x + 28*s, ir.center().y}, g->ellipsize(it.label,14*s,ir.w-28*s-trailing),14*s,fg,0);
             if (!it.shortcut.empty()) g->text({ir.r() - 10 * s, ir.center().y}, it.shortcut, 12.5f * s, hot ? fg : th.textDim, 2);
             if (!it.children.empty()) drawIcon("chevright", Rect(ir.r() - 22 * s, ir.center().y - 7 * s, 14 * s, 14 * s), fg);
             bool openSub = !it.children.empty() && it.enabled && ((hot && !in->touch) || (hot && in->released));
@@ -836,13 +911,12 @@ void UI::drawDialogs() {
     for (auto& l : d.lines) { body += l; body += '\n'; }
     if (!body.empty()) body.pop_back();
     bodyH = wrappedText(Rect(0, 0, w - 2 * pad, 0), body, 0, 14 * s, false);
-    float maxBody = (float)wh * 0.6f;
+    float maxBody = std::max(0.f,std::min(wh*.6f, wh - 168*s));
     float shownBody = std::min(bodyH, maxBody);
     float h = pad + 26 * s + 10 * s + shownBody + 20 * s + 40 * s + pad;
     Rect r((float)ww / 2 - w / 2, (float)wh / 2 - h / 2, w, h);
-    g->fillRoundRect(Rect(r.x, r.y + 6 * s, r.w, r.h), 12 * s, rgba(0, 0, 0, 50));
-    g->fillRoundRect(r, 12 * s, th.panel);
-    g->text({r.x + pad, r.y + pad + 13 * s}, d.title, 18 * s, th.text, 0);
+    modalSurface(*g, r, s, th);
+    g->text({r.x + pad, r.y + pad + 13 * s}, g->ellipsize(d.title,18*s,r.w-2*pad), 18 * s, th.text, 0);
     Rect br(r.x + pad, r.y + pad + 36 * s, w - 2 * pad, shownBody);
     // dialog body is scrollable when long
     bool wasBlocking = true;
@@ -853,14 +927,18 @@ void UI::drawDialogs() {
     wrappedText(Rect(br.x, br.y + oy, br.w, bodyH), body, th.text, 14 * s);
     endScroll();
     dialogs_ = saved;
+    float available = r.w-2*pad-8*s*(d.buttons.size()-1);
+    float desired = 0;
+    for (const auto& b : d.buttons) desired += std::max(90*s, g->textWidth(b.label,14*s)+32*s);
     float bx = r.r() - pad;
     int clicked = -1;
     bool enter = in->key(SDLK_RETURN) || in->key(SDLK_KP_ENTER), esc = in->key(SDLK_ESCAPE);
     for (int i = (int)d.buttons.size() - 1; i >= 0; i--) {
         auto& b = d.buttons[(size_t)i];
         float bw = std::max(90 * s, g->textWidth(b.label, 14 * s) + 32 * s);
+        bw *= std::min(1.f, available / desired);
         Rect bb(bx - bw, r.b() - pad - 38 * s, bw, 38 * s);
-        bx -= bw + 10 * s;
+        bx -= bw + 8 * s;
         auto savedD = dialogs_;
         dialogs_.clear();
         if (button("dlgbtn" + std::to_string(i) + b.label, bb, b.label, b.primary ? BTN_PRIMARY : BTN_NORMAL)) clicked = i;
@@ -882,6 +960,7 @@ void UI::drawDialogs() {
 
 void UI::openSheet(const std::string& id, const std::string& title, float w, float h, std::function<void(Rect)> draw) {
     sheets_.clear();
+    sheetOpened_ = SDL_GetTicks();
     sheets_.push_back({id, title, w, h, std::move(draw)});
     clearFocus();
 }
@@ -891,27 +970,33 @@ void UI::drawSheet() {
     Sheet sh = sheets_.back();
     int ww = 0, wh = 0;
     SDL_GetWindowSizeInPixels(window, &ww, &wh);
-    g->fillRect({0, 0, (float)ww, (float)wh}, rgba(0, 0, 0, 90));
+    float reveal = reduceMotion ? 1.f : easeOut(SDL_GetTicks()-sheetOpened_, 160);
+    g->fillRect({0, 0, (float)ww, (float)wh}, rgba(14, 24, 42, (int)(92*reveal)));
     float w = std::min(sh.w * s, (float)ww - 24 * s), h = std::min(sh.h * s, (float)wh - 24 * s);
     Rect r((float)ww / 2 - w / 2, (float)wh / 2 - h / 2, w, h);
-    g->fillRoundRect(Rect(r.x, r.y + 6 * s, r.w, r.h), 12 * s, rgba(0, 0, 0, 50));
-    g->fillRoundRect(r, 12 * s, th.panel);
+    modalSurface(*g, r, s, th);
     float pad = 18 * s;
     g->text({r.x + pad, r.y + pad + 11 * s}, g->ellipsize(sh.title, 18 * s, std::max(20 * s, r.w - 2 * pad - 44 * s)), 18 * s, th.text, 0);
+    g->fillRect({r.x + pad, r.y + 46*s, r.w - 2*pad, std::max(1.f,s)}, th.border);
     inSheet_ = true;
+    escapeConsumed_ = false;
     bool closeNow = false;
+    bool escape = !blocking() && in->key(SDLK_ESCAPE) && !editingText();
     if (!blocking()) {
         Rect cb(r.r() - pad - 30 * s, r.y + pad - 4 * s, 30 * s, 30 * s);
         if (iconButton("sheet-close-" + sh.id, cb, "close", "", false, true, tr("ui.close"))) closeNow = true;
-        if (in->key(SDLK_ESCAPE) && !editingText()) closeNow = true;
+        // A nested editor gets first refusal on Escape.
     }
     Rect body(r.x + pad, r.y + pad + 36 * s, r.w - 2 * pad, r.h - 2 * pad - 36 * s);
     if (sh.draw) sh.draw(body);
     inSheet_ = false;
-    if (closeNow && !sheets_.empty() && sheets_.back().id == sh.id) sheets_.pop_back();
+    if ((closeNow || (escape && !escapeConsumed_)) && !sheets_.empty() && sheets_.back().id == sh.id) sheets_.pop_back();
 }
 
+#include "ui/instrument_windows.inl"
+
 void UI::end() {
+    drawInstruments();
     drawSheet();
     drawMenus();
     drawDialogs();
@@ -927,6 +1012,12 @@ void UI::end() {
         auto lines = wrapText(*g, toastMsg_, px, w - 40 * s);
         float h = 20 * s + (float)lines.size() * px * 1.35f;
         Rect r((float)ww / 2 - w / 2, (float)wh - h - 80 * s, w, h);
+        if (!reduceMotion) {
+            auto tick = SDL_GetTicks();
+            float show = easeOut(tick-toastStart_, 150);
+            float hide = easeOut(tick<toastUntil_ ? toastUntil_-tick : 0, 120);
+            r.y += 10*s*(1-std::min(show,hide));
+        }
         g->fillRoundRect(r, 10 * s, rgba(40, 40, 46, 235));
         for (size_t i = 0; i < lines.size(); i++)
             g->text({r.center().x, r.y + 10 * s + px * 1.35f * ((float)i + 0.5f)}, lines[i], px, rgba(255, 255, 255), 1);
@@ -962,6 +1053,7 @@ void UI::drawIcon(const std::string& n, Rect r, uint32_t c) {
     if (n == "menu") { L(4, 6, 20, 6); L(4, 12, 20, 12); L(4, 18, 20, 18); }
     else if (n == "undo") { A(13, 13, 7, 180, 360 + 60); ARROW(5.5f, 12, 0, 1); }
     else if (n == "redo") { A(11, 13, 7, 120, 360); ARROW(18.5f, 12, 0, 1); }
+    else if (n == "turn-left") { A(12,12,8,220,495); PL({{3,3},{3,9},{9,9}}); }
     else if (n == "rotate") { A(12, 12, 7.5f, -60, 220); ARROW(16, 5.5f, 1, 0.6f); }
     else if (n == "flip") { L(12, 3, 12, 21); PL({{9, 6}, {3, 18}, {9, 18}}, true); PL({{15, 6}, {21, 18}, {15, 18}}, true); }
     else if (n == "delete") { L(4, 6, 20, 6); L(9, 6, 9, 3.5f); L(9, 3.5f, 15, 3.5f); L(15, 3.5f, 15, 6); PL({{6, 6}, {7, 21}, {17, 21}, {18, 6}}); L(10, 10, 10, 17); L(14, 10, 14, 17); }
@@ -981,6 +1073,9 @@ void UI::drawIcon(const std::string& n, Rect r, uint32_t c) {
     else if (n == "new") { PL({{5, 2.5f}, {14, 2.5f}, {19, 7.5f}, {19, 21.5f}, {5, 21.5f}}, true); L(12, 10, 12, 18); L(8, 14, 16, 14); }
     else if (n == "layer") { PL({{12, 4}, {21, 9}, {12, 14}, {3, 9}}, true); PL({{3, 14}, {12, 19}, {21, 14}}); }
     else if (n == "grid") { for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) g->fillCircle(P(6 + 6.f * i, 6 + 6.f * j), 1.6f * u, c); }
+    else if (n == "pin") { L(7,4,17,4); PL({{9,4},{9,10},{5,14},{19,14},{15,10},{15,4}}); L(12,14,12,21); }
+    else if (n == "collapse") L(5,12,19,12);
+    else if (n == "expand") { L(5,12,19,12); L(12,5,12,19); }
     else if (n == "close") { L(6, 6, 18, 18); L(18, 6, 6, 18); }
     else if (n == "eye" || n == "eyeoff") {
         // A soft outline eye with a hollow iris (no filled pupil): reads as "visible"

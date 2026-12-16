@@ -43,6 +43,9 @@ enum class CommandKind {
     AddSpec,
     RemoveSpec,
     SaveDesign,
+    AttachProbe,
+    SetProjectMode,
+    SetWireStyle,
 };
 
 // A command outcome. Applied/NoOp are successful; the rest are failures.
@@ -56,6 +59,9 @@ inline const char* commandName(CommandKind kind) noexcept {
         case CommandKind::AddPart: return "document.add_part";
         case CommandKind::SetPartProperties: return "document.set_part_properties";
         case CommandKind::MovePart: return "document.move_part";
+        case CommandKind::AttachProbe: return "document.attach_probe";
+        case CommandKind::SetProjectMode: return "document.set_project_mode";
+        case CommandKind::SetWireStyle: return "document.set_wire_style";
         case CommandKind::PlaceOnBreadboard: return "document.place_on_breadboard";
         case CommandKind::RemovePart: return "document.remove_part";
         case CommandKind::Connect: return "document.connect";

@@ -27,19 +27,19 @@
 <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
 <style>
 :root {
-  --bg: #f6f7f9; --surface: #ffffff; --surface-2: #eef1f6; --text: #1d2330; --muted: #5b6577; --border: #dde2ea;
-  --accent: #1f6fe5; --accent-2: #0b4fbf; --accent-soft: #e6f0ff; --code-bg: #0f1729; --code-text: #e4ecff;
+  --button-ink: #fff; --bg: #f6f7f9; --surface: #ffffff; --surface-2: #eef1f6; --text: #1d2330; --muted: #5b6577; --border: #dde2ea;
+  --accent: #145fc7; --accent-2: #0b4fbf; --accent-soft: #e6f0ff; --code-bg: #0f1729; --code-text: #e4ecff;
   --ok: #1f9d55; --warn: #b7791f; --shadow: 0 1px 2px rgba(16,24,40,.06);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0c111c; --surface: #131a28; --surface-2: #19223430; --text: #e6ebf4; --muted: #9aa6bb; --border: #263247;
-    --accent: #5b9bff; --accent-2: #8bb8ff; --accent-soft: #16294a; --code-bg: #0a0f1a; --code-text: #dfe8fb; --shadow: 0 1px 2px rgba(0,0,0,.4);
+    --button-ink: #09192e; --bg: #0c111c; --surface: #131a28; --surface-2: #19223430; --text: #e6ebf4; --muted: #9aa6bb; --border: #263247;
+    --accent: #84b7ff; --accent-2: #8bb8ff; --accent-soft: #16294a; --code-bg: #0a0f1a; --code-text: #dfe8fb; --shadow: 0 1px 2px rgba(0,0,0,.4);
   }
 }
 :root[data-theme="dark"] {
-  --bg: #0c111c; --surface: #131a28; --surface-2: #19223430; --text: #e6ebf4; --muted: #9aa6bb; --border: #263247;
-  --accent: #5b9bff; --accent-2: #8bb8ff; --accent-soft: #16294a; --code-bg: #0a0f1a; --code-text: #dfe8fb; --shadow: 0 1px 2px rgba(0,0,0,.4);
+  --button-ink: #09192e; --bg: #0c111c; --surface: #131a28; --surface-2: #19223430; --text: #e6ebf4; --muted: #9aa6bb; --border: #263247;
+  --accent: #84b7ff; --accent-2: #8bb8ff; --accent-soft: #16294a; --code-bg: #0a0f1a; --code-text: #dfe8fb; --shadow: 0 1px 2px rgba(0,0,0,.4);
 }
 * { box-sizing: border-box; }
 html { scroll-padding-top: 120px; }
@@ -56,33 +56,34 @@ p { margin: .5em 0 1em; }
 
 /* header + tabs */
 .topbar { position: sticky; top: 0; z-index: 20; background: var(--bg); border-bottom: 1px solid var(--border); }
-.topbar-inner { max-width: 1120px; margin: 0 auto; padding: 10px 16px 0; }
-.brand-row { display: flex; align-items: center; gap: 12px; }
+.topbar-inner { max-width: 1200px; margin: 0 auto; padding: 12px clamp(16px,4vw,40px) 0; }
+.brand-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.1rem; color: var(--text); }
 .brand img { width: 32px; height: 32px; border-radius: 8px; }
 .brand-row .spacer { flex: 1; }
-.btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 10px; font-weight: 600; font-size: .95rem; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
+.btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 10px 16px; justify-content: center; line-height: 1.35; font-family: inherit; border-radius: 10px; font-weight: 600; font-size: .95rem; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
 .btn:hover { text-decoration: none; border-color: var(--accent); }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--button-ink); }
 .btn.primary:hover { background: var(--accent-2); }
 .btn svg { width: 18px; height: 18px; }
-.tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; margin-top: 8px; }
+.tabs { display: flex; gap: 4px; justify-content: space-between; overflow-x: auto; scrollbar-width: none; margin-top: 8px; }
 .tabs::-webkit-scrollbar { display: none; }
-.tab { flex: none; padding: 10px 14px; border: 0; background: none; color: var(--muted); font: inherit; font-weight: 600; font-size: .95rem; border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap; }
+.tab { flex: none; min-height: 44px; padding: 10px; border: 0; background: none; color: var(--muted); font: inherit; font-weight: 600; font-size: .9rem; border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap; }
 .tab:hover { color: var(--text); }
 .tab[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
 
-main { max-width: 1120px; margin: 0 auto; padding: 28px 16px 64px; }
+main { max-width: 1200px; margin: 0 auto; padding: 24px clamp(16px,4vw,40px) 64px; }
 .panel[hidden] { display: none; }
 
 /* hero */
-.hero { padding: 12px 0 8px; display: grid; grid-template-columns: 1fr 1.3fr; gap: 36px; align-items: center; }
-.hero h1 { font-size: clamp(1.9rem, 3.6vw, 2.6rem); margin: 0 0 12px; }
+.hero { padding: 0 0 8px; display: grid; grid-template-columns: 1fr 1.15fr; gap: clamp(24px,4vw,44px); align-items: center; }
+.hero h1 { font-size: clamp(1.9rem, 3.6vw, 2.75rem); line-height: 1.16; letter-spacing: -.025em; margin: 0 0 16px; }
 .hero p.lead { font-size: 1.1rem; color: var(--muted); margin: 0 0 22px; }
-.hero .actions { display: flex; flex-wrap: wrap; gap: 10px; }
-.hero .shot { border-radius: 8px; border: 1px solid var(--border); cursor: zoom-in; }
+.hero .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.hero .btn { padding-inline:12px; font-size:.9rem; }
+.hero .shot { border-radius: 14px; box-shadow: 0 10px 24px rgba(16,24,40,.08); border: 1px solid var(--border); cursor: zoom-in; }
 .facts { margin: 18px 0 0; color: var(--muted); font-size: .92rem; }
-.ph-card { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 28px 0 0; padding: 14px 18px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.ph-card { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin: 32px 0 0; padding: 16px 20px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
 .ph-card img { width: 56px; height: 56px; border-radius: 10px; flex-shrink: 0; }
 .ph-card .ph-text { flex: 1 1 220px; min-width: 0; }
 .ph-card h3 { margin: 0; font-size: 1.05rem; }
@@ -100,7 +101,7 @@ main { max-width: 1120px; margin: 0 auto; padding: 28px 16px 64px; }
 figure { margin: 18px 0 26px; }
 figure > video { width: 100%; height: auto; display: block; border-radius: 12px; border: 1px solid var(--border); box-shadow: var(--shadow); background: #0b1630; }
 figure img { border-radius: 12px; border: 1px solid var(--border); box-shadow: var(--shadow); cursor: zoom-in; background: var(--surface); }
-figcaption { color: var(--muted); font-size: .88rem; margin-top: 8px; text-align: center; }
+figcaption { color: var(--muted); font-size: .88rem; margin-top: 10px; text-align: center; }
 .phones { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; max-width: 760px; margin: 0 auto; }
 .phones img { border-radius: 18px; }
 
@@ -108,11 +109,11 @@ figcaption { color: var(--muted); font-size: .88rem; margin-top: 8px; text-align
 .doc ol, .doc ul { padding-left: 1.3em; } .doc li { margin: .35em 0; }
 .steps { counter-reset: s; list-style: none; padding: 0 !important; }
 .steps > li { counter-increment: s; position: relative; padding: 0 0 6px 46px; margin: 14px 0; }
-.steps > li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: #fff; font-weight: 700; display: grid; place-items: center; font-size: .9rem; }
+.steps > li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--button-ink); font-weight: 700; display: grid; place-items: center; font-size: .9rem; }
 .note { border-left: 4px solid var(--accent); background: var(--accent-soft); padding: 12px 16px; border-radius: 0 10px 10px 0; margin: 16px 0; }
 .note.warn { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
-table { width: 100%; border-collapse: collapse; margin: 12px 0 22px; font-size: .94rem; background: var(--surface); border-radius: 10px; overflow: hidden; border: 1px solid var(--border); }
-th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+table { width: 100%; border-collapse: separate; border-spacing: 0; margin: 12px 0 22px; font-size: .94rem; background: var(--surface); border-radius: 10px; overflow: hidden; border: 1px solid var(--border); }
+th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
 th { background: var(--surface-2); font-weight: 600; }
 tr:last-child td { border-bottom: 0; }
 .table-wrap { overflow-x: auto; }
@@ -120,12 +121,12 @@ tr:last-child td { border-bottom: 0; }
 /* sub-tabs */
 .subtabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 22px; }
 .subtab { padding: 7px 14px; border-radius: 99px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); font: inherit; font-weight: 600; font-size: .9rem; cursor: pointer; }
-.subtab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.subtab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--button-ink); }
 
 .downloads td { vertical-align: middle; }
 .downloads tr.recommended td { background: var(--accent-soft); }
 .downloads tr.recommended td:first-child::after { content: " (your system)"; color: var(--muted); font-weight: 400; }
-.os { display: flex; gap: 6px; margin: 10px 0 0; }
+.os { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
 .os button { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); font: inherit; font-weight: 600; font-size: .88rem; cursor: pointer; }
 .os button[aria-selected="true"] { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 
@@ -134,7 +135,7 @@ details summary { cursor: pointer; font-weight: 600; }
 details[open] summary { margin-bottom: 6px; }
 
 footer { border-top: 1px solid var(--border); color: var(--muted); font-size: .9rem; }
-footer .inner { max-width: 1120px; margin: 0 auto; padding: 22px 16px 40px; display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; }
+footer .inner { max-width: 1200px; margin: 0 auto; padding: 24px clamp(16px,4vw,40px) 40px; align-items: center; display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; }
 .ph-badge { display: inline-flex; }
 .ph-badge img { display: block; }
 .ph-badge .dark { display: none; }
@@ -146,7 +147,7 @@ footer .inner { max-width: 1120px; margin: 0 auto; padding: 22px 16px 40px; disp
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .app-bar { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: flex-end; justify-content: space-between; margin-bottom: 14px; }
 .app-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.select { padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-size: .95rem; }
+.select { padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-size: .95rem; }
 .app-frame-wrap { border: 1px solid var(--border); border-radius: 14px; overflow: hidden; box-shadow: var(--shadow); background: #e2e2e4; height: max(520px, calc(100vh - 230px)); }
 .app-frame-wrap iframe, .embed-demo iframe { width: 100%; height: 100%; border: 0; display: block; }
 .app-frame-wrap:fullscreen { border-radius: 0; height: 100vh; }
@@ -156,9 +157,28 @@ footer .inner { max-width: 1120px; margin: 0 auto; padding: 22px 16px 40px; disp
 .media-grid video, .media-grid img.gif { width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--border); box-shadow: var(--shadow); background: #0b1630; display: block; }
 .media-grid img.gif { max-width: 300px; }
 @media (max-width: 700px) { .media-grid { grid-template-columns: 1fr; } .media-tall { max-width: 300px; margin: 0 auto; } .embed-demo { height: 380px; } }
-.lightbox { position: fixed; inset: 0; background: rgba(5,8,16,.88); display: none; place-items: center; z-index: 50; padding: 16px; cursor: zoom-out; }
-.lightbox.open { display: grid; }
-.lightbox img { max-width: min(1600px, 100%); max-height: 92vh; border-radius: 10px; }
+.lightbox { border:0; padding:0; background:none; cursor:zoom-out; max-width:96vw; max-height:96dvh; }
+.lightbox::backdrop { background:rgba(5,8,16,.88); }
+.lightbox img { max-width:min(1600px,96vw); max-height:calc(96dvh - 64px); margin:auto; border-radius:12px; }
+.lightbox button { display:block; margin:6px 6px 12px auto; }
+body:has(.lightbox[open]) { overflow:hidden; }
+.tab:focus-visible { outline-offset:-4px; border-radius:8px; }
+.subtab, .os button, .select { min-height:44px; }
+summary { padding-block:6px; }
+summary:hover { color:var(--accent); }
+.app-actions, .select { min-width:0; max-width:100%; }
+.table-wrap { overflow-wrap:normal; }
+.table-wrap td:last-child { overflow-wrap:anywhere; }
+.downloads .btn { white-space:nowrap; }
+.gif-link { display:none; }
+@media (prefers-reduced-motion:reduce) {
+  .media-grid img.gif { display:none; }
+  .gif-link { display:inline-flex; }
+}
+@media (prefers-reduced-motion:no-preference) and (hover:hover) {
+  [aria-haspopup="dialog"] { transition:box-shadow .2s, transform .2s; }
+  [aria-haspopup="dialog"]:hover { transform:translateY(-2px); box-shadow:0 10px 24px rgba(16,24,40,.14); }
+}
 
 @media (max-width: 860px) {
   .hero { grid-template-columns: 1fr; }
@@ -168,7 +188,41 @@ footer .inner { max-width: 1120px; margin: 0 auto; padding: 22px 16px 40px; disp
 @media (max-width: 560px) {
   .phones { grid-template-columns: 1fr 1fr; }
   .phones figure:last-child { display: none; }
-  main { padding-top: 20px; }
+  main { padding-top: 16px; }
+  .brand-row { gap:4px; }
+  .brand { font-size:1rem; gap:6px; }
+  .brand img { width:26px; height:26px; }
+  .brand-row .btn { padding:8px; font-size:.875rem; min-width:40px; }
+  .hero .actions { display:grid; grid-template-columns:1fr; }
+  .ph-card .ph-text { flex-basis:150px; }
+  .ph-card .btn { width:100%; }
+  .app-actions .select { width:100%; }
+  .downloads tr { display:grid; grid-template-columns:1fr; padding:12px; }
+  .downloads tr:first-child { display:none; }
+  .downloads td { padding:4px; border:none; }
+  .downloads tr.recommended { background:var(--accent-soft); }
+  .downloads .btn { width:100%; }
+  .steps > li { padding-left:40px; }
+  .table-wrap:not(:has(.downloads)) table { min-width:30rem; }
+}
+
+:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
+a { text-underline-offset:.2em; }
+.btn, .brand { touch-action:manipulation; }
+.btn:hover, .brand:hover { text-decoration:none; }
+.btn:hover { border-color:var(--accent); }
+.btn:active { filter:brightness(.92); }
+h1, h2 { text-wrap:balance; }
+main { overflow-wrap:anywhere; }
+pre { overflow-wrap:normal; }
+.fork { margin:0 0 32px; padding:14px 18px; font-size:.9rem; line-height:1.65; }
+.divider { display:inline-block; height:.9em; margin-inline:.3em; vertical-align:-.06em; border-inline-start:1px solid currentColor; opacity:.38; }
+@media (prefers-reduced-motion:no-preference) {
+  .btn, .tab, .subtab, .os button, .brand, summary { transition:background-color .16s, border-color .16s, color .16s, transform .16s; }
+  .btn:active { transform:scale(.98); }
+  .hero, .panel:not([hidden]), details[open] > p, dialog[open] img { animation:appear .22s ease-out; }
+  .panel .hero { animation:none; }
+  @keyframes appear { from { opacity:.5; transform:translateY(5px); } }
 }
 </style>
 </head>
@@ -180,7 +234,7 @@ footer .inner { max-width: 1120px; margin: 0 auto; padding: 22px 16px 40px; disp
       <span class="spacer"></span>
       <button class="btn" id="theme" type="button">Dark</button>
       <a class="btn" href="../" lang="zh-CN" hreflang="zh-CN">中文</a>
-      <a class="btn" href="https://github.com/LeonhardtHUST/ProtoVirtuo">
+      <a class="btn" aria-label="GitHub" href="https://github.com/LeonhardtHUST/ProtoVirtuo">
         <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
         <span class="gh-label">GitHub</span>
       </a>
@@ -204,7 +258,7 @@ footer .inner { max-width: 1120px; margin: 0 auto; padding: 22px 16px 40px; disp
 </header>
 
 <main>
-<div class="note">This is the LeonhardtHUST fork of <a href="https://github.com/rORrEtboLt/designElectronics">the original designElectronics project by rORrEtboLt</a>. <a href="../">中文首页</a> · <a href="../CREDITS.md">Credits</a> · <a href="../THIRD_PARTY_NOTICES.md">Third-party notices</a> · <a href="../LICENSE">License</a>. Desktop downloads depend on which builds this fork has published.</div>
+<div class="note fork">This is the LeonhardtHUST fork of <a href="https://github.com/rORrEtboLt/designElectronics">the original designElectronics project by rORrEtboLt</a>. <a href="../">中文首页</a> <span class="divider" aria-hidden="true"></span> <a href="../CREDITS.md">Credits</a> <span class="divider" aria-hidden="true"></span> <a href="../THIRD_PARTY_NOTICES.md">Third-party notices</a> <span class="divider" aria-hidden="true"></span> <a href="../LICENSE">License</a>. Desktop downloads depend on which builds this fork has published.</div>
 <!-- ============================== OVERVIEW ============================== -->
 <section class="panel" role="tabpanel" id="overview">
   <div class="hero">
@@ -218,7 +272,7 @@ footer .inner { max-width: 1120px; margin: 0 auto; padding: 22px 16px 40px; disp
       </div>
       <p class="facts">ProtoVirtuo is free and open source under the MIT licence. It runs on macOS, Windows and Linux, or in your phone's browser. You can work offline without an account.</p>
     </div>
-    <img class="shot" src="../assets/img/breadboard.webp" width="1600" height="1000" alt="A 555 timer blinker on a virtual breadboard with the simulator running; the red LED is lit">
+    <img class="shot" src="../assets/img/breadboard.webp" width="1600" height="832" alt="A 555 timer blinker on a virtual breadboard with the simulator running; the red LED is lit">
   </div>
 
   <div class="ph-card">
@@ -296,9 +350,9 @@ footer .inner { max-width: 1120px; margin: 0 auto; padding: 22px 16px 40px; disp
   <p>These links point to the latest release of this fork. If a download is missing, check Releases for your platform and Actions for build results. You can also build from source using the instructions below.</p>
   <div class="table-wrap"><table class="downloads">
     <tr><th>System</th><th>Requirements</th><th></th></tr>
-    <tr data-dl="mac"><td><b>macOS</b></td><td>macOS 11 or newer · Apple Silicon &amp; Intel</td><td><a class="btn primary" href="https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/ProtoVirtuo-macOS.zip">Download .zip</a></td></tr>
-    <tr data-dl="win"><td><b>Windows</b></td><td>Windows 10 / 11 · 64-bit</td><td><a class="btn primary" href="https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/ProtoVirtuo-Windows-x64.zip">Download .zip</a></td></tr>
-    <tr data-dl="linux"><td><b>Linux</b></td><td>x86_64 · Ubuntu 22.04+ or similar · X11 / Wayland</td><td><a class="btn primary" href="https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/ProtoVirtuo-Linux-x86_64.tar.gz">Download .tar.gz</a></td></tr>
+    <tr data-dl="mac"><td><b>macOS</b></td><td>macOS 11 or newer <span class="divider" aria-hidden="true"></span> Apple Silicon &amp; Intel</td><td><a class="btn primary" href="https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/ProtoVirtuo-macOS.zip">Download .zip</a></td></tr>
+    <tr data-dl="win"><td><b>Windows</b></td><td>Windows 10 / 11 <span class="divider" aria-hidden="true"></span> 64-bit</td><td><a class="btn primary" href="https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/ProtoVirtuo-Windows-x64.zip">Download .zip</a></td></tr>
+    <tr data-dl="linux"><td><b>Linux</b></td><td>x86_64 <span class="divider" aria-hidden="true"></span> Ubuntu 22.04+ or similar <span class="divider" aria-hidden="true"></span> X11 / Wayland</td><td><a class="btn primary" href="https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/ProtoVirtuo-Linux-x86_64.tar.gz">Download .tar.gz</a></td></tr>
   </table></div>
   <p style="margin-top:14px"><a href="https://github.com/LeonhardtHUST/ProtoVirtuo/releases">All releases and release notes</a></p>
   <h3>First launch</h3>
@@ -500,11 +554,11 @@ D9=PWM:30           # 30 % duty, simulated as the average voltage</code></pre>
   <p>178 parts in 17 categories, searchable from the parts bin. Boards are drawn true to size with their real pinouts.</p>
   <div class="table-wrap"><table>
     <tr><th>Category</th><th>Highlights</th></tr>
-    <tr><td>Microcontroller boards</td><td>Raspberry Pi 5, 4, 3, Zero / Zero 2 W (40-pin header), Pico, Pico W, Pico 2 · Arduino Uno, Uno R4 Minima/WiFi, Leonardo, Mega 2560, Due, Nano, Nano Every, Nano 33 IoT/BLE, Nano ESP32, Nano RP2040 Connect, Micro, Pro Mini, Pro Micro, MKR WiFi 1010 · ESP32 DevKitC, DevKit V1, S3, C3 SuperMini, ESP32-CAM, NodeMCU, Wemos D1 Mini · STM32 Blue Pill / Black Pill, Teensy 4.0, Seeed XIAO, Adafruit Feather</td></tr>
+    <tr><td>Microcontroller boards</td><td>Raspberry Pi 5, 4, 3, Zero / Zero 2 W (40-pin header), Pico, Pico W, Pico 2 <span class="divider" aria-hidden="true"></span> Arduino Uno, Uno R4 Minima/WiFi, Leonardo, Mega 2560, Due, Nano, Nano Every, Nano 33 IoT/BLE, Nano ESP32, Nano RP2040 Connect, Micro, Pro Mini, Pro Micro, MKR WiFi 1010 <span class="divider" aria-hidden="true"></span> ESP32 DevKitC, DevKit V1, S3, C3 SuperMini, ESP32-CAM, NodeMCU, Wemos D1 Mini <span class="divider" aria-hidden="true"></span> STM32 Blue Pill / Black Pill, Teensy 4.0, Seeed XIAO, Adafruit Feather</td></tr>
     <tr><td>Microcontroller chips</td><td>ATmega328P, ATtiny85/84, PIC12F675, PIC16F628A</td></tr>
-    <tr><td>Logic</td><td>74HC00/02/04/08/10/11/14/20/32/86/125/74/138/165/245/393/595/4051 · CD4001/4011/4013/4017/4066/4069/4070/4071/4081/4093/4511</td></tr>
+    <tr><td>Logic</td><td>74HC00/02/04/08/10/11/14/20/32/86/125/74/138/165/245/393/595/4051 <span class="divider" aria-hidden="true"></span> CD4001/4011/4013/4017/4066/4069/4070/4071/4081/4093/4511</td></tr>
     <tr><td>Analog</td><td>LM358, LM324, LM741, TL072, NE5532, MCP6002, LM393, LM339, NE555/556, LM386, TL431, PC817, 4N35, MAX232</td></tr>
-    <tr><td>Drivers &amp; power</td><td>ULN2003/2803, L293D, L298N, A4988, DRV8825, relay module, TIP120, IRF540N · 7805, 78L05, LM317, AMS1117, LM2596, MT3608, TP4056</td></tr>
+    <tr><td>Drivers &amp; power</td><td>ULN2003/2803, L293D, L298N, A4988, DRV8825, relay module, TIP120, IRF540N <span class="divider" aria-hidden="true"></span> 7805, 78L05, LM317, AMS1117, LM2596, MT3608, TP4056</td></tr>
     <tr><td>Sensors &amp; modules</td><td>LM35, TMP36, DS18B20, DHT11/22, HC-SR04, PIR, MPU-6050, BMP/BME280, VL53L0X, soil moisture, MQ-2, joystick, Hall, IR, sound, HC-05, RC522, NEO-6M, nRF24L01, ADS1115, DS3231</td></tr>
     <tr><td>Displays</td><td>7-segment (CC/CA), RGB LED, SSD1306 OLED, LCD 16×2 (+I²C), TM1637, MAX7219 matrix, WS2812B, ST7735</td></tr>
     <tr><td>Basics</td><td>Resistors, LEDs, capacitors, diodes, inductors, crystals, transistors, MOSFETs, switches, buttons, potentiometers, LDRs, buzzers, motors, batteries, headers, breadboards, a generic DIP IC with any pin count</td></tr>
@@ -518,7 +572,7 @@ D9=PWM:30           # 30 % duty, simulated as the average voltage</code></pre>
 <section class="panel doc" role="tabpanel" id="history" hidden>
   <h2>Version history &amp; GitHub</h2>
   <h3>Versions on your device</h3>
-  <p>Each save creates a local version with a summary of changes (<i>“R1 resistance 220Ω → 330Ω · Added LED2”</i>) and the note you gave it. Open <b>File ▸ Version History…</b> (<kbd>Ctrl/⌘</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd>):</p>
+  <p>Each save creates a local version with a summary of changes (<i>“R1 resistance 220Ω → 330Ω - Added LED2”</i>) and the note you gave it. Open <b>File ▸ Version History…</b> (<kbd>Ctrl/⌘</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd>):</p>
   <ul>
     <li><b>Restore</b> brings an old version back into the open design. Save to keep the restored version or undo to return to your previous work.</li>
     <li><b>Open copy</b> opens an old version as a new, separate design.</li>
@@ -541,26 +595,27 @@ D9=PWM:30           # 30 % duty, simulated as the average voltage</code></pre>
   <p><b>File ▸ Export ▸ Video or GIF for social media…</b> records the simulation, including blinking LEDs and changing display values. Choose the aspect ratio for your platform.</p>
   <div class="table-wrap"><table>
     <tr><th>Format</th><th>Size</th><th>Use it for</th></tr>
-    <tr><td>Reels / Shorts</td><td>9:16 · 1080×1920</td><td>Instagram Reels, YouTube Shorts, TikTok, Stories</td></tr>
-    <tr><td>Instagram post</td><td>4:5 · 1080×1350</td><td>Feed posts</td></tr>
-    <tr><td>Square</td><td>1:1 · 1080×1080</td><td>Feeds, X / Twitter, LinkedIn</td></tr>
-    <tr><td>YouTube</td><td>16:9 · 1920×1080</td><td>YouTube videos, presentations</td></tr>
+    <tr><td>Reels / Shorts</td><td>9:16 <span class="divider" aria-hidden="true"></span> 1080×1920</td><td>Instagram Reels, YouTube Shorts, TikTok, Stories</td></tr>
+    <tr><td>Instagram post</td><td>4:5 <span class="divider" aria-hidden="true"></span> 1080×1350</td><td>Feed posts</td></tr>
+    <tr><td>Square</td><td>1:1 <span class="divider" aria-hidden="true"></span> 1080×1080</td><td>Feeds, X / Twitter, LinkedIn</td></tr>
+    <tr><td>YouTube</td><td>16:9 <span class="divider" aria-hidden="true"></span> 1920×1080</td><td>YouTube videos, presentations</td></tr>
   </table></div>
   <p>Choose MP4 (H.264, 30 fps, uploads everywhere) or an animated GIF (half size, 15 fps, for chats, READMEs and blog posts), the view (or a <b>tour</b> through breadboard → schematic → PCB), the length and a title. Videos are rendered frame by frame with real simulation timing, entirely on your device.</p>
   <h3>Made with Export ▸ Video</h3>
   <div class="media-grid">
     <figure class="media-tall">
       <video data-autoplay src="../assets/video/reel-555-blinker.mp4" poster="../assets/video/reel-555-blinker.jpg" width="1080" height="1920" controls muted loop playsinline preload="none"></video>
-      <figcaption>Reels / Shorts · 9:16. The 555 blinker simulating</figcaption>
+      <figcaption>Reels / Shorts <span class="divider" aria-hidden="true"></span> 9:16. The 555 blinker simulating</figcaption>
     </figure>
     <div class="media-col">
       <figure>
         <video data-autoplay src="../assets/video/youtube-tour-arduino.mp4" poster="../assets/video/youtube-tour-arduino.jpg" width="1920" height="1080" controls muted loop playsinline preload="none"></video>
-        <figcaption>YouTube · 16:9. A tour of breadboard, schematic and PCB while the Arduino sketch runs</figcaption>
+        <figcaption>YouTube <span class="divider" aria-hidden="true"></span> 16:9. A tour of breadboard, schematic and PCB while the Arduino sketch runs</figcaption>
       </figure>
       <figure>
+        <a class="btn gif-link" href="../assets/video/esp32-blink.gif">Open animated GIF</a>
         <img data-src="../assets/video/esp32-blink.gif" width="540" height="540" alt="Animated GIF of an ESP32 blinking an LED" class="gif">
-        <figcaption>Animated GIF · square, 21 KB</figcaption>
+        <figcaption>Animated GIF <span class="divider" aria-hidden="true"></span> square, 21 KB</figcaption>
       </figure>
     </div>
   </div>
@@ -647,16 +702,16 @@ D9=PWM:30           # 30 % duty, simulated as the average voltage</code></pre>
   <h3>Keyboard &amp; touch</h3>
   <div class="table-wrap"><table>
     <tr><th>Action</th><th>Shortcut</th></tr>
-    <tr><td>New / open / save / save as</td><td><kbd>Ctrl/⌘</kbd>+<kbd>N</kbd> <kbd>O</kbd> <kbd>S</kbd> · <kbd>Shift</kbd>+<kbd>S</kbd></td></tr>
-    <tr><td>Undo / redo</td><td><kbd>Ctrl/⌘</kbd>+<kbd>Z</kbd> · <kbd>Shift</kbd>+<kbd>Z</kbd> or <kbd>Y</kbd></td></tr>
+    <tr><td>New / open / save / save as</td><td><kbd>Ctrl/⌘</kbd>+<kbd>N</kbd> <kbd>O</kbd> <kbd>S</kbd> <span class="divider" aria-hidden="true"></span> <kbd>Shift</kbd>+<kbd>S</kbd></td></tr>
+    <tr><td>Undo / redo</td><td><kbd>Ctrl/⌘</kbd>+<kbd>Z</kbd> <span class="divider" aria-hidden="true"></span> <kbd>Shift</kbd>+<kbd>Z</kbd> or <kbd>Y</kbd></td></tr>
     <tr><td>Copy / cut / paste / duplicate / select all</td><td><kbd>Ctrl/⌘</kbd>+<kbd>C</kbd> <kbd>X</kbd> <kbd>V</kbd> <kbd>D</kbd> <kbd>A</kbd></td></tr>
     <tr><td>Delete</td><td><kbd>Delete</kbd> / <kbd>Backspace</kbd></td></tr>
-    <tr><td>Rotate / rotate back / flip</td><td><kbd>R</kbd> · <kbd>Shift</kbd>+<kbd>R</kbd> · <kbd>F</kbd></td></tr>
+    <tr><td>Rotate / rotate back / flip</td><td><kbd>R</kbd> <span class="divider" aria-hidden="true"></span> <kbd>Shift</kbd>+<kbd>R</kbd> <span class="divider" aria-hidden="true"></span> <kbd>F</kbd></td></tr>
     <tr><td>Nudge</td><td>Arrow keys (<kbd>Shift</kbd> = 10×)</td></tr>
     <tr><td>Breadboard / schematic / PCB</td><td><kbd>Ctrl/⌘</kbd>+<kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></td></tr>
     <tr><td>Zoom in / out / fit</td><td><kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd>, mouse wheel or pinch</td></tr>
     <tr><td>Pan</td><td><kbd>Space</kbd>+drag, middle or right drag, one finger on touch</td></tr>
-    <tr><td>Version history / commit to GitHub</td><td><kbd>Ctrl/⌘</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> · <kbd>Ctrl/⌘</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
+    <tr><td>Version history / commit to GitHub</td><td><kbd>Ctrl/⌘</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> <span class="divider" aria-hidden="true"></span> <kbd>Ctrl/⌘</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
     <tr><td>Context menu</td><td>Right-click or long-press</td></tr>
   </table></div>
   <h3>Export formats</h3>
@@ -699,15 +754,15 @@ ProtoVirtuo --export-examples DIR         write the example designs as .pvt file
 </main>
 
 <footer><div class="inner">
-  <span>ProtoVirtuo · MIT licence · fonts: Sarasa Gothic SC &amp; JetBrains Maple Mono (SIL OFL)</span>
-  <span><a href="https://github.com/LeonhardtHUST/ProtoVirtuo">GitHub</a> · <a href="https://github.com/LeonhardtHUST/ProtoVirtuo/issues">Issues</a> · <a href="#faq">FAQ</a></span>
+  <span>ProtoVirtuo <span class="divider" aria-hidden="true"></span> MIT licence <span class="divider" aria-hidden="true"></span> fonts: Sarasa Gothic SC &amp; JetBrains Maple Mono (SIL OFL)</span>
+  <span><a href="https://github.com/LeonhardtHUST/ProtoVirtuo">GitHub</a> <span class="divider" aria-hidden="true"></span> <a href="https://github.com/LeonhardtHUST/ProtoVirtuo/issues">Issues</a> <span class="divider" aria-hidden="true"></span> <a href="#faq">FAQ</a></span>
   <a class="ph-badge" href="https://www.producthunt.com/products/designelectronics?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-designelectronics" target="_blank" rel="noopener noreferrer">
     <img class="light" alt="designElectronics - Describe a circuit, watch an AI agent build it | Product Hunt" width="250" height="54" loading="lazy" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1283098&amp;theme=light&amp;t=1792258135338">
     <img class="dark" alt="designElectronics - Describe a circuit, watch an AI agent build it | Product Hunt" width="250" height="54" loading="lazy" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1283098&amp;theme=dark&amp;t=1792258135338">
   </a>
 </div></footer>
 
-<div class="lightbox" id="lightbox" role="dialog" aria-label="Screenshot"><img alt=""></div>
+<dialog class="lightbox" id="lightbox" aria-label="Screenshot"><button class="btn" autofocus>Close</button><img alt=""></dialog>
 
 <script>
 (function () {
@@ -717,28 +772,60 @@ ProtoVirtuo --export-examples DIR         write the example designs as .pvt file
   const subPanels = [...document.querySelectorAll('[data-sub-panel]')];
   const subNames = subs.map(s => s.dataset.sub);
 
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  function selectTab(buttons, panels, selected) {
+    buttons.forEach((button, i) => {
+      const panel = panels[i];
+      button.id ||= 'tab-' + (button.dataset.tab || button.dataset.sub || button.dataset.os);
+      panel.id ||= 'panel-' + button.id;
+      button.setAttribute('aria-controls', panel.id);
+      panel.setAttribute('role', 'tabpanel');
+      panel.setAttribute('aria-labelledby', button.id);
+      const active = button === selected;
+      button.setAttribute('aria-selected', active);
+      button.tabIndex = active ? 0 : -1;
+      panel.hidden = !active;
+    });
+  }
+
+  document.querySelectorAll('[role="tablist"]').forEach(list => {
+    const buttons = [...list.querySelectorAll('[role="tab"]')];
+    list.addEventListener('keydown', e => {
+      const i = buttons.indexOf(e.target);
+      if (i < 0 || e.altKey || e.ctrlKey || e.metaKey) return;
+      const end = buttons.length - 1;
+      const next = {Home:0, End:end, ArrowLeft:i ? i-1 : end, ArrowRight:i===end ? 0 : i+1}[e.key];
+      if (next === undefined) return;
+      e.preventDefault();
+      buttons[next].focus();
+      buttons[next].click();
+    });
+  });
+
   function show(hash, scroll) {
     let [tab, sub] = (hash || '').replace(/^#/, '').split('/');
     if (subNames.includes(tab)) { sub = tab; tab = 'design'; }   // #pcb → Design ▸ PCB
     if (!panels.some(p => p.id === tab)) tab = 'overview';
-    tabs.forEach(t => t.setAttribute('aria-selected', t.dataset.tab === tab));
-    panels.forEach(p => p.hidden = p.id !== tab);
+    const active = tabs.find(t => t.dataset.tab === tab);
+    selectTab(tabs, panels, active);
     if (tab === 'design') {
       if (!subNames.includes(sub)) sub = 'breadboard';
-      subs.forEach(s => s.setAttribute('aria-selected', s.dataset.sub === sub));
-      subPanels.forEach(p => p.hidden = p.dataset.subPanel !== sub);
+      selectTab(subs, subPanels, subs.find(s => s.dataset.sub === sub));
     }
     // load iframes / media in the visible panel only (the app is ~4 MB), and play its demo videos
     const panel = panels.find(p => p.id === tab);
     if (panel) {
-      panel.querySelectorAll('[data-src]').forEach(el => { if (!el.getAttribute('src')) el.setAttribute('src', el.dataset.src); });
-      panel.querySelectorAll('video[data-autoplay]').forEach(v => { v.play().catch(() => {}); });
+      panel.querySelectorAll('[data-src]').forEach(el => {
+        if (reducedMotion.matches && el.matches('img.gif')) return;
+        if (!el.getAttribute('src')) el.setAttribute('src', el.dataset.src);
+      });
+      if (!reducedMotion.matches)
+        panel.querySelectorAll('video[data-autoplay]').forEach(v => { v.play().catch(() => {}); });
     }
     panels.filter(p => p.id !== tab).forEach(p => p.querySelectorAll('video').forEach(v => v.pause()));
-    const active = tabs.find(t => t.dataset.tab === tab);
-    if (active) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (active && (scroll || hash)) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     if (scroll) window.scrollTo({ top: 0 });
-    document.title = (tab === 'overview' ? '' : active.textContent + ' · ') + 'ProtoVirtuo';
+    document.title = (tab === 'overview' ? '' : active.textContent + ' - ') + 'ProtoVirtuo';
   }
   tabs.forEach(t => t.addEventListener('click', () => { history.pushState(null, '', '#' + t.dataset.tab); show('#' + t.dataset.tab, true); }));
   subs.forEach(s => s.addEventListener('click', () => { history.pushState(null, '', '#design/' + s.dataset.sub); show('#design/' + s.dataset.sub, false); }));
@@ -751,6 +838,10 @@ ProtoVirtuo --export-examples DIR         write the example designs as .pvt file
     show(a.getAttribute('href'), true);
   });
   show(location.hash, false);
+  reducedMotion.addEventListener('change', () => {
+    if (reducedMotion.matches) document.querySelectorAll('video[data-autoplay]').forEach(v => v.pause());
+    else show(location.hash, false);
+  });
 
   // App tab: example picker and full screen
   const appFrame = document.getElementById('app-frame');
@@ -767,8 +858,7 @@ ProtoVirtuo --export-examples DIR         write the example designs as .pvt file
   const osBtns = [...document.querySelectorAll('[data-os]')];
   const osPanels = [...document.querySelectorAll('[data-os-panel]')];
   function pickOs(os) {
-    osBtns.forEach(b => b.setAttribute('aria-selected', b.dataset.os === os));
-    osPanels.forEach(p => p.hidden = p.dataset.osPanel !== os);
+    selectTab(osBtns, osPanels, osBtns.find(b => b.dataset.os === os));
   }
   osBtns.forEach(b => b.addEventListener('click', () => pickOs(b.dataset.os)));
   const ua = navigator.userAgent;
@@ -776,13 +866,31 @@ ProtoVirtuo --export-examples DIR         write the example designs as .pvt file
   pickOs(myOs);
   document.querySelectorAll('[data-dl]').forEach(c => c.classList.toggle('recommended', c.dataset.dl === myOs));
 
+  const badge = document.querySelector('.ph-card img');
+  const useLocalLogo = () => { badge.src = '../assets/logo.svg'; };
+  if (badge.complete && !badge.naturalWidth) useLocalLogo();
+  else badge.addEventListener('error', useLocalLogo, { once:true });
+
   // screenshots open full size
   const lb = document.getElementById('lightbox');
-  document.querySelectorAll('figure img, .hero .shot').forEach(img => img.addEventListener('click', () => {
-    lb.querySelector('img').src = img.src; lb.querySelector('img').alt = img.alt; lb.classList.add('open');
-  }));
-  lb.addEventListener('click', () => lb.classList.remove('open'));
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') lb.classList.remove('open'); });
+  document.querySelectorAll('figure img, .hero .shot').forEach(img => {
+    img.tabIndex = 0;
+    img.setAttribute('role', 'button');
+    img.setAttribute('aria-haspopup', 'dialog');
+    img.setAttribute('aria-label', 'Enlarge ' + img.alt);
+    img.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        img.click();
+      }
+    });
+    img.addEventListener('click', () => {
+      lb.querySelector('img').src = img.src;
+      lb.querySelector('img').alt = img.alt;
+      lb.showModal();
+    });
+  });
+  lb.addEventListener('click', () => lb.close());
 
   // theme toggle (remembered per browser; falls back to the system setting)
   const root = document.documentElement;

@@ -262,21 +262,28 @@ struct Simulator::Impl {
             bool limited = false;
             std::array<float,2> last{};
         };
-        std::deque<Interval> history;
-        std::deque<Sample> recent;
+        struct Sweep {
+            std::deque<Interval> history;
+            std::deque<Sample> recent;
+            double triggerAt = -1;
+        } active;
+        // Normal mode retains the last complete acquisition while waiting,
+        // even when the next valid edge is many screen widths away.
+        std::unique_ptr<Sweep> held;
         double recordSpan = 0, origin = 0;
         int triggerSource = -1;
         bool falling = false;
         double level = 0;
         std::array<std::string,2> coupling;
-        bool peak = false, scan = false;
+        bool peak = false, scan = false, normal = false, singleComplete = false;
         void clearRecord() {
-            history.clear();
-            recent.clear();
-            triggerAt = -1;
+            active.history.clear();
+            active.recent.clear();
+            active.triggerAt = -1;
+            held.reset();
+            singleComplete = false;
         }
         Acquisition mode = Acquisition::Run;
-        double triggerAt = -1;
         std::vector<double> d;
         std::vector<int> b;
         double& D(size_t i) { if (d.size() <= i) d.resize(i + 1, 0); return d[i]; }
@@ -305,7 +312,7 @@ void Simulator::acquire(int id, Acquisition mode) {
 }
 void Simulator::forceTrigger(int id) {
     auto& ps = impl_->st[id];
-    if (ps.mode != Acquisition::Stop) ps.triggerAt = time;
+    if (ps.mode != Acquisition::Stop && !ps.scan) ps.active.triggerAt = time;
 }
 Simulator::Acquisition Simulator::acquisition(int id) const {
     auto it = impl_->st.find(id);
@@ -455,11 +462,13 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
             if (ps.mode != Acquisition::Stop) {
                 const auto& scope = windows.at(p->id);
                 bool peak = span >= .05 && p->prop("acquire") != "Sample";
-                bool scan = span >= 1 && ps.mode == Acquisition::Run;
-                if (span != ps.recordSpan || ps.coupling != scope.coupling || ps.peak != peak || ps.scan != scan)
-                    ps.clearRecord();
+                bool normal = ps.mode == Acquisition::Run && scope.source>=0 && p->prop("triggerMode")=="Normal";
+                bool scan = span >= 1 && ps.mode == Acquisition::Run && !normal;
+                if (span != ps.recordSpan || ps.coupling != scope.coupling || ps.peak != peak ||
+                    ps.scan != scan || ps.normal != normal) ps.clearRecord();
                 if (ps.triggerSource!=scope.source || ps.falling!=scope.falling || ps.level!=scope.level) {
-                    for (auto& bin : ps.history) bin.trigger = -1;
+                    for (auto& bin : ps.active.history) bin.trigger = -1;
+                    ps.active.triggerAt = -1;
                     ps.triggerSource = scope.source;
                     ps.falling = scope.falling;
                     ps.level = scope.level;
@@ -468,6 +477,7 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                 ps.coupling = scope.coupling;
                 ps.peak = peak;
                 ps.scan = scan;
+                ps.normal = normal;
             }
             samplePeriod = std::min(samplePeriod, std::max(1e-9, span/500));
         }
@@ -1297,7 +1307,8 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
             const PartInst& p = *pp;
             auto& ps = ST[p.id];
             if (p.def->sim == "tbs1052b") {
-                auto& h = ps.history;
+                auto& sweep = ps.active;
+                auto& h = sweep.history;
                 const auto& scope = windows.at(p.id);
                 double span = scope.span;
                 int lo = Nid(p,"gnd");
@@ -1314,22 +1325,20 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                 }
                 if (ps.mode == Acquisition::Stop) continue;
                 double edge = -1;
-                if (!ps.recent.empty() && scope.source>=0) {
-                    const auto& prev = ps.recent.back();
+                if (!sweep.recent.empty() && scope.source>=0) {
+                    const auto& prev = sweep.recent.back();
                     double a = prev.v[scope.source], b = ps.D(scope.source+4);
                     if (scope.crosses(a,b)) edge = prev.t+(t-prev.t)*(scope.level-a)/(b-a);
                 }
-                if (ps.mode == Acquisition::Single && ps.triggerAt < 0 && !h.empty() &&
-                    t-h.front().t >= span/2) ps.triggerAt = scope.source<0 ? t : edge;
-                if (ps.triggerAt >= 0 && t >= ps.triggerAt + span/2) {
-                    if (ps.mode == Acquisition::Single) ps.mode = Acquisition::Stop;
-                    else if (t >= ps.triggerAt + span) ps.triggerAt = -1;
+                if ((ps.mode == Acquisition::Single || ps.normal) && sweep.triggerAt < 0 && !h.empty()) {
+                    double candidate = scope.source<0 ? t : edge;
+                    if (candidate-h.front().t >= span/2) sweep.triggerAt = candidate;
                 }
                 // Measure on solver samples before display decimation. Neither
                 // the signal generator nor its nominal frequency is consulted.
                 std::array<float,2> v{(float)ps.D(4),(float)ps.D(5)};
-                ps.recent.push_back({t,v});
-                while (ps.recent.size()>2500 || t-ps.recent.front().t>span) ps.recent.pop_front();
+                sweep.recent.push_back({t,v});
+                while (sweep.recent.size()>2500 || t-sweep.recent.front().t>span) sweep.recent.pop_front();
                 if (h.empty()) ps.origin = t;
                 // Anchor intervals to the sweep clock so rounding up to a
                 // solver tick at every boundary cannot accumulate phase slip.
@@ -1348,6 +1357,18 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                     interval.sum[k] += v[k]*dt;
                 }
                 while (t-h.front().t>2*span) h.pop_front();
+                if (sweep.triggerAt >= 0 && t >= sweep.triggerAt + span/2) {
+                    if (ps.mode == Acquisition::Single) {
+                        ps.mode = Acquisition::Stop;
+                        ps.singleComplete = true;
+                    } else if (ps.normal) {
+                        if (!ps.held) ps.held = std::make_unique<Impl::PState::Sweep>();
+                        std::swap(*ps.held,sweep);
+                        sweep.history.clear();
+                        sweep.recent.clear();
+                        sweep.triggerAt = -1;
+                    } else if (t >= sweep.triggerAt + span) sweep.triggerAt = -1;
+                }
             } else if (p.def->sim == "capacitor") {
                 int a = nodeOfPin(p, 0), b = nodeOfPin(p, 1);
                 ps.D(0) = (a == FLOAT || b == FLOAT) ? 0 : V(a) - V(b);
@@ -1542,16 +1563,29 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                 res.meterText[p.id] = buf;
             }
         } else if (m == "tbs1052b") {
-            auto& h = ps.history;
+            using Trigger = SimResult::TriggerState;
+            auto& status = res.scopeStatus[p.id];
+            status.peak = ps.peak;
+            if (ps.mode==Acquisition::Stop) status.trigger = ps.singleComplete ? Trigger::Complete : Trigger::Stop;
+            else if (ps.scan) status.trigger = Trigger::Scan;
+            else if (ps.active.triggerAt>=0) status.trigger = Trigger::Triggered;
+            else if (ps.mode==Acquisition::Run && !ps.normal) status.trigger = Trigger::Auto;
+            else if (!ps.active.history.empty() &&
+                     ps.active.recent.back().t-ps.active.history.front().t >= ps.recordSpan/2)
+                status.trigger = Trigger::Ready;
+            if (ps.normal && !ps.held) continue;
+            const auto& sweep = ps.normal ? *ps.held : ps.active;
+            const auto& h = sweep.history;
             if (h.empty() || Nid(p,"gnd")==FLOAT) continue;
             const auto& scope = windows.at(p.id);
-            double span = ps.recordSpan, end = ps.recent.back().t;
+            double span = ps.recordSpan, end = sweep.recent.back().t;
             double start = end-span;
-            if (!ps.scan && ps.triggerAt >= 0 && end >= ps.triggerAt+span/2) start = ps.triggerAt-span/2;
+            if (!ps.scan && sweep.triggerAt >= 0 && end >= sweep.triggerAt+span/2) start = sweep.triggerAt-span/2;
             else if (!ps.scan && ps.triggerSource >= 0) {
                 for (auto it=h.rbegin();it!=h.rend();++it) {
                     if (it->trigger > start+span/2 || it->trigger < h.front().t+span/2) continue;
                     start = it->trigger-span/2;
+                    if (status.trigger==Trigger::Auto) status.trigger = Trigger::Triggered;
                     break;
                 }
             }
@@ -1611,8 +1645,8 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                     }
                     return 0.;
                 };
-                r.hz = measure(ps.recent);
-                if (!r.hz && ps.recent.front().t>start &&
+                r.hz = measure(sweep.recent);
+                if (!r.hz && sweep.recent.front().t>start &&
                     std::none_of(h.begin(),h.end(),[&](const auto& bin) {
                         // Both sides of the threshold with no net transition
                         // indicate a hidden pulse inside a display interval.

@@ -4172,7 +4172,12 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
     if (!g_shot.out.empty()) {
         if (g_shot.fontSize != 0) g_app->setUIFontSize(g_shot.fontSize);
         g_app->search = g_shot.search;
-        if (g_shot.w > 0) SDL_SetWindowSize(g_app->win, g_shot.w, g_shot.h);
+        if (g_shot.w > 0) {
+            SDL_SetWindowSize(g_app->win, g_shot.w, g_shot.h);
+            SDL_SyncWindow(g_app->win);
+            g_app->layout();
+            for (auto& c : g_app->cam) c.valid = false;
+        }
         if (g_shot.example >= 0) {
             g_app->doc.clear();
             examples()[(size_t)g_shot.example].build(g_app->doc);

@@ -57,7 +57,8 @@ void App::zoomToPart(int partId) {
     Rect b = p->worldBounds(view);
     Camera& c = cam[view];
     // zoom out if the part doesn't fit, never zoom in past 1:1-ish
-    float fit = std::min(rCanvas.w / std::max(1.f, b.w * 1.6f), rCanvas.h / std::max(1.f, b.h * 1.6f));
+    Rect available = c.viewport(rCanvas);
+    float fit = std::min(available.w / std::max(1.f, b.w * 1.6f), available.h / std::max(1.f, b.h * 1.6f));
     if (fit < c.zoom) c.zoom = fit;
     c.pan = rCanvas.center() - b.center() * c.zoom;
 }
@@ -390,7 +391,7 @@ void App::drawLayers(Rect r) {
 
             Rect ic(x + 22 * s, rr.center().y - 10 * s, 20 * s, 20 * s);
             ui.drawIcon("layer", ic, th.textDim);
-            std::string name = trf("layers.group_name", {std::to_string(row.id)}) + "  ·  " +
+            std::string name = trf("layers.group_name", {std::to_string(row.id)}) + " / " +
                                trf("layers.group_count", {std::to_string(members.size())});
             float eyeX = right - 26 * s;
             g.text({ic.r() + 8 * s, rr.center().y}, g.ellipsize(name, 13.5f * s, eyeX - ic.r() - 16 * s), 13.5f * s, th.text, 0);
@@ -430,7 +431,7 @@ void App::drawLayers(Rect r) {
             std::string l1 = p->label;
             std::string l2 = partTitle(*p->def);
             if (!p->def->valueProp.empty() && p->def->valueProp != "pins")
-                l2 = propValueLabel(*p->def, p->def->valueProp, p->prop(p->def->valueProp)) + " · " + l2;
+                l2 = propValueLabel(*p->def, p->def->valueProp, p->prop(p->def->valueProp)) + " / " + l2;
             float tw = eye.x - tx - 6 * s;
             g.text({tx, rr.y + 13 * s}, g.ellipsize(l1, 13.5f * s, tw), 13.5f * s, hidden ? th.textDim : th.text, 0);
             g.text({tx, rr.y + 29 * s}, g.ellipsize(l2, 11.5f * s, tw), 11.5f * s, th.textDim, 0);
@@ -597,7 +598,7 @@ void App::drawLayers(Rect r) {
         float tw = bx - tx;
         std::string l1 = p->label;
         std::string l2 = partTitle(*p->def);
-        if (!p->def->valueProp.empty() && p->def->valueProp != "pins") l2 = propValueLabel(*p->def, p->def->valueProp, p->prop(p->def->valueProp)) + " · " + l2;
+        if (!p->def->valueProp.empty() && p->def->valueProp != "pins") l2 = propValueLabel(*p->def, p->def->valueProp, p->prop(p->def->valueProp)) + " / " + l2;
         auto clip = [&](std::string t, float px) { return g.ellipsize(t, px, tw); };
         g.text({tx, rr.y + 13 * s}, clip(l1, 14 * s), 14 * s, hidden ? th.textDim : th.text, 0);
         g.text({tx, rr.y + 29 * s}, clip(l2, 11.5f * s), 11.5f * s, th.textDim, 0);

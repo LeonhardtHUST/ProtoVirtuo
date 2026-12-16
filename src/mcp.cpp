@@ -44,6 +44,9 @@
 #include "history.h"
 #include "live.h"
 #include "mcp.h"
+#include "mcp/bench_tools.h"
+#include "bench_compat.h"
+#include "wire_path.h"
 #include "mcp/mcp_bundle_tools.h"
 #include "mcp/mcp_schemas.h"
 #include "mcp/guidance.h"
@@ -202,6 +205,7 @@ public:
     }
     Json handle(const Json& msg, bool& reply);
     static const Json& tools();
+    pv::mcp::BenchSession benchSession;
     // Transport metadata of the tools/call being served (target binding and the
     // caller's idempotency key). Set by handle(), read by the proxy forwarder.
     const std::optional<pv::DocumentTarget>& pendingTarget() const { return pendingTarget_; }
@@ -599,18 +603,67 @@ private:
         return pos;
     }
 
-    static void addWire(Document& d, int view, const PartInst& a, int pa, const PartInst& b, int pb, uint32_t color) {
+    Json wireSummary(const Wire& w, bool trajectory = false) const {
+        Json x = Json::object();
+        x.set("id", w.id);
+        x.set("view", viewKey(w.view));
+        x.set("style", w.freehand ? "freehand" : "routed");
+        if (trajectory) x.set("pointCount", (int)w.pts.size());
+        for (int i=0;i<2;++i) {
+            const auto& end = w.ends[i];
+            x.set(i ? "to" : "from", end.attached() ? pinRefName({end.part,end.pin}) : "free");
+        }
+        if (trajectory) {
+            Json points = Json::array();
+            for (const Vec2 p : w.pts) {
+                Json point = Json::object();
+                point.set("x",p.x);
+                point.set("y",p.y);
+                points.push(point);
+            }
+            x.set("points",points);
+        }
+        return x;
+    }
+
+    static void applyPath(const Document& d, Wire& wire, bool freehand, const Json& points) {
+        if (freehand && !supportsFreehand(wire.view))
+            failIssue("UNSUPPORTED_WIRE_STYLE","/arguments/style","PCB traces require conventional routing.");
+        if (points.isArray()) {
+            if (!freehand || !points.size() || points.size()>2048)
+                failIssue("INVALID_ARGUMENTS","/arguments/points","Use 1–2048 intermediate samples for a freehand path.");
+            const Vec2 end = wire.pts.back();
+            wire.pts.resize(1);
+            for (const auto& sample : points.items())
+                wire.pts.push_back({coordinate(sample["x"]),coordinate(sample["y"])});
+            wire.pts.push_back(end);
+            wire.freehand = false;
+        }
+        if (wire.freehand!=freehand && !setWireFreehand(d,wire,freehand))
+            failIssue("WIRE_CONVERSION_FAILED","/arguments/style","This wire cannot be converted.");
+    }
+
+    static void addWire(Document& d, int view, const PartInst& a, int pa, const PartInst& b, int pb,
+                        uint32_t color, const Json& args) {
         Wire w;
         w.id = d.newId();
         w.view = view;
         Vec2 p0 = a.pinPos(pa, view), p1 = b.pinPos(pb, view);
         w.pts = {p0};
-        if (view == SCH && p0.x != p1.x && p0.y != p1.y) w.pts.push_back({p1.x, p0.y});
+        const auto style = args["style"].str("auto");
+        const bool freehand = style=="freehand" || (style=="auto" &&
+            (args.has("points") || (supportsFreehand(view) && defaultFreehand(d,WireEnd{a.id,pa},view))));
+        if (!freehand && view == SCH && p0.x != p1.x && p0.y != p1.y) w.pts.push_back({p1.x, p0.y});
         w.pts.push_back(p1);
         w.ends[0] = {a.id, pa};
         w.ends[1] = {b.id, pb};
         w.color = color;
         w.width = d.rules.traceWidth;
+        applyPath(d,w,freehand,args["points"]);
+        if (supportsFreehand(view)) {
+            markWireAttached(d,w,0);
+            markWireAttached(d,w,1);
+        }
         d.wires.push_back(w);
         d.touch();
     }
@@ -1045,6 +1098,122 @@ Json Server::callImpl(const std::string& name, const Json& a) {
         path_.clear();
         return call("get_design", Json::object());
     }
+    if (name == "set_project_mode") {
+        const bool multi = a["mode"].str()=="multi_view";
+        stage(pv::CommandKind::SetProjectMode, [&](Document& d) { d.multiView = multi; });
+        Json result = Json::object();
+        result.set("mode",doc_.multiView ? "multi_view" : "breadboard");
+        return result;
+    }
+    if (name == "attach_probe") {
+        const PartInst& host = findPart(a["part"]);
+        const int pin = findPin(host,a["pin"]);
+        if (host.type=="test_probe" || !host.inView(BB))
+            failIssue("INVALID_PROBE_TARGET","/arguments/part","Choose a breadboard hole or a physical component pin.");
+        Xform transform;
+        transform.pos = host.pinPos(pin,BB);
+        transform.rot = a.has("rotation") ? quarterTurns(a["rotation"]) : 0;
+        const std::string target = pinRefName({host.id,pin});
+        int id = 0;
+        stage(pv::CommandKind::AttachProbe,[&](Document& d) {
+            auto& probe = d.addPart("test_probe",{{"color",a["color"].str("Red")}},transform.pos);
+            probe.place[BB] = transform;
+            validatePlacement(*probe.def,transform,BB);
+            id = probe.id;
+        });
+        Json result = partSummary(*doc_.part(id));
+        result.set("target",target);
+        result.set("lead","lead");
+        return result;
+    }
+    if (name == "bench_status") {
+        if (a.has("board")!=a.has("hole"))
+            failIssue("INVALID_ARGUMENTS","/arguments","Supply board and hole together.");
+        Json result = Json::object(), parts = Json::array();
+        result.set("mode",doc_.multiView ? "multi_view" : "breadboard");
+        result.set("live",benchSession.live());
+        auto c = projectConn();
+        const auto* frame = benchSession.frame(doc_);
+        if (a.has("board")) {
+            const auto& board = findPart(a["board"]);
+            if (!board.def || !board.def->isBreadboard)
+                failIssue("NOT_A_BREADBOARD","/arguments/board","Choose a breadboard.");
+            const int pin = findPin(board,a["hole"]);
+            const int net = c.netOf(board.id,pin);
+            auto pos = board.pinPos(pin,BB);
+            Json hole = Json::object(), bus = Json::array(), external = Json::array();
+            hole.set("id",board.def->pins[pin].id);
+            hole.set("x",pos.x);
+            hole.set("y",pos.y);
+            for (const auto& group : board.def->buses) {
+                if (std::find(group.begin(),group.end(),pin)==group.end()) continue;
+                for (int i : group) bus.push(board.def->pins[i].id);
+                break;
+            }
+            if (!bus.size()) bus.push(board.def->pins[pin].id);
+            if (net>=0) {
+                hole.set("net",c.netName(net));
+                for (const auto& peer : c.netPins(net))
+                    if (peer.part!=board.id) external.push(pinRefName(peer));
+            }
+            hole.set("bus",bus);
+            hole.set("externalPins",external);
+            result.set("hole",hole);
+        }
+        for (const auto& p : doc_.parts) {
+            if (!p.def || !(p.def->isBreadboard || p.benchInstrument() || p.type=="test_probe")) continue;
+            Json row = partSummary(p);
+            if (p.def->isBreadboard) {
+                row.set("holesAndTerminals",(int)p.def->pins.size());
+                row.set("groups",(int)p.def->buses.size());
+                if (p.def->title=="SYB-500") row.set("layout",sybPins);
+            } else {
+                Json pins = Json::object();
+                for (int i=0;i<(int)p.def->pins.size();++i) {
+                    int n = c.netOf(p.id,i);
+                    if (n>=0) pins.set(p.def->pins[i].id,c.netName(n));
+                }
+                row.set("pinNets",pins);
+                if (p.type=="test_probe") {
+                    Json tip = Json::array();
+                    int n = c.netOf(p.id,0);
+                    if (n>=0) for (const auto& peer : c.netPins(n)) {
+                        const auto* host = doc_.part(peer.part);
+                        if (host && host->id!=p.id && host->inView(BB) && !host->raisedSocket(BB,peer.pin) &&
+                            dist(host->pinPos(peer.pin,BB),p.pinPos(0,BB))<=pv::kPinContactDistance)
+                            tip.push(pinRefName(peer));
+                    }
+                    row.set("tipContacts",tip);
+                }
+                if (p.type=="tbs1052b") row.set("state",benchSession.state(doc_,p.id));
+                if (frame && frame->meterText.count(p.id)) row.set("display",frame->meterText.at(p.id));
+            }
+            parts.push(row);
+        }
+        result.set("parts",parts);
+        return result;
+    }
+    if (name == "read_scope" || name == "control_scope") {
+        const PartInst& p = findPart(a["part"]);
+        if (p.type!="tbs1052b") failIssue("NOT_A_SCOPE","/arguments/part","Choose a TBS1052B oscilloscope.");
+        if (name=="read_scope") {
+            if ((a.has("offset") && (!isInt(a["offset"]) || a["offset"].num()<0)) ||
+                (a.has("limit") && (!isInt(a["limit"]) || a["limit"].num()<0 || a["limit"].num()>4096)))
+                failIssue("INVALID_ARGUMENTS","/arguments","Use offset >= 0 and limit between 0 and 4096.");
+            return benchSession.read(doc_,p,a["offset"].i(),a["limit"].i(256));
+        }
+        auto action = a["action"].str();
+        const double seconds = a["seconds"].num(std::min(2.,25*bench::timeDiv(p.effectiveProps())));
+        if (benchSession.live() && (a.has("seconds") || action=="step"))
+            failIssue("LIVE_CLOCK","/arguments","The GUI advances the clock. Omit seconds and poll read_scope.");
+        if ((action=="stop" && a.has("seconds")) || !(seconds>0 && seconds<=2))
+            failIssue("INVALID_ARGUMENTS","/arguments/seconds","Use a duration in (0, 2] seconds and omit it for stop.");
+        std::string state = benchSession.state(doc_,p.id);
+        if ((state=="idle" && action!="run" && action!="single") ||
+            (state=="stop" && (action=="step" || action=="force")))
+            failIssue("SCOPE_NOT_RUNNING","/arguments/action","Start acquisition with run or single.");
+        return benchSession.control(doc_,p.id,action,seconds);
+    }
     if (name == "save_design") {
         std::string p = a["path"].str(path_);
         if (p.empty()) fail("give a path ending in .pvt (or .dez for a 0.x-compatible file)");
@@ -1102,16 +1271,7 @@ Json Server::callImpl(const std::string& name, const Json& a) {
         if (!doc_.notesText.empty()) j.set("notes", doc_.notesText);
         if (!doc_.specs.empty()) j.set("specs", specsStoredJson());
         Json wires = Json::array();
-        for (auto& w : doc_.wires) {
-            Json x = Json::object();
-            x.set("id", w.id);
-            x.set("view", viewKey(w.view));
-            std::string from = w.ends[0].attached() ? pinRefName({w.ends[0].part, w.ends[0].pin}) : "free";
-            std::string to = w.ends[1].attached() ? pinRefName({w.ends[1].part, w.ends[1].pin}) : "free";
-            x.set("from", from);
-            x.set("to", to);
-            wires.push(x);
-        }
+        for (const auto& w : doc_.wires) wires.push(wireSummary(w));
         j.set("wires", wires);
         // The design and routing report includes stored logical connections
         // even when simulation is scoped to the breadboard.
@@ -1194,6 +1354,8 @@ Json Server::callImpl(const std::string& name, const Json& a) {
                 updated.hidden = 0;
                 for (int v : hiddenViews) updated.hidden |= 1u << v;
             }
+            if (propsChanged && updated.benchInstrument() && !bench::preparePropertyEdit(d,updated))
+                throw std::runtime_error("Cannot edit this instrument's fixed definition.");
             for (const auto& kv : newProps) {
                 if (kv.first == "code") updated.code = kv.second;  // the board's program (Arduino sketch)
                 else updated.props[kv.first] = kv.second;
@@ -1201,7 +1363,7 @@ Json Server::callImpl(const std::string& name, const Json& a) {
             // An explicit property edit must resolve the new generator variant: a
             // bound exact snapshot would otherwise reject the changed geometry
             // properties when the candidate is frozen again.
-            if (propsChanged && builtin && updated.definition) {
+            if (propsChanged && builtin && (updated.definition || updated.benchInstrument())) {
                 updated.definition = {};
                 updated.refresh();
             }
@@ -1299,7 +1461,27 @@ Json Server::callImpl(const std::string& name, const Json& a) {
         j.set("removed", l);
         return j;
     }
+    if (name == "get_wire" || name == "set_wire_style") {
+        const int id = a["wire"].i();
+        if (id<=0 || !doc_.wire(id)) failIssue("WIRE_NOT_FOUND","/arguments/wire","Unknown wire id.");
+        if (name=="set_wire_style") {
+            if (!supportsFreehand(doc_.wire(id)->view))
+                failIssue("UNSUPPORTED_WIRE_STYLE","/arguments/wire","PCB traces cannot be converted.");
+            stage(pv::CommandKind::SetWireStyle,[&](Document& d) {
+                Connectivity before, after;
+                before.build(d);
+                applyPath(d,*d.wire(id),a["style"].str()=="freehand",a["points"]);
+                d.touch();
+                after.build(d);
+                if (!before.samePartition(after))
+                    failIssue("CONNECTIVITY_CHANGED","/arguments/wire","The new path would change electrical connectivity.");
+            });
+        }
+        return wireSummary(*doc_.wire(id),true);
+    }
     if (name == "connect") {
+        if (a.has("points") && (a["views"].size()!=1 || a.has("wires")))
+            failIssue("INVALID_ARGUMENTS","/arguments/points","Specify one connection in one explicit view for stroke samples.");
         PartInst& pa = findPart(a["from_part"]);
         PartInst& pb = findPart(a["to_part"]);
         int ia = findPin(pa, a["from_pin"]), ib = findPin(pb, a["to_pin"]);
@@ -1317,7 +1499,7 @@ Json Server::callImpl(const std::string& name, const Json& a) {
         if (wiredViews.empty()) fail("no requested view supports both parts");
         uint32_t color = parseColor(a["color"].str("#418ce1"));
         stage(pv::CommandKind::Connect, [&](Document& d) {
-            for (int v : wiredViews) addWire(d, v, *d.part(paId), ia, *d.part(pbId), ib, color);
+            for (int v : wiredViews) addWire(d, v, *d.part(paId), ia, *d.part(pbId), ib, color, a);
         });
         Connectivity c = std::find(wiredViews.begin(), wiredViews.end(), BB) != wiredViews.end() ? projectConn() : conn();
         const PartInst* A = doc_.part(paId);
@@ -1826,6 +2008,10 @@ McpSession::McpSession(Document* live) {
     impl_ = std::make_unique<Impl>(live);
 }
 McpSession::~McpSession() = default;
+void McpSession::bindBench(Simulator& solver, const SimResult& frame, const bool& on,
+                           const int& revision, std::function<void()> start) {
+    impl_->server->benchSession.bind(solver,frame,on,revision,std::move(start));
+}
 const std::string& McpSession::lastImageB64() const { return impl_->server->imageB64; }
 std::string McpSession::callTool(const std::string& name, const Json& args, bool& isError, Json* errorDetails) {
     if (errorDetails) *errorDetails = Json();

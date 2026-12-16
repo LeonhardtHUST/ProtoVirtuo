@@ -109,6 +109,7 @@ void App::restoreVersionText(const std::string& text, const std::string& label) 
     GitLink link = doc.git;
     int rev = doc.revision;
     doc = std::move(d);
+    ui.clearInstruments();
     doc.uid = uid;
     doc.git = link;
     doc.revision = rev + 1;
@@ -220,7 +221,7 @@ void App::openHistory() {
                 const LocalVersion& v = local[i];
                 float ry = list.y + oy + (float)i * rowH;
                 if (ry + rowH < list.y || ry > list.b()) continue;
-                std::string l1 = trf("hist.version_line", {std::to_string(v.n), localTime(v.time)}) + (v.message.empty() ? "" : " · " + v.message);
+                std::string l1 = trf("hist.version_line", {std::to_string(v.n), localTime(v.time)}) + (v.message.empty() ? "" : " - " + v.message);
                 std::string uid = doc.uid;
                 std::string label = trf("hist.label_version", {std::to_string(v.n)});
                 row(ry, "lv" + std::to_string(v.n), l1, v.summary, i == 0 && !dirty(),
@@ -262,7 +263,7 @@ void App::openHistory() {
             GitCommit c = ghCommits[i];
             float ry = l2.y + oy + (float)i * rowH;
             if (ry + rowH < l2.y || ry > l2.b()) continue;
-            row(ry, "gh" + c.sha, firstLine(c.message), isoShort(c.date) + " · " + c.author + " · " + c.sha.substr(0, 7), false,
+            row(ry, "gh" + c.sha, firstLine(c.message), isoShort(c.date) + " / " + c.author + " / " + c.sha.substr(0, 7), false,
                 [this, c]() { fetchGitHubVersion(c, false); }, [this, c]() { fetchGitHubVersion(c, true); },
                 c.url.empty() ? std::function<void()>() : [c]() { SDL_OpenURL(c.url.c_str()); });
         }

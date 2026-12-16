@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "connectivity_graph.h"
+#include "wire_path.h"
 #include "history.h"
 #include "image.h"
 #include "resources/template_model.h"
@@ -549,6 +550,17 @@ void validateAssemblyBundleDomain(ResourceKind kind, const Json& document, Resou
         if (!isView(view)) {
             issues.add("ASSEMBLY_WIRE_VIEW", pointerChild(path, "view"));
             continue;
+        }
+        if ((wire.has("freehand") && wire["freehand"].type() != Json::Bool) ||
+            (wire["freehand"].boolean() && (view == "pcb" || wire["tidy"].boolean() || wire["autorouted"].boolean())))
+            issues.add("ASSEMBLY_WIRE_FREEHAND", pointerChild(path, "freehand"));
+        for (const char* key : {"from", "to"}) {
+            const auto order = std::string(key) + "_order";
+            if (!wire.has(order.c_str())) continue;
+            const auto& rank = wire[order];
+            if (view == "pcb" || wire[key].isNull() || !rank.isNumber() || !(rank.num() >= 1 &&
+                rank.num() <= Document::kMaxObjectId && std::floor(rank.num()) == rank.num()))
+                issues.add("ASSEMBLY_WIRE_ATTACHMENT_ORDER", pointerChild(path, order));
         }
         const Json& points = wire["points"];
         if (!points.isArray() || points.size() < 2) {
@@ -1211,6 +1223,8 @@ bool captureAssemblySelection(const Document& document, const AssemblySelection&
             } else {
                 continue;  // free endpoint
             }
+            if (supportsFreehand(wire.view) && binding.attachmentOrder > 0)
+                row.set(end == 0 ? "from_order" : "to_order", binding.attachmentOrder);
             row.set(end == 0 ? "from" : "to", std::move(out));
         }
         if (wire.view == BB) row.set("color", colorToHex(wire.color));
@@ -1218,6 +1232,7 @@ bool captureAssemblySelection(const Document& document, const AssemblySelection&
             row.set("width", static_cast<double>(wire.width));
             row.set("layer", wire.layer == TOP ? "top" : "bottom");
         }
+        if (wire.freehand && supportsFreehand(wire.view)) row.set("freehand", true);
         if (wire.autorouted) row.set("autorouted", true);
         if (wire.tidy) row.set("tidy", true);
         wireRows.push(std::move(row));
@@ -1694,7 +1709,8 @@ struct BundleWireRow {
     uint32_t color = rgba(65, 140, 225);
     float width = 24;
     int layer = TOP;
-    bool autorouted = false, tidy = false;
+    bool autorouted = false, tidy = false, freehand = false;
+    int order[2]{};
     int id = 0;
 };
 
@@ -2008,6 +2024,9 @@ bool buildAssemblyInsertion(const Document& base, const AssemblyBundle& bundle,
         if (wire.view == PCB && layer == "bottom") wire.layer = BOTTOM;
         wire.autorouted = row["autorouted"].boolean();
         wire.tidy = row["tidy"].boolean();
+        wire.freehand = row["freehand"].boolean();
+        wire.order[0] = row["from_order"].i();
+        wire.order[1] = row["to_order"].i();
         wires.push_back(std::move(wire));
     }
     std::map<std::string, std::size_t> wireByLocalId;
@@ -2444,6 +2463,8 @@ bool buildAssemblyInsertion(const Document& base, const AssemblyBundle& bundle,
             wire.layer = bundleWire.layer;
             wire.autorouted = bundleWire.autorouted;
             wire.tidy = bundleWire.tidy;
+            wire.freehand = bundleWire.freehand;
+            for (int end = 0; end < 2; ++end) wire.ends[end].attachmentOrder = bundleWire.order[end];
             auto bindEnd = [&](const Json& binding, WireEnd& end, const std::string& pointer) -> bool {
                 const std::string kind = binding["kind"].str();
                 if (kind == "pin") {
@@ -2510,6 +2531,7 @@ bool buildAssemblyInsertion(const Document& base, const AssemblyBundle& bundle,
                 }()
                                          : point;
             }
+            markWireAttached(next, *wire, end);
         }
         next.syncWireEnds();
 

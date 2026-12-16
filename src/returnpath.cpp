@@ -483,9 +483,9 @@ void App::drawReturnPathLegend(Rect c, float& y) {
     bool good = returnPath.ok;
     if (!good) {
         std::string msg = returnPath.message.empty() ? tr("flow.no_net") : returnPath.message;
-        lines.push_back(tr("flow.heading") + "  ·  " + msg);
+        lines.push_back(tr("flow.heading") + " - " + msg);
     } else {
-        lines.push_back(tr("flow.heading") + "  ·  " + trf("flow.sel_net", {conn.netDisplayName(returnPath.net)}));
+        lines.push_back(tr("flow.heading") + " - " + trf("flow.sel_net", {conn.netDisplayName(returnPath.net)}));
         lines.push_back(trf("flow.total", {fmtCurrent(returnPath.total)}));
         if (!returnPath.branches.empty()) {
             std::string chain;
@@ -496,7 +496,7 @@ void App::drawReturnPathLegend(Rect c, float& y) {
             }
             if (chain.empty()) chain = tr("flow.branch");
             chain += " " + tr("flow.to_gnd");
-            lines.push_back(trf("flow.max_branch", {chain + "  ·  " + fmtCurrent(b.current)}));
+            lines.push_back(trf("flow.max_branch", {chain + " / " + fmtCurrent(b.current)}));
         }
     }
     for (auto& line : lines) {

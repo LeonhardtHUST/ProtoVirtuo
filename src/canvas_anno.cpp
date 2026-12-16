@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "app.h"
+#include "wire_path.h"
 #include "i18n.h"
 #include "settings.h"
 
@@ -85,8 +86,10 @@ Rect App::inlineAnnoRect() {
         height = std::max(64 * ui.s, lh * (float)std::max(1, lines) + 16 * ui.s);
     } else {
         Vec2 bottom = toScreen(anno->a + anno->b);
-        width = std::max(180 * ui.s, bottom.x - top.x);
-        height = std::max(64 * ui.s, bottom.y - top.y);
+        Rect bounds = Rect::fromPoints(top,bottom);
+        top = {bounds.x,bounds.y};
+        width = std::max(180*ui.s,bounds.w);
+        height = std::max(64*ui.s,bounds.h);
     }
     float rightEdge = compact && (drawerParts || drawerInspector || drawerLayers || drawerAI || drawerNets) ? rRight.x : rCanvas.r();
     float leftEdge = rCanvas.x;
@@ -119,6 +122,7 @@ void App::drawInlineAnnoEditor() {
 }
 
 void App::setTool(CanvasTool t) {
+    drawFreehand = false;
     if (tool == t) return;
     tool = t;
     annoDrawing = false;
@@ -182,6 +186,7 @@ bool App::commitSchematicWire() {
     wire.color = wireColorMem[SCH];
     checkpoint();
     wire.id = doc.newId();
+    initializeWireStyle(doc, wire);
     doc.wires.push_back(wire);
     if (autoTidy && wire.ends[0].attached() && wire.ends[1].attached()) tidyWire(doc, wire.id);
     selParts.clear();
@@ -368,6 +373,7 @@ bool App::annoToolInput() {
                     if (pinAt(toScreen(a), part, pin, -1, -1)) wr.ends[0] = {part, pin};
                     if (pinAt(toScreen(b), part, pin, -1, -1)) wr.ends[1] = {part, pin};
                     checkpoint();
+                    initializeWireStyle(doc, wr);
                     doc.wires.push_back(wr);
                     if (autoTidy && wr.ends[0].attached() && wr.ends[1].attached()) tidyWire(doc, wr.id);
                     selParts.clear();

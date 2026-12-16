@@ -225,7 +225,7 @@ bool routeOne(Document& doc, const Connectivity& conn, Wire& wr) {
 
 bool tidyWire(Document& doc, int wireId) {
     Wire* w = doc.wire(wireId);
-    if (!w || !w->ends[0].attached() || !w->ends[1].attached()) return false;
+    if (!w || w->freehand || !w->ends[0].attached() || !w->ends[1].attached()) return false;
     Connectivity conn;
     conn.build(doc);
     w->tidy = true;
@@ -238,7 +238,7 @@ int tidyWires(Document& doc, int view, const std::set<int>* only) {
     // shortest first, so short hops take the direct lanes and longer runs go around them
     std::vector<std::pair<float, int>> order;
     for (auto& w : doc.wires) {
-        if (w.view != view || !w.ends[0].attached() || !w.ends[1].attached()) continue;
+        if (w.view != view || w.freehand || !w.ends[0].attached() || !w.ends[1].attached()) continue;
         if (only && !only->count(w.id)) continue;
         order.push_back({dist(w.pts.front(), w.pts.back()), w.id});
     }

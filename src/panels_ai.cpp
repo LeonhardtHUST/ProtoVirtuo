@@ -8,16 +8,17 @@
 #include "i18n.h"
 
 void App::drawRightTabs(Rect r, float y) {
-    float s = ui.s, pad = 10 * s;
+    float s = ui.s;
     // Ids are positional: the labels change with the interface language.
     static const char* keys[] = {"tb.parts", "tb.layers", "tb.nets", "tb.ai"};
     int n = agentsSupported() ? 4 : 3;
-    float x = r.x + pad - 6 * s;
-    for (int i = 0; i < n; i++) {
-        const std::string& label = tr(keys[i]);
-        float w = g.textWidth(label, 15 * s) + 24 * s;
-        if (ui.button("rtab-" + std::to_string(i), Rect(x, y - 6 * s, w, 30 * s), label, BTN_TAB, rightTab == i)) rightTab = i;
-        x += w;
+    Rect group(r.x+12*s,y-4*s,r.w-24*s,30*s);
+    g.fillRoundRect(group,9*s,ui.th.panel2);
+    float w = (group.w-4*s)/n;
+    for (int i=0; i<n; ++i) {
+        std::string id = "rtab-"+std::to_string(i);
+        Rect tab(group.x+2*s+i*w,group.y+2*s,w,group.h-4*s);
+        if (ui.button(id,tab,tr(keys[i]),BTN_TAB,rightTab==i)) rightTab=i;
     }
 }
 
@@ -30,7 +31,7 @@ std::string plainMarkdown(const std::string& md) {
         size_t e = md.find('\n', a);
         if (e == std::string::npos) e = md.size();
         std::string line = md.substr(a, e - a);
-        // tables: drop |---| rules, show rows as "a · b · c"
+        // tables: drop |---| rules, show rows as "a / b / c"
         std::string t = line;
         t.erase(0, t.find_first_not_of(' '));
         if (!t.empty() && t[0] == '|') {
@@ -39,7 +40,7 @@ std::string plainMarkdown(const std::string& md) {
             for (size_t i = 1; i < t.size(); i++) {
                 if (t[i] == '|') {
                     size_t b0 = cell.find_first_not_of(' '), b1 = cell.find_last_not_of(' ');
-                    if (b0 != std::string::npos) row += (row.empty() ? "" : " · ") + cell.substr(b0, b1 - b0 + 1);
+                    if (b0 != std::string::npos) row += (row.empty() ? "" : " / ") + cell.substr(b0, b1 - b0 + 1);
                     cell.clear();
                 } else cell += t[i];
             }
@@ -135,10 +136,10 @@ void App::drawAIPanel(Rect r) {
             const SpecResult* r = i < (int)specRes.size() ? &specRes[(size_t)i] : nullptr;
             const bool ok = r && r->pass;
             const bool bad = r && (!r->pass || r->error);
-            g.text({x + 8 * s, sy + lineH / 2}, ok ? "\u2713" : bad ? "\u2717" : "\u00b7", 13 * s,
+            g.text({x + 8 * s, sy + lineH / 2}, ok ? "\u2713" : bad ? "\u2717" : "–", 13 * s,
                    ok ? th.ok : bad ? th.danger : th.textDim, 0);
             std::string line = specDescribe(spec);
-            if (r && !r->measured.empty()) line += " \u00b7 " + r->measured;
+            if (r && !r->measured.empty()) line += " - " + r->measured;
             line = g.ellipsize(line, 12 * s, w - 30 * s);
             g.text({x + 24 * s, sy + lineH / 2}, line, 12 * s, bad ? th.danger : th.text, 0);
             sy += lineH;
@@ -272,7 +273,7 @@ void App::drawAIPanel(Rect r) {
             startAgent(p);
         }
     }
-    // footer: new chat · use another MCP client
+    // footer: new chat / use another MCP client
     float fy = iy + inputH + 4 * s;
     if (!msgs.empty() && !running && ui.button("ai-new", Rect(x, fy, 80 * s, 20 * s), tr("ai.new_chat"), BTN_FLAT)) newAgentChat();
     if (ui.button("ai-mcp", Rect(x + w - 190 * s, fy, 190 * s, 20 * s), tr("ai.mcp_copy"), BTN_FLAT)) {

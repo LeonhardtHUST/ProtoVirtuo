@@ -7,6 +7,20 @@
 #include "bench.h"
 
 namespace {
+const char* triggerName(SimResult::TriggerState state) {
+    using Trigger = SimResult::TriggerState;
+    switch (state) {
+    case Trigger::Armed: return "Armed";
+    case Trigger::Ready: return "Ready";
+    case Trigger::Triggered: return "Trig'd";
+    case Trigger::Auto: return "Auto";
+    case Trigger::Scan: return "Scan";
+    case Trigger::Stop: return "Stop";
+    case Trigger::Complete: return "Complete";
+    }
+    return "";
+}
+
 double scopeStep(double value, int direction, double low, double high) {
     double result = direction > 0 ? high : low;
     for (double base=1e-9;base<=100;base*=10) {
@@ -23,24 +37,30 @@ double scopeStep(double value, int direction, double low, double high) {
 void App::openScope(int pid) {
     struct Controls {
         int knob = -1;
-        float lastY = 0;
+        float startY = 0;
         bool autoset = false, autorange = false;
         Uint64 nextRange = 0;
         bool moved = false;
     };
     auto controls = std::make_shared<Controls>();
-    ui.openSheet("tbs1052b","Tektronix   TBS1052B     /     50 MHz",940,570,[this,pid,controls](Rect body) {
+    ui.openInstrumentWindow(pid, "tbs1052b", "Tektronix TBS1052B / " + doc.part(pid)->label,940,570,[this,pid,controls](Rect body) {
         const auto* p = doc.part(pid);
-        if (!p || p->type != "tbs1052b" || readOnly) { ui.closeSheet(); return; }
+        if (!p || p->type != "tbs1052b" || readOnly) { ui.closeInstrumentWindow(); return; }
         auto& state = *controls;
+        const bool zh = i18n::lang()=="zh-CN";
         auto props = p->effectiveProps();
-        float s = std::min({ui.s,body.w/904,body.h/498});
+        float s = std::min({ui.s,body.w/904,body.h/496});
+        body.x += (body.w-904*s)/2;
+        body.y += (body.h-496*s)/2;
         auto box = [&](float x,float y,float w,float h) { return Rect(body.x+x*s,body.y+y*s,w*s,h*s); };
         auto text = [&](float x,float y,const std::string& msg,int size,uint32_t color,int align=0) {
             g.text(box(x,y,0,0).center(),msg,size*s,color,align,FONT_MONO);
         };
-        auto key = [&](float x,float y,float width,const std::string& label,bool selected=false,bool enabled=true) {
-            return ui.button("tek"+std::to_string((int)x)+"-"+std::to_string((int)y),box(x,y,width,34),label,BTN_NORMAL,selected,enabled);
+        auto key = [&](float x,float y,float width,const std::string& label,bool selected=false,bool enabled=true,
+                       const std::string& hint="") {
+            Rect hit = box(x,y,width,34);
+            if (!hint.empty()) ui.tooltip(hit,hint);
+            return ui.button("tek"+std::to_string((int)x)+"-"+std::to_string((int)y),hit,label,BTN_NORMAL,selected,enabled);
         };
         using Mode = Simulator::Acquisition;
         auto mode = simulator.acquisition(pid);
@@ -49,32 +69,88 @@ void App::openScope(int pid) {
         double level = bench::setting(props,"level",0,-300,300);
         const uint32_t colors[] = {rgba(255,212,69),rgba(71,218,246)};
         const auto white = rgba(228,238,245);
-        g.fillRoundRect(box(0,0,536,494),10*s,rgba(12,24,34));
-        bool scan = mode==Mode::Run && span>=1.;
+        int source = props["trigger"]=="CH2";
+        bool free = props["trigger"]=="Free";
+        bool normal = !free && props["triggerMode"]=="Normal";
+        const double levelStep = .1*bench::voltsDiv(props,source);
+        auto dragTicks = [&] { return (int)((state.startY-in.mouse.y)/(8*s)); };
+        double previewLevel = state.knob==3 ? std::clamp(level+dragTicks()*levelStep,-300.,300.) : level;
+        auto status = sim.scopeStatus.find(pid);
+        bool scan = mode==Mode::Run && span>=1. && !normal;
         bool peak = span>=.05 && props["acquire"]!="Sample";
-        if (mode==Mode::Stop && sim.scopeX.count(pid)) {
-            const auto& x = sim.scopeX.at(pid);
-            if (x.size()>1) peak = x[0]==x[1];
-        }
-        text(18,22,stopped ? "STOP" : mode==Mode::Single ? "SINGLE" : scan ? "SCAN" : "RUN",15,
+        if (mode==Mode::Stop && status!=sim.scopeStatus.end()) peak = status->second.peak;
+
+        g.fillRoundRect(box(0,0,536,496),12*s,rgba(12,24,34));
+        const auto divider = rgba(50,72,90);
+        text(16,24,stopped ? "STOP" : mode==Mode::Single ? "SINGLE" : "RUN",14,
              stopped ? rgba(252,129,118) : rgba(108,233,167));
-        text(136,22,formatSI(span/10,"s")+"/div",14,white);
-        text(515,22,props["trigger"]+"  "+props["slope"]+"  "+formatSI(level,"V"),13,white,2);
-        Rect grid = box(18,46,500,340);
-        for (int j=0;j<=10;++j)
-            g.line({grid.x+j*50*s,grid.y},{grid.x+j*50*s,grid.b()},s,j==5?rgba(133,155,171):rgba(53,76,93));
-        for (int j=0;j<=8;++j)
-            g.line({grid.x,grid.y+j*42.5f*s},{grid.r(),grid.y+j*42.5f*s},s,j==4?rgba(133,155,171):rgba(53,76,93));
-        if (key(236,5,110,peak ? "Peak Detect" : "Sample",peak,span>=.05 && !stopped))
+        if (simOn && status!=sim.scopeStatus.end() && status->second.trigger!=SimResult::TriggerState::Stop)
+            text(72,24,triggerName(status->second.trigger),13,white);
+        text(220,24,formatSI(span/10,"s")+"/div",13,white,2);
+        if (key(232,7,108,peak ? "Peak Detect" : "Sample",peak,span>=.05 && !stopped,
+                zh ? "时基为 5 ms/div 或更慢时，切换采样与峰值检测" : "Select Sample or Peak Detect at 5 ms/div or slower"))
             setPartProp(pid,"acquire",peak ? "Sample" : "Peak Detect");
+        text(516,24,free ? "Free" : props["trigger"]+"  "+props["slope"]+"  "+formatSI(previewLevel,"V"),
+             13,free ? white : colors[source],2);
+
+        Rect grid = box(20,52,496,336);
+        for (int j=0;j<=10;++j) {
+            float x = grid.x+j*grid.w/10;
+            g.line({x,grid.y},{x,grid.b()},s,j==5?rgba(133,155,171):divider);
+        }
+        for (int j=0;j<=8;++j) {
+            float y = grid.y+j*grid.h/8;
+            g.line({grid.x,y},{grid.r(),y},s,j==4?rgba(133,155,171):divider);
+        }
+        // Minor division marks use the same graticule transform as the traces.
+        for (int j=1;j<50;++j) if (j%5) {
+            float x = grid.x+j*grid.w/50;
+            g.line({x,grid.center().y-2*s},{x,grid.center().y+2*s},s,rgba(133,155,171));
+        }
+        for (int j=1;j<40;++j) if (j%5) {
+            float y = grid.y+j*grid.h/40;
+            g.line({grid.center().x-2*s,y},{grid.center().x+2*s,y},s,rgba(133,155,171));
+        }
+        // Ground-reference arrows share a height when both channels are
+        // centred. Stagger their tips so neither channel obscures the other.
+        auto referenceY = [&](int ch,double volts) {
+            return grid.center().y-float(volts/bench::voltsDiv(props,ch)+bench::position(props,ch))*grid.h/8;
+        };
+        if (!free && !scan) {
+            float x = grid.center().x;
+            g.fillConvex({{x-5*s,grid.y-6*s},{x+5*s,grid.y-6*s},{x,grid.y+2*s}},white);
+            float y = referenceY(source,previewLevel);
+            float right = grid.r()+10*s;
+            if (y<grid.y || y>grid.b()) {
+                float edge = y<grid.y ? grid.y : grid.b(), base = edge+(y<grid.y ? 8 : -8)*s;
+                g.fillConvex({{right,edge},{right-5*s,base},{right+5*s,base}},colors[source]);
+            } else {
+                g.fillConvex({{grid.r(),y},{right,y-5*s},{right,y+5*s}},colors[source]);
+                if (state.knob==3) g.dashedLine({grid.x,y},{grid.r(),y},s,5*s,5*s,colors[source]);
+            }
+        }
+        g.fillRect(box(20,404,496,1),divider);
+        for (int x : {160,272,412}) g.fillRect(box(x,416,1,64),divider);
         std::array<SimResult::ScopeReading,2> readings{};
         auto result = sim.scopeReadings.find(pid);
         if (result!=sim.scopeReadings.end()) readings = result->second;
         auto trace = sim.scope.find(pid);
+        if (normal && !stopped && trace==sim.scope.end()) {
+            const char* msg = zh ? "等待触发，可按 Force Trig 强制采集" : "Waiting for trigger / Use Force Trig";
+            if (status!=sim.scopeStatus.end() && status->second.trigger==SimResult::TriggerState::Triggered)
+                msg = zh ? "已触发，正在完成采集" : "Triggered / Acquiring posttrigger data";
+            g.fillRoundRect(box(78,202,380,36),8*s,rgba(18,37,52));
+            g.text(grid.center(),msg,14*s,white,1);
+        }
         for (int k=0;k<2;++k) {
             if (props[k?"display2":"display1"]=="Off" && !state.autoset) continue;
             float scale = (float)bench::voltsDiv(props,k);
-            std::string row = "CH"+std::to_string(k+1)+"  "+formatSI(scale,"V")+"/div";
+            float y = 430+36*k;
+            float zero = referenceY(k,0);
+            float tip = grid.x-k*9*s;
+            g.fillConvex({{tip,zero},{tip-7*s,zero-4*s},{tip-7*s,zero+4*s}},colors[k]);
+            text(20,y,k?"CH2":"CH1",14,colors[k]);
+            text(148,y,formatSI(scale,"V")+"/div",14,colors[k],2);
             if (simOn && trace!=sim.scope.end() && !trace->second[k].empty()) {
                 const auto& volts = trace->second[k];
                 const auto& x = sim.scopeX.at(pid);
@@ -91,39 +167,47 @@ void App::openScope(int pid) {
                 }
                 if (line.size()>1) g.polyline(line,1.8f*s,colors[k]);
                 g.popClip();
-                row += "   "+formatSI(r.high-r.low,"Vpp")+"   Avg "+formatSI(r.mean,"V");
-                if (r.hz>0) row += "   "+formatSI(r.hz,"Hz");
-            } else row += "   --";
-            text(18,420+39*k,row,14,colors[k]);
+                text(260,y,formatSI(r.high-r.low,"Vpp"),14,colors[k],2);
+                text(400,y,"Avg "+formatSI(r.mean,"V"),14,colors[k],2);
+                text(516,y,r.hz>0 ? formatSI(r.hz,"Hz") : "--",14,colors[k],2);
+            } else {
+                for (int x : {260,400,516}) text(x,y,"--",14,colors[k],2);
+            }
         }
         // V4.06 sm_CMD_TRIG_SETLEVEL50 rejects stopped acquisitions
         // and scan mode. At slow Auto time bases the scope rolls instead.
-        int source = props["trigger"]=="CH2";
-        bool canSetMidpoint = !stopped && span<1.0 && props["trigger"]!="Free" &&
+        bool canSetMidpoint = !stopped && !scan && !free &&
                               trace!=sim.scope.end() && !trace->second[source].empty();
         auto setMidpoint = [&]() {
             if (!canSetMidpoint) return;
             const auto& r = readings[source];
             setPartProp(pid,"level",formatSI((r.low+r.high)/2,"V"));
         };
-        if (key(554,0,112,"RUN/STOP",!stopped)) {
+        if (key(556,0,112,"RUN/STOP",!stopped,true,
+                zh ? "暂停或继续采集，电路保持运行" : "Freeze or resume the trace while the circuit runs")) {
             if (!simOn) toggleSim();
             simulator.acquire(pid,stopped ? Mode::Run : Mode::Stop);
         }
-        if (key(672,0,105,"Single",mode==Mode::Single)) {
+        if (key(676,0,100,"Single",mode==Mode::Single,true,
+                zh ? "等待一次触发，完成采集后停止" : "Arm a single acquisition and stop when complete")) {
             if (!simOn) toggleSim();
             state.autorange = false;
             simulator.acquire(pid,Mode::Single);
         }
-        if (key(783,0,118,state.autorange?"Autorange":"Autoset",state.autorange)) {
+        if (key(784,0,120,state.autorange?"Autorange":"Autoset",state.autorange,true,
+                zh ? "自动设置示波器，长按 1.5 秒切换自动量程" : "Autoset the scope or hold 1.5 s to toggle Autorange")) {
             if (SDL_GetTicks() - in.pressTime > 1500) state.autorange = !state.autorange;
             if (!simOn) toggleSim();
+            // A waiting Normal acquisition may have no record to analyse.
+            if (normal) setPartProp(pid,"triggerMode","Auto");
+            if (mode!=Mode::Run) simulator.acquire(pid,Mode::Run);
             state.autoset = true;
         } else if ((state.autoset || (state.autorange && !stopped && SDL_GetTicks() >= state.nextRange))
                    && simOn && trace!=sim.scope.end()) {
             state.nextRange = SDL_GetTicks()+600;
             state.autoset = false;
-            Props next{{"pos1","0"},{"pos2","0"},{"slope","Rising"},{"couple1","DC"},{"couple2","DC"}};
+            Props next{{"pos1","0"},{"pos2","0"},{"slope","Rising"},{"couple1","DC"},{"couple2","DC"},
+                       {"triggerMode","Auto"},{"trigger",props["display1"]=="Off" && props["display2"]!="Off" ? "CH2" : "CH1"}};
             double lowest = 0;
             for (int k=0;k<2;++k) {
                 auto& r = readings[k];
@@ -140,61 +224,101 @@ void App::openScope(int pid) {
             setPartProps(pid,next);
             if (mode!=Mode::Run) simulator.acquire(pid,Mode::Run);
         }
-        auto knob = [&](int id,float x,float y,const std::string& caption,double value,const char* unit) {
+        auto knob = [&](int id,float x,float y,const std::string& caption,double value,const char* unit,
+                        const char* property,double low,double high) {
+            const auto keyId = "tek.dial."+std::to_string(pid)+"."+std::to_string(id);
             Rect hit = box(x-36,y-36,72,72);
             Vec2 c = hit.center();
-            int step = 0;
-            if (ui.hotRect(hit)) {
-                if (in.pressed) { state.knob=id; state.lastY=in.mouse.y; state.moved=false; }
-                if (in.wheelY) step = in.wheelY>0?1:-1;
+            const bool over = ui.hotRect(hit);
+            if (over && in.pressed) {
+                state.knob = id;
+                state.startY = in.mouse.y;
+                state.moved = false;
             }
-            if (in.released && id==3 && state.knob==id && !state.moved && hit.contains(in.mouse)) {
-                setMidpoint();
+            const bool dragging = state.knob==id;
+            int ticks = 0;
+            if (dragging) {
+                ticks = dragTicks();
+                if (ticks) state.moved = true;
+                if (in.released && id==3 && !state.moved && hit.contains(in.mouse)) setMidpoint();
+                if (!in.down) state.knob = -1;
+            } else if (state.knob<0) ticks = ui.wheelSteps(keyId,hit);
+            if (key(x-82,y-17,38,"−")) ticks = -1;
+            if (key(x+44,y-17,38,"+")) ticks = 1;
+            if (ticks) {
+                state.autorange = false;
+                if (id==3) value = std::clamp(value+ticks*levelStep,low,high);
+                else {
+                    int direction = ticks>0 ? 1 : -1;
+                    for (int n=0;n<std::abs(ticks);++n) {
+                        double next = scopeStep(value,direction,low,high);
+                        if (next==value) break;
+                        value = next;
+                    }
+                }
+                // One drag creates one history entry. Preview the final
+                // dial position, including a fast move on the release frame.
+                if (!dragging || in.released)
+                    setPartProp(pid,property,id==3 ? num(value,6)+"V" : formatSI(value,unit));
             }
-            if (!in.down && state.knob==id) state.knob=-1;
-            if (state.knob==id && std::abs(in.mouse.y-state.lastY)>8*s) {
-                state.moved = true;
-                step = in.mouse.y<state.lastY?1:-1;
-                state.lastY=in.mouse.y;
-            }
+            ui.tooltip(hit,id==3 ?
+                (zh ? "上下拖动或滚动调节触发电平，按下设为 50%" : "Drag or scroll to set trigger level. Press for 50%.") :
+                (zh ? "上下拖动或滚动调节档位，松开应用" : "Drag or scroll through the scales. Release to apply."));
+            const auto hover = ui.transition(keyId,over || dragging);
+            const auto rim = mixColor(rgba(78,88,100),ui.th.accent,hover);
+            const auto ink = id<2 ? colors[id] : rgba(225,234,243);
             text(x,y-49,caption,12,ui.th.textDim,1);
-            g.fillCircle(c,34*s,ui.th.border);
-            g.fillCircle(c,30*s,ui.th.panel2);
-            g.strokeCircle(c,28*s,2*s,state.knob==id ? ui.th.accent : ui.th.textDim);
-            double a = (id==3?value:std::log10(value))*1.9;
-            g.line(c,c+Vec2((float)std::sin(a),-(float)std::cos(a))*24*s,4*s,ui.th.text);
-            if (key(x-77,y-17,36,"−")) step=-1;
-            if (key(x+41,y-17,36,"+")) step=1;
-            text(x,y+49,formatSI(value,unit),14,ui.th.text,1);
-            if (step) state.autorange=false;
-            return step;
+            g.fillCircle(c,34*s,rim);
+            g.fillCircle(c,(dragging?28:30)*s,rgba(42,50,61));
+            for (int n=0;n<24;++n) {
+                const float a = n*6.2831853f/24;
+                Vec2 dir(std::sin(a),-std::cos(a));
+                g.line(c+dir*((n%3 ? 26 : 23)*s),c+dir*(28*s),s,rgba(122,139,154));
+            }
+            const double steps = id==3 ? value/levelStep : std::round(3*std::log10(value));
+            const double angle = steps*6.28318530718/24.;
+            Vec2 dir((float)std::sin(angle),-(float)std::cos(angle));
+            g.line(c+dir*(9*s),c+dir*(24*s),3*s,ink);
+            text(x,y+49,formatSI(value,unit),14,dragging ? ui.th.accent : ui.th.text,1);
         };
         for (int k=0;k<2;++k) {
-            float x = 635+183*k;
+            float x = 638+184*k;
             auto show = k?"display2":"display1", coupling = k?"couple2":"couple1", pos = k?"pos2":"pos1";
             bool visible = props[show]!="Off";
-            if (key(x-76,53,75,k?"CH2":"CH1",visible)) setPartProp(pid,show,visible?"Off":"On");
-            if (key(x+4,53,72,props[coupling]))
+            if (key(x-82,52,78,k?"CH2":"CH1",visible,true,
+                    zh ? "显示或隐藏该通道，不影响触发源" : "Show or hide this trace without changing the trigger source")) setPartProp(pid,show,visible?"Off":"On");
+            if (key(x+4,52,78,props[coupling],false,true,
+                    zh ? "切换直流耦合、交流耦合和接地参考" : "Cycle DC, AC and ground reference"))
                 setPartProp(pid,coupling,props[coupling]=="DC"?"AC":props[coupling]=="AC"?"GND":"DC");
             double v = bench::voltsDiv(props,k);
-            int step = knob(k,x,155,"VOLTS / DIV",v,"V");
-            if (step) setPartProp(pid,k?"scale2":"scale1",formatSI(scopeStep(v,step,.002,5),"V"));
+            knob(k,x,155,"VOLTS / DIV",v,"V",k?"scale2":"scale1",.002,5);
             double shift = bench::position(props,k);
-            if (key(x-76,225,42,"↓")) setPartProp(pid,pos,num(std::max(-4.,shift-.25),2));
-            if (key(x-30,225,60,"0 V")) setPartProp(pid,pos,"0");
-            if (key(x+34,225,42,"↑")) setPartProp(pid,pos,num(std::min(4.,shift+.25),2));
+            if (key(x-82,224,44,"↓")) setPartProp(pid,pos,num(std::max(-4.,shift-.25),2));
+            if (key(x-30,224,60,"0 V")) setPartProp(pid,pos,"0");
+            if (key(x+38,224,44,"↑")) setPartProp(pid,pos,num(std::min(4.,shift+.25),2));
         }
-        int step = knob(2,635,334,"SEC / DIV",span/10,"s");
-        if (step) setPartProp(pid,"timeDiv",formatSI(scopeStep(span/10,step,5e-9,50),"s"));
-        step = knob(3,818,334,"TRIGGER LEVEL",level,"V");
-        if (step) setPartProp(pid,"level",formatSI(std::clamp(level+step*.1*bench::voltsDiv(props,props["trigger"]=="CH2"),-300.,300.),"V"));
-        if (key(554,410,165,"Source   "+props["trigger"]))
-            setPartProp(pid,"trigger",props["trigger"]=="CH1"?"CH2":props["trigger"]=="CH2"?"Free":"CH1");
-        if (key(733,410,168,props["slope"]))
+        knob(2,638,334,"SEC / DIV",span/10,"s","timeDiv",5e-9,50);
+        knob(3,822,334,"TRIGGER LEVEL",level,"V","level",-300,300);
+        if (key(556,412,120,"Source "+props["trigger"],false,true,
+                zh ? "依次选择 CH1、CH2 和自由运行" : "Cycle CH1, CH2 and free running")) {
+            if (props["trigger"]=="CH2") setPartProps(pid,{{"trigger","Free"},{"triggerMode","Auto"}});
+            else setPartProp(pid,"trigger",free?"CH1":"CH2");
+        }
+        if (key(684,412,112,normal ? "Normal" : "Auto",normal,true,
+                zh ? "自动模式无触发时持续刷新，正常模式等待有效触发并保持上一屏" :
+                     "Auto runs without an edge. Normal holds the last full sweep until a valid trigger.")) {
+            state.autorange = false;
+            setPartProps(pid,{{"triggerMode",normal ? "Auto" : "Normal"},{"trigger",free ? "CH1" : props["trigger"]}});
+        }
+        if (key(804,412,100,props["slope"],false,!free,
+                zh ? "切换上升沿和下降沿触发" : "Toggle rising or falling edge"))
             setPartProp(pid,"slope",props["slope"]=="Rising"?"Falling":"Rising");
-        if (key(554,455,95,"50%",false,canSetMidpoint)) setMidpoint();
-        if (key(655,455,112,"Force Trig") && !stopped) simulator.forceTrigger(pid);
-        if (key(773,455,128,"Default Setup")) {
+        if (key(556,462,88,"50%",false,canSetMidpoint,
+                zh ? "把触发电平设为触发源峰谷中点" : "Set the level midway between the source peaks")) setMidpoint();
+        if (key(652,462,116,"Force Trig",false,!stopped && !scan,
+                zh ? "忽略触发条件，立即强制触发一次" : "Force one trigger without waiting for an edge")) simulator.forceTrigger(pid);
+        if (key(776,462,128,"Default Setup",false,true,
+                zh ? "恢复默认设置并开始采集" : "Restore defaults and begin acquisition")) {
             auto defaults = mergedProps("tbs1052b",{});
             defaults["timeDiv"] = "500us";
             defaults["acquire"] = "Sample";

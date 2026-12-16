@@ -1,5 +1,6 @@
 #include "app.h"
 #include "appdata.h"
+#include "bench_compat.h"
 #include "colorcode.h"
 #include "i18n.h"
 #include "geometry/placement.h"
@@ -227,7 +228,8 @@ void App::layout() {
         return;
     }
     rTop = Rect((float)safe.x, top, (float)safe.w, 48 * s);
-    float tbH = (compact ? 62.f : 60.f) * s;
+    // Two compact rows avoid overlapping hit targets on portrait screens.
+    float tbH = (compact ? (safe.w < 680*s && safe.h >= 420*s ? 96.f : 62.f) : 60.f) * s;
     rBottom = Rect((float)safe.x, bottom - tbH, (float)safe.w, tbH);
     float mid = rBottom.y - rTop.b();
     if (!compact) {
@@ -463,6 +465,9 @@ void App::confirmDiscard(std::function<void()> then) {
 // A new/loaded design starts with nothing running: no simulation, no net selection,
 // no return-path overlay. Called from every path that replaces the document.
 void App::resetCircuitUiState() {
+    drawFreehand = false;
+    ui.clearInstruments();
+    for (auto& c : cam) c.turns = 0;
     connRev = -1;
     if (!doc.multiView) setView(BB);
     simOn = false;
@@ -545,45 +550,50 @@ void App::drawStartScreen() {
     Rect full(0, 0, (float)winW, (float)winH);
     g.fillRect(full, th.bg);
 
-    float cw = std::min(540 * s, full.w - 40 * s);
-    float ch = std::min((autosaveAvailable ? 428.f : 388.f) * s, full.h - 40 * s);
-    Rect card(full.center().x - cw / 2, full.center().y - ch / 2, cw, ch);
-    g.fillRoundRect(Rect(card.x + 2 * s, card.y + 4 * s, card.w, card.h), 18 * s, rgba(0, 0, 0, 26));
-    g.fillRoundRect(card, 18 * s, th.panel);
-    g.strokeRoundRect(card, 18 * s, std::max(1.f, s), th.border);
-
-    float pad = 30 * s;
-    g.text({card.center().x, card.y + 46 * s}, "ProtoVirtuo", 30 * s, th.text, 1);
-    g.text({card.center().x, card.y + 76 * s}, tr("view.breadboard") + "  ·  " + tr("view.schematic") + "  ·  " + tr("view.pcb"),
-           11.5f * s, th.textDim, 1);
-    float ty = card.y + 104 * s;
-    ty += ui.wrappedText(Rect(card.x + pad, ty, card.w - 2 * pad, 0), tr("welcome.subtitle"), th.textDim, 13.5f * s) + 18 * s;
-
-    Rect open(card.x + pad, ty, card.w - 2 * pad, 46 * s);
-    if (ui.button("w-open", open, tr("welcome.open"), BTN_PRIMARY)) startScreenOpen();
-    Rect nw(card.x + pad, open.b() + 10 * s, card.w - 2 * pad, 46 * s);
-    if (ui.button("w-new", nw, tr("welcome.new"), BTN_NORMAL)) startScreenNew();
+    const float width = std::min(520*s,full.w-24*s);
+    const float pad = std::min(28*s,width*.07f);
+    const float inner = width-2*pad;
+    const auto& subtitle = tr("welcome.subtitle");
+    auto lines = wrapText(g,subtitle,14*s,inner);
+    float intro = (106+20*lines.size())*s;
+    float height = intro + (autosaveAvailable ? 252 : 212)*s;
+    float visible = std::min(height,full.h-24*s);
+    Rect card((full.w-width)/2,(full.h-visible)/2,width,visible);
+    g.fillRoundRect({card.x,card.y+4*s,width,visible},18*s,rgba(15,31,54,18));
+    g.fillRoundRect(card,18*s,th.panel);
+    g.strokeRoundRect(card,18*s,std::max(1.f,s),th.border);
+    float y = card.y + ui.beginScroll("welcome",card.inset(4*s),height-8*s);
+    float x = card.x+pad;
+    float center = card.center().x;
+    float brandWidth = g.textWidth("ProtoVirtuo",28*s)+54*s;
+    float bx = center-brandWidth/2;
+    drawLogo(g,{bx,y+24*s,42*s,42*s});
+    g.text({bx+54*s,y+45*s},"ProtoVirtuo",28*s,th.text,0);
+    for (size_t i=0;i<lines.size();++i)
+        g.text({center,y+(86+20*i)*s},lines[i],14*s,th.textDim,1);
+    y += intro;
+    if (ui.button("w-open",{x,y,inner,44*s},tr("welcome.open"),BTN_PRIMARY)) startScreenOpen();
+    y += 52*s;
+    if (ui.button("w-new",{x,y,inner,44*s},tr("welcome.new"))) startScreenNew();
+    y += 44*s;
     if (autosaveAvailable) {
-        Rect rr(card.x + pad, nw.b() + 10 * s, card.w - 2 * pad, 30 * s);
-        if (ui.button("w-restore", rr, tr("welcome.restore"), BTN_FLAT)) {
-            if (!restoreAutosave()) ui.toast(tr("welcome.restore_failed"));
-        }
+        if (ui.button("w-restore",{x,y+6*s,inner,34*s},tr("welcome.restore"),BTN_FLAT) && !restoreAutosave())
+            ui.toast(tr("welcome.restore_failed"));
+        y += 40*s;
     }
-    // Tools: small utilities that need no project (the same list as the top bar's Tools menu)
-    float toolsY = (autosaveAvailable ? nw.b() + 10 * s + 30 * s : nw.b()) + 18 * s;
-    if (toolsY + 60 * s < card.b()) {
-        g.text({card.x + pad, toolsY + 8 * s}, tr("welcome.tools"), 12 * s, th.textDim, 0);
-        float bx = card.x + pad, by = toolsY + 22 * s;
-        for (auto& t : toolList()) {
-            std::string name = tr(std::string("tool.") + t.id + ".name");
-     float bw = g.textWidth(name, 14 * s) + 52 * s;
-     Rect tb(bx, by, std::min(bw, card.r() - pad - bx), 36 * s);
-     if (ui.button(std::string("w-tool-") + t.id, tb, "", BTN_NORMAL)) (this->*t.open)();
-     ui.drawIcon(t.icon, Rect(tb.x + 10 * s, tb.center().y - 9 * s, 18 * s, 18 * s), th.text);
-     g.text({tb.x + 36 * s, tb.center().y}, name, 14 * s, th.text, 0);
-     bx += tb.w + 8 * s;
-        }
+    g.fillRect({x,y+20*s,inner,std::max(1.f,s)},th.border);
+    g.text({x,y+41*s},tr("welcome.tools"),13*s,th.textDim,0);
+    float toolWidth = (inner+8*s)/std::max<size_t>(1,toolList().size())-8*s;
+    for (const auto& t : toolList()) {
+        Rect tb(x,y+56*s,toolWidth,38*s);
+        const auto name = tr(std::string("tool.")+t.id+".name");
+        if (ui.button(std::string("w-tool-")+t.id,tb,"")) (this->*t.open)();
+        ui.drawIcon(t.icon,{x+12*s,tb.center().y-9*s,18*s,18*s},th.accent);
+        g.text({x+40*s,tb.center().y},g.ellipsize(name,14*s,tb.w-72*s),14*s,th.text,0);
+        ui.drawIcon("chevright",{tb.r()-26*s,tb.center().y-7*s,14*s,14*s},th.textDim);
+        x += toolWidth+8*s;
     }
+    ui.endScroll();
 }
 
 static bool endsWith(const std::string& s, const std::string& suf) {
@@ -1079,6 +1089,7 @@ void App::runAction(Action a) {
         case Action::ViewSCH: setView(SCH); break;
         case Action::ViewPCB: setView(PCB); break;
         case Action::ToolSelect:
+            drawFreehand = false;
             if (tool != TOOL_SELECT) cancelAnnoTool();
             else clearSelection();
             break;
@@ -1498,17 +1509,10 @@ void App::setPartProps(int partId, const Props& values) {
     for (auto& kv : wanted) differs = differs || p->prop(kv.first) != kv.second;
     if (!differs) return;
     PartInst edited = *p;
-    if (edited.definition && (edited.benchInstrument() || edited.type == "test_probe" || edited.def->isBreadboard)) {
-        // Only detach a snapshot that can be reproduced exactly. An imported
-        // definition may use a built-in name with completely different pins.
-        edited.props = p->effectiveProps();
-        edited.definition = {};
-        edited.refresh();
-        pv::ResourceSnapshot original;
-        if (!doc.freezePartResource(edited, original, nullptr) || !(original->ref() == p->definition->ref())) {
-            ui.toast(tr("bench.fixed_definition"));
-            return;
-        }
+    if ((edited.benchInstrument() || edited.type == "test_probe" || (edited.def && edited.def->isBreadboard)) &&
+        !bench::preparePropertyEdit(doc,edited)) {
+        ui.toast(tr("bench.fixed_definition"));
+        return;
     }
     for (const auto& kv : wanted) edited.props[kv.first] = kv.second;
     edited.refresh();
@@ -1765,6 +1769,7 @@ void App::handleShortcuts() {
                 if (selParts.empty() && selWires.empty() && selNotes.empty() && selAnnos.empty()) break;
                 float step = gridSize(view) * (sh ? 10 : 1);
                 Vec2 d = k == SDLK_LEFT ? Vec2(-step, 0) : k == SDLK_RIGHT ? Vec2(step, 0) : k == SDLK_UP ? Vec2(0, -step) : Vec2(0, step);
+                d = quarterTurn(d, -cam[view].turns);
                 checkpoint();
                 for (int id : selParts) if (auto* p = doc.part(id)) if (!p->locked) p->place[view].pos += d;
                 for (int id : selWires) if (auto* w = doc.wire(id)) for (size_t i = 0; i < w->pts.size(); i++) {
@@ -1949,6 +1954,10 @@ SDL_AppResult App::iterate() {
     refreshReturnPath();
     for (int v = 0; v < NUM_VIEWS; v++) if (!cam[v].valid) fitView(v, rCanvas);
 
+    ui.instrumentExists = [this](int pid, const std::string& type) {
+        const auto* p = doc.part(pid);
+        return p && p->type == type && !readOnly;
+    };
     ui.begin();
     if (startScreen && !embedMode) {
         // Nothing else is drawn and no shortcut is handled: the first screen owns

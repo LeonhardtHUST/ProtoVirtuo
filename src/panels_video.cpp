@@ -19,10 +19,10 @@ struct Preset {
     int w, h;
 };
 const Preset kPresets[] = {
-    {"video.preset.reels", "9:16 · 1080×1920", 1080, 1920},
-    {"video.preset.instagram", "4:5 · 1080×1350", 1080, 1350},
-    {"video.preset.square", "1:1 · 1080×1080", 1080, 1080},
-    {"video.preset.youtube", "16:9 · 1920×1080", 1920, 1080},
+    {"video.preset.reels", "9:16 / 1080×1920", 1080, 1920},
+    {"video.preset.instagram", "4:5 / 1080×1350", 1080, 1350},
+    {"video.preset.square", "1:1 / 1080×1080", 1080, 1080},
+    {"video.preset.youtube", "16:9 / 1920×1080", 1920, 1080},
 };
 
 }  // namespace

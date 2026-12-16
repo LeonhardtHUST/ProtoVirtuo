@@ -157,8 +157,8 @@ std::string describeChanges(const Document& a, const Document& b) {
     if (a.notes.size() != b.notes.size()) items.push_back("Notes changed");
     if (items.empty()) return "Small changes (wire routing or settings)";
     std::string s;
-    for (size_t i = 0; i < items.size() && i < 6; i++) s += (i ? " · " : "") + items[i];
-    if (items.size() > 6) s += " · +" + std::to_string(items.size() - 6) + " more";
+    for (size_t i = 0; i < items.size() && i < 6; i++) s += (i ? " / " : "") + items[i];
+    if (items.size() > 6) s += " / +" + std::to_string(items.size() - 6) + " more";
     return s;
 }
 
@@ -178,7 +178,7 @@ LocalVersion record(const Document& doc, const std::string& data, const std::str
             summary = describeChanges(prev, doc);
         }
     } else {
-        summary = "First version · " + std::to_string(doc.parts.size()) + (doc.parts.size() == 1 ? " part" : " parts");
+        summary = "First version - " + std::to_string(doc.parts.size()) + (doc.parts.size() == 1 ? " part" : " parts");
     }
     out.n = versions.empty() ? 1 : versions.back().n + 1;
     out.time = (int64_t)time(nullptr);

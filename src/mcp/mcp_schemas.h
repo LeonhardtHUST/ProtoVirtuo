@@ -33,6 +33,7 @@ enum ToolEffect : unsigned {
     kLibraryWrite = 1u << 1,     // installs/removes resources in the user library
     kFilesystemWrite = 1u << 2,  // writes an explicit file (save/export/import path)
     kTargetReplace = 1u << 3,    // replaces the whole document target (open/new/example)
+    kBenchControl = 1u << 5,     // transient instrument state only
     kLongCompute = 1u << 4,      // simulation, DRC, routing or export prep
 };
 
@@ -41,7 +42,7 @@ struct ToolTraits {
 
     constexpr bool has(ToolEffect effect) const { return (effects & effect) != 0; }
     constexpr bool readOnly() const {
-        return (effects & (kDocumentWrite | kLibraryWrite | kFilesystemWrite | kTargetReplace)) == 0;
+        return (effects & (kDocumentWrite | kLibraryWrite | kFilesystemWrite | kTargetReplace | kBenchControl)) == 0;
     }
     constexpr bool documentWrite() const { return has(kDocumentWrite); }
     constexpr bool libraryWrite() const { return has(kLibraryWrite); }
@@ -186,6 +187,20 @@ inline Json plainObject(const char* description) {
 // ---------------------------------------------------------------------------
 // The tool table (23 frozen names)
 // ---------------------------------------------------------------------------
+inline Json wireSamples() {
+    auto points = arrayOfSchema(objectSchema({{"x",prop("number","World X in mils")},
+                                             {"y",prop("number","World Y in mils")}},{"x","y"}),
+                                "Intermediate stroke samples in order. Endpoints come from the two pins.");
+    points.set("minItems",1);
+    points.set("maxItems",2048);
+    return points;
+}
+
+inline Json wireStyleChoice() {
+    return enumProp("string","Auto inherits the latest wire at the starting pin. Unwired probes and instruments default to freehand, other parts to routed. "
+                     "Stroke samples imply freehand and require one explicit non-PCB view.",{"auto","freehand","routed"});
+}
+
 inline const std::vector<ToolSpec>& toolSpecs() {
     static const std::vector<ToolSpec> specs = [] {
         std::vector<ToolSpec> t;
@@ -407,6 +422,7 @@ inline const std::vector<ToolSpec>& toolSpecs() {
             "lines. Defaults to breadboard, plus schematic in multi-view projects (use autoroute for PCB traces).",
             objectSchema({{"from_part", partRef}, {"from_pin", pinRef}, {"to_part", partRef}, {"to_pin", pinRef},
                           {"views", uniqueStringArray("Any of breadboard, schematic, pcb")},
+                          {"style",wireStyleChoice()}, {"points",wireSamples()},
                           {"color", prop("string", "Breadboard wire colour, e.g. #dc3232")}},
                          {"from_part", "from_pin", "to_part", "to_pin"}),
             outputSchema({{"connected", prop("string", "The connected pin pair")},
@@ -1038,6 +1054,64 @@ inline const std::vector<ToolSpec>& allToolSpecs() {
     static const std::vector<ToolSpec> specs = [] {
         std::vector<ToolSpec> all = toolSpecs();
         for (const ToolSpec& spec : resourceToolSpecs()) all.push_back(spec);
+        const auto wireStyle = enumProp("string", "Freehand or conventional routed wire", {"freehand","routed"});
+        const auto wireId = prop("integer", "Wire id from get_design");
+        const auto wire = strictOutput({
+            {"id",wireId}, {"view",prop("string","Wire view")}, {"style",wireStyle},
+            {"from",prop("string","Source pin or free")}, {"to",prop("string","Destination pin or free")},
+            {"pointCount",prop("integer","Number of vertices including endpoints")},
+            {"points",arrayOf("object","Actual vertices in mils, each with x and y")}});
+        all.push_back({"get_wire","Read the full wire trajectory including both endpoints.",
+                       objectSchema({{"wire",wireId}},{"wire"}),wire,{kNoEffects}});
+        all.push_back({"set_wire_style",
+                       "Convert freehand and routed wires on breadboard or schematic. Endpoints stay fixed. "
+                       "Optional intermediate samples redraw a freehand path. PCB traces cannot be converted.",
+                       objectSchema({{"wire",wireId},{"style",wireStyle},{"points",wireSamples()}},{"wire","style"}),
+                       wire,{kDocumentWrite}});
+        const Json part = stringOrInteger("Part id or label from bench_status or get_design");
+        all.push_back({"bench_status",
+            "Discover project views, breadboards, probes, instrument settings and connector nets. "
+            "Adjust settings with set_part_properties. Optionally inspect one board hole, its bus and its net.",
+            objectSchema({{"board", part}, {"hole", prop("string", "Hole id e.g. 1u15, P1_1 or J1R. Supply board too.")}}),
+            strictOutput({{"mode", prop("string","breadboard or multi_view")}, {"live", prop("boolean","GUI clock")},
+                          {"parts", arrayOf("object","Bench devices, settings, controls and contact nets")},
+                          {"hole", prop("object","Hole coordinates in mils, internal group and project connections")}}),
+            {kNoEffects}});
+        all.push_back({"set_project_mode",
+            "Enable shared schematic/PCB logic or switch to physical breadboard simulation. Keeps stored wires in all views.",
+            objectSchema({{"mode",enumProp("string","Project view and net mode",{"breadboard","multi_view"})}},{"mode"}),
+            strictOutput({{"mode",prop("string","Applied project mode")}}), {kDocumentWrite}});
+        all.push_back({"attach_probe",
+            "Place a test_probe tip on a physical pin or breadboard hole. Wire the returned probe's lead with connect.",
+            objectSchema({{"part",part},{"pin",stringOrInteger("Pin id, hole id or 1-based pin number")},
+                          {"color",enumProp("string","Probe sleeve",{"Red","Black","Blue","Yellow"})},
+                          {"rotation",prop("integer","0, 90, 180 or 270 degrees around tip")}},{"part","pin"}),
+            outputSchema({{"id",prop("integer","Probe id")},{"label",prop("string","Probe label")},
+                          {"target",prop("string","Contacted part.pin")},{"lead",prop("string","Probe lead pin id")}}),
+            {kDocumentWrite}});
+        all.push_back({"control_scope",
+            "Control TBS1052B acquisition. Run or single starts simulation. Stop freezes the trace. "
+            "Force triggers an armed scope. In standalone mode, use step to advance without rearming. "
+            "In a GUI, poll read_scope instead. No settings are changed.",
+            objectSchema({{"part",part},{"action",enumProp("string","Acquisition control",{"run","single","stop","force","step"})},
+                          {"seconds",prop("number","Standalone advance, >0 to 2 seconds. Omit for GUI and stop.")}},{"part","action"}),
+            strictOutput({{"part",prop("integer","Scope id")},{"live",prop("boolean","GUI clock")},
+                          {"state",prop("string","Acquisition state")},{"advancedSeconds",prop("number","Actual advance")},
+                          {"budgetLimited",prop("boolean","Continue with step to reach requested duration")}}),
+            {kBenchControl | kLongCompute}});
+        all.push_back({"read_scope",
+            "Read actual TBS1052B display samples and pre-decimation measurements. Call control_scope first. "
+            "Use stop before paging live records. Duplicate x values are peak pairs. A decrease means scan wrap.",
+            objectSchema({{"part",part},{"offset",prop("integer","First display point, zero-based")},
+                          {"limit",prop("integer","0 for readings only, default 256, maximum 4096")}},{"part"}),
+            strictOutput({{"part",prop("integer","Scope id")},{"live",prop("boolean","GUI clock")},
+                          {"state",prop("string","idle, run, stop or single")},{"trigger",prop("string","Trigger status")},
+                          {"acquire",prop("string","Sample or Peak Detect")},{"secondsPerDiv",prop("number","Time base")},
+                          {"simulatedSeconds",prop("number","Circuit clock")},{"offset",prop("integer","First display point")},
+                          {"total",prop("integer","Point count before paging, zero if no record")},
+                          {"x",arrayOf("number","Normalized screen positions, 0 to 1")},
+                          {"channels",prop("object","CH1/CH2 volts, minV, maxV, meanV, vpp and optional frequencyHz")}}),
+            {kNoEffects}});
         return all;
     }();
     return specs;

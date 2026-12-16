@@ -37,6 +37,12 @@ struct Camera {
     Vec2 pan;          // screen position of world origin (pixels)
     float zoom = 0.15f;  // pixels per mil
     bool valid = false;
+    int turns = 0;
+    Rect viewport(Rect screen) const {
+        if (!(turns & 1)) return screen;
+        auto c = screen.center();
+        return {c.x-screen.h/2,c.y-screen.w/2,screen.h,screen.w};
+    }
 };
 
 enum DragMode {
@@ -150,6 +156,8 @@ public:
     int dragAnnoHandle = -1;                       // handle index being dragged, -1 = whole shape
     float dragAnnoAspect = 0.f;                    // picture w/h when its handle drag began (Shift keeps it)
     int anchorPart = -1;
+    bool drawFreehand = false;
+    std::vector<Vec2> wireStroke;
     int dragWire = -1, dragWireEnd = -1, dragBend = -1;
     Vec2 rubberA, rubberB;
     Hit hover;
@@ -520,8 +528,18 @@ public:
     void rememberTraceWidth(int v, float w);
 
     // ---- canvas.cpp ----
-    Vec2 toWorld(Vec2 s) const { return (s - cam[view].pan) / cam[view].zoom; }
-    Vec2 toScreen(Vec2 w) const { return cam[view].pan + w * cam[view].zoom; }
+    Vec2 toWorld(Vec2 screen) const {
+        const auto& c = cam[view];
+        Vec2 center = rCanvas.center();
+        if (c.turns) screen = center + quarterTurn(screen-center,-c.turns);
+        return (screen-c.pan)/c.zoom;
+    }
+    Vec2 toScreen(Vec2 world) const {
+        const auto& c = cam[view];
+        Vec2 center = rCanvas.center(), p = c.pan+world*c.zoom;
+        return c.turns ? center+quarterTurn(p-center,c.turns) : p;
+    }
+    void rotateViewLeft() { cam[view].turns = (cam[view].turns+1)%4; }
     float gridSize(int v) const { return v == PCB ? 50.f : 100.f; }
     void fitView(int v, Rect viewport);
     void zoomAt(float factor, Vec2 screen);

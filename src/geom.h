@@ -23,6 +23,16 @@ struct Vec2 {
     bool operator!=(Vec2 o) const { return !(*this == o); }
 };
 
+// Positive quarter turns are counterclockwise in the screen's Y-down axes.
+inline Vec2 quarterTurn(Vec2 p, int turns) {
+    switch (static_cast<unsigned>(turns) % 4) {
+        case 1: return {p.y,-p.x};
+        case 2: return {-p.x,-p.y};
+        case 3: return {-p.y,p.x};
+        default: return p;
+    }
+}
+
 inline float dot(Vec2 a, Vec2 b) { return a.x * b.x + a.y * b.y; }
 inline float cross(Vec2 a, Vec2 b) { return a.x * b.y - a.y * b.x; }
 inline float len(Vec2 a) { return std::sqrt(dot(a, a)); }

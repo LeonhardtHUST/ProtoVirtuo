@@ -105,6 +105,63 @@ For a complete workflow, use `prompts/list` and `prompts/get`. The eight
 string argument named `task`. Requesting a template has no design side effects.
 See the [discovery guide](AGENT_DISCOVERY.md) for selection rules and examples.
 
+## Instruments and physical wiring
+
+Call `bench_status` to see the current mode, instruments, probes, settings and
+pin nets. Use `get_part_info` with the returned type to discover property choices.
+Use `set_part_properties` to edit them. The generator stores open-circuit values,
+so setting its display load to 50 Ω does not connect a resistor.
+
+| Tool | Example arguments | Effect |
+| --- | --- | --- |
+| `bench_status` | `{"board":"BB1","hole":"1u15"}` | Read a hole's world coordinates, internal contact group, project net and external pins. Omit both arguments for a device overview. |
+| `attach_probe` | `{"part":"R1","pin":"pin0","color":"Blue","rotation":90}` | Place a probe on the selected pin or hole. Use its returned id as `from_part` with `from_pin:"lead"` in `connect`. |
+| `set_project_mode` | `{"mode":"breadboard"}` | Simulate physical wiring. Use `multi_view` to enable schematic and PCB views and shared logical connectivity. Stored wiring is preserved. |
+| `control_scope` | `{"part":"OSC1","action":"single"}` | Arm a single acquisition. Other actions are `run`, `stop`, `force` and standalone `step`. |
+| `read_scope` | `{"part":"OSC1","offset":0,"limit":128}` | Read normalized horizontal positions and channel samples in volts. Use `limit:0` for measurements only. |
+
+For a working example, call `load_example` with `{"name":"Instrument bench"}`.
+Set `{"part":"AWG1","properties":{"hz1":"1kHz","vpp1":"4V","enable1":"On"}}`
+with `set_part_properties`, then call `control_scope` with
+`{"part":"OSC1","action":"run"}`. Poll `read_scope` until `total` is positive.
+CH1 should read about 1 kHz and 4 Vpp, CH2 about 2 V DC. A missing
+`frequencyHz` means the acquired data did not yield a frequency.
+
+In an attached window, the GUI advances the simulation. Stop the scope before
+paging a trace to keep the samples consistent. Each `x` is a fraction of the
+ten-division screen. Equal adjacent positions in Peak Detect correspond to a
+minimum and maximum. A decrease marks a scan wrap.
+
+Standalone acquisition uses a session clock. Starting an acquisition advances
+2.5 screen spans by default, capped at two seconds. Pass `seconds` to request a
+different duration up to two seconds. If `budgetLimited` is true, continue with
+`step` using the remaining time. Document edits invalidate the standalone
+record. The separate `simulate` tool always runs a fresh snapshot.
+
+### Freehand wires
+
+Use `connect` with `style` set to `auto` (the default), `freehand` or `routed`.
+The starting pin inherits the style of its most recently connected wire
+in the chosen view. With no prior connection, bench instruments and test
+probes default to freehand and other parts to conventional routing.
+PCB traces always use conventional routing.
+
+For a custom curve, supply one explicit view and intermediate samples in world
+mils. The two attached pins determine the exact endpoints. For example, the
+following arguments draw a smoothed curve between two pins in a fresh design.
+
+```json
+{"from_part":"R1","from_pin":"pin0","to_part":"R2","to_pin":"pin1",
+ "views":["breadboard"],"style":"freehand",
+ "points":[{"x":300,"y":-350},{"x":650,"y":-450}]}
+```
+
+Use `get_design` to find the wire id and style. Call `get_wire`
+with `{"wire":12}` to read the point count and full path. Call `set_wire_style` with
+`{"wire":12,"style":"routed"}` or `{"wire":12,"style":"freehand"}` to convert it.
+A new `points` array redraws a freehand wire. Changes that alter the electrical
+connections are rejected.
+
 ## Tools
 
 See [resource, bundle, placement and transaction tools](MCP_RESOURCES.md)

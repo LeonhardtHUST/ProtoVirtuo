@@ -1,4 +1,5 @@
 #include "doc.h"
+#include "wire_path.h"
 
 #include <SDL3/SDL.h>
 
@@ -593,6 +594,134 @@ void Document::removeAnno(int id) {
     touch();
 }
 
+namespace {
+bool sameTerminal(const WireEnd& a, const WireEnd& b) {
+    if (a.attached()) return a.part == b.part && a.pin == b.pin;
+    return a.junction != 0 && a.junction == b.junction;
+}
+
+// A single straight run has no freehand shape. Bow it gently in a
+// consistent direction, independent of which terminal was drawn first.
+std::vector<Vec2> bowWire(Vec2 a, Vec2 b) {
+    float chord = dist(a,b);
+    if (chord<.01f) return {a,b};
+    Vec2 normal = perp(b-a)/chord;
+    if (normal.y>0 || (normal.y==0 && normal.x<0)) normal = normal*-1;
+    const float sag = std::min(180.f,.16f*chord);
+    std::vector<Vec2> result{a};
+    for (int i=1; i<16; ++i) {
+        float t = i/16.f;
+        Vec2 p = lerp(a,b,t) + normal*(4*sag*t*(1-t));
+        // Native files limit board coordinates to ten million mil.
+        result.push_back({std::clamp(p.x,-1e7f,1e7f),std::clamp(p.y,-1e7f,1e7f)});
+    }
+    result.push_back(b);
+    return result;
+}
+} // namespace
+
+bool defaultFreehand(const Document& doc, const WireEnd& end, int view) {
+    if (end.free() || (view != -1 && !supportsFreehand(view))) return false;
+    const Wire* newest = nullptr;
+    int order = -1;
+    for (const Wire& wire : doc.wires) {
+        if (!supportsFreehand(wire.view) || (view != -1 && wire.view != view)) continue;
+        for (const auto& other : wire.ends) {
+            // Older saves lack explicit order. Use document order to break ties.
+            if (sameTerminal(end, other) && other.attachmentOrder >= order) {
+                newest = &wire;
+                order = other.attachmentOrder;
+            }
+        }
+    }
+    if (newest) return newest->freehand;
+    const auto* part = end.attached() ? doc.part(end.part) : nullptr;
+    return part && defaultFreehand(*part);
+}
+
+void markWireAttached(Document& doc, Wire& wire, int end) {
+    if (end < 0 || end > 1 || !supportsFreehand(wire.view)) return;
+    WireEnd& current = wire.ends[end];
+    current.attachmentOrder = 0;
+    if (current.free()) return;
+    int last = 0;
+    std::vector<WireEnd*> prior;
+    for (Wire& existing : doc.wires) {
+        if (existing.view != wire.view) continue;
+        for (auto& other : existing.ends) {
+            if (&other == &current || !sameTerminal(current, other)) continue;
+            last = std::max(last, other.attachmentOrder);
+            prior.push_back(&other);
+        }
+    }
+    if (last >= Document::kMaxObjectId) {
+        // Compact only this terminal's timeline before it can overflow.
+        std::stable_sort(prior.begin(), prior.end(), [](const WireEnd* a, const WireEnd* b) {
+            return a->attachmentOrder < b->attachmentOrder;
+        });
+        last = 0;
+        for (auto* earlier : prior) earlier->attachmentOrder = ++last;
+    }
+    current.attachmentOrder = last + 1;
+}
+
+bool setWireFreehand(const Document& doc, Wire& wire, bool freehand) {
+    const auto& pts = wire.pts;
+    if (!supportsFreehand(wire.view) || wire.freehand==freehand || pts.size()<2) return false;
+
+    // Native T branches already have split hosts with bound endpoints.
+    // Keep legacy visual T contacts in place too, without creating new
+    // junctions, bindings or conductive edges. Order taps along the host.
+    std::map<double,Vec2> anchors{{0,pts.front()},{double(pts.size()-1),pts.back()}};
+    auto preserve = [&](Vec2 at) {
+        float best = pv::visualWireJoinTolerance(wire.view);
+        if (dist(at,pts.front())<=best || dist(at,pts.back())<=best) return;
+        double index = 0;
+        Vec2 foot;
+        for (size_t i=1; i<pts.size(); ++i) {
+            Vec2 p = closestOnSeg(at,pts[i-1],pts[i]);
+            float d = dist(at,p);
+            if (d>best) continue;
+            float segment = dist(pts[i-1],pts[i]);
+            if (segment==0) continue;
+            best = d;
+            foot = p;
+            index = double(i-1) + std::min(1.f,dist(pts[i-1],p)/segment);
+            if (!d) break;
+        }
+        if (index>0) anchors.emplace(index,foot);
+    };
+    for (const auto& other : doc.wires) {
+        if (&other==&wire || (wire.id>0 && other.id==wire.id) ||
+            other.view!=wire.view || other.pts.size()<2) continue;
+        preserve(other.pts.front());
+        preserve(other.pts.back());
+    }
+    for (const auto& junction : doc.junctions)
+        if (junction.view==wire.view) preserve(junction.at);
+
+    std::vector<Vec2> result{pts.front()};
+    auto previous = anchors.begin();
+    for (auto end=std::next(previous); end!=anchors.end(); previous=end++) {
+        if (!freehand) {
+            result.push_back(end->second);
+            continue;
+        }
+        std::vector<Vec2> span{previous->second};
+        for (size_t i=size_t(previous->first)+1; i<end->first; ++i) span.push_back(pts[i]);
+        span.push_back(end->second);
+        auto path = smoothWirePath(span);
+        if (path.empty()) return false;
+        if (path.size()==2) path=bowWire(span.front(),span.back());
+        result.insert(result.end(),std::next(path.begin()),path.end());
+    }
+    wire.pts.swap(result);
+    wire.freehand = freehand;
+    wire.tidy = false;
+    wire.autorouted = false;
+    return true;
+}
+
 void Document::syncWireEnds() {
     for (auto& w : wires) {
         if (w.pts.size() < 2) continue;
@@ -1059,6 +1188,8 @@ Json Document::encode(bool legacyV3, bool timestamp) const {
             } else if (!legacyV3 && end.junction) {
                 c.set("kind", "junction"); c.set("junction", end.junction);
             } else if (!end.free()) throw std::runtime_error("WIRE_BINDING_INVALID");
+            if (!legacyV3 && supportsFreehand(w.view) && !end.free() && end.attachmentOrder > 0)
+                o.set(e == 0 ? "from_order" : "to_order", end.attachmentOrder);
             if (!legacyV3 || !c.isNull()) o.set(e == 0 ? "from" : "to", std::move(c));
         }
         if (w.view == BB) o.set("color", colorToHex(w.color));
@@ -1067,7 +1198,10 @@ Json Document::encode(bool legacyV3, bool timestamp) const {
             o.set("layer", w.layer == TOP ? "top" : "bottom");
             if (w.autorouted) o.set("autorouted", true);
         }
-        if (w.tidy) o.set("tidy", true);
+        if (w.freehand && supportsFreehand(w.view)) {
+            // Legacy readers can display the sampled polyline as-is.
+            if (!legacyV3) o.set("freehand", true);
+        } else if (w.tidy) o.set("tidy", true);
         warr.push(o);
     }
     j.set("wires", warr);
@@ -1470,7 +1604,7 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
             if (!point(pt)) return fail("WIRE_POINT_INVALID", path + "/points");
             w.pts.push_back(vecOf(pt));
         }
-        if (native && (!fields(o, path, Json::Bool, {"autorouted", "tidy"}) ||
+        if (native && (!fields(o, path, Json::Bool, {"autorouted", "tidy", "freehand"}) ||
                        !fields(o, path, Json::String, {"color"}))) return false;
         if (o.has("color")) {
             if (native && !colorHex(o["color"])) return fail("INVALID_COLOR", path + "/color");
@@ -1504,6 +1638,16 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
                 w.ends[e].junction = ref;
             } else return fail("WIRE_BINDING_INVALID", path + "/" + key);
         }
+        for (int e = 0; native && e < 2; ++e) {
+            const char* key = e == 0 ? "from_order" : "to_order";
+            if (!o.has(key)) continue;
+            if (!supportsFreehand(w.view) || w.ends[e].free() || !integer(o[key], 1, kMaxObjectId))
+                return fail("WIRE_ATTACHMENT_ORDER_INVALID", path + "/" + key);
+            w.ends[e].attachmentOrder = o[key].i();
+        }
+        w.freehand = native && o["freehand"].boolean();
+        if (w.freehand && (!supportsFreehand(w.view) || o["tidy"].boolean() || o["autorouted"].boolean()))
+            return fail("WIRE_FREEHAND_INVALID", path + "/freehand");
         w.autorouted = o["autorouted"].boolean(); w.tidy = o["tidy"].boolean();
         d.wires.push_back(std::move(w));
     }

@@ -1287,6 +1287,64 @@ void benchInstruments() {
         }
     }
 
+    section("Normal triggering waits, displays complete sweeps and holds until another edge");
+    {
+        using Trigger = SimResult::TriggerState;
+        Simulator triggered;
+        auto* scopePart = t.doc.part(scope);
+        auto* channel = t.doc.part(generator);
+        auto previousScope = scopePart->props;
+        auto previousChannel = channel->props;
+        scopePart->props["triggerMode"] = "Normal";
+        scopePart->props["level"] = "2V"; // above the 0.5 V peak
+        scopePart->refresh();
+        auto frame = [&](double seconds) { return triggered.step(t.doc,c,{},seconds,true); };
+        auto armed = frame(.0005);
+        CHECK(armed.scopeStatus.at(scope).trigger == Trigger::Armed && !armed.scope.count(scope));
+        auto waiting = frame(.001);
+        CHECK(waiting.scopeStatus.at(scope).trigger == Trigger::Ready && !waiting.scope.count(scope));
+        triggered.forceTrigger(scope);
+        auto partial = frame(.0005);
+        CHECK(partial.scopeStatus.at(scope).trigger == Trigger::Triggered && !partial.scope.count(scope));
+        auto forced = frame(.0006);
+        CHECK(forced.scope.count(scope) && !forced.scope.at(scope)[0].empty());
+        CHECK(triggered.acquisition(scope) == Simulator::Acquisition::Run);
+
+        // The screen must survive past the active ring buffer's lifetime.
+        channel->props["vpp1"]="1V";
+        channel->refresh();
+        frame(.002);
+        frame(.002);
+        auto held = frame(.002);
+        CHECK(held.scopeStatus.at(scope).trigger == Trigger::Ready);
+        CHECK(held.scope==forced.scope && held.scopeX==forced.scopeX);
+        CHECK(held.scopeReadings.at(scope)[0].high>.45);
+        scopePart->props["level"]="0V";
+        scopePart->refresh();
+        auto updated = frame(.002);
+        CHECK(updated.scopeReadings.at(scope)[0].high<.27 && updated.scopeReadings.at(scope)[0].high>.23);
+        const auto& rising = updated.scope.at(scope)[0];
+        CHECK(rising.size()>16 && rising[rising.size()/2-5]<0 && rising[rising.size()/2+5]>0);
+        triggered.acquire(scope,Simulator::Acquisition::Stop);
+        CHECK(frame(.002).scope==updated.scope);
+
+        // At the roll threshold only Auto may display untriggered data.
+        triggered.acquire(scope,Simulator::Acquisition::Run);
+        scopePart->props["timeDiv"]="100ms";
+        scopePart->props["level"]="2V";
+        scopePart->refresh();
+        auto slowWait = frame(.002);
+        CHECK(!slowWait.scope.count(scope) && slowWait.scopeStatus.at(scope).trigger==Trigger::Armed);
+        scopePart->props["triggerMode"]="Auto";
+        scopePart->refresh();
+        auto roll = frame(.002);
+        CHECK(roll.scopeStatus.at(scope).trigger==Trigger::Scan && roll.scope.count(scope));
+        scopePart->props = previousScope;
+        channel->props = previousChannel;
+        scopePart->refresh();
+        channel->refresh();
+    }
+
     // Arm a new acquisition, then ensure Stop freezes the screen without
     // pausing the circuit. A level outside the input range must keep waiting.
     Simulator sampler;
@@ -1302,6 +1360,7 @@ void benchInstruments() {
     display->refresh();
     auto captured = sampler.step(t.doc, c, {}, .003);
     CHECK(sampler.acquisition(scope) == Mode::Stop);
+    CHECK(captured.scopeStatus.at(scope).trigger == SimResult::TriggerState::Complete);
     auto frozen = sampler.step(t.doc, c, {}, .002);
     CHECK(captured.time < frozen.time && captured.scope == frozen.scope);
     CHECK(captured.scope.count(scope) && !captured.scope.at(scope)[0].empty());
@@ -1377,6 +1436,8 @@ void legacyExportCompatibility() {
 
 }  // namespace
 
+#include "../geometry/wire_path.inl"
+
 int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
@@ -1408,6 +1469,7 @@ int main(int argc, char** argv) {
     fixedVariantExport();
     islandScoping();
     twoIslandSimulation();
+    wire_path_tests::run();
     benchInstruments();
     logicTruthTable();
     isolatedDynamics();

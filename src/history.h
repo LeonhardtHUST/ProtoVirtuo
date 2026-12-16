@@ -44,7 +44,7 @@ std::vector<LocalVersion> list(const std::string& uid);
 // Full .dez text of a stored version ("" if missing).
 std::string read(const std::string& uid, const LocalVersion& v);
 
-// Human-readable summary of what changed from `a` to `b` ("Added LED2 · R1 resistance 220Ω → 330Ω").
+// Human-readable summary of what changed from `a` to `b` ("Added LED2 / R1 resistance 220Ω → 330Ω").
 std::string describeChanges(const Document& a, const Document& b);
 
 }  // namespace history

@@ -55,6 +55,12 @@ struct SimResult {
         double low = 0, high = 0, mean = 0, hz = 0;
     };
     std::map<int, std::array<ScopeReading,2>> scopeReadings;
+    enum class TriggerState { Armed, Ready, Triggered, Auto, Scan, Stop, Complete };
+    struct ScopeStatus {
+        TriggerState trigger = TriggerState::Armed;
+        bool peak = false;
+    };
+    std::map<int, ScopeStatus> scopeStatus;
     std::map<int, std::string> meterText;     // multimeter display
     std::map<int, float> activity;            // motor/buzzer/relay part id -> 0..1
     std::set<int> damaged;                    // parts beyond their ratings (smoke!)

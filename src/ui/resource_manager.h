@@ -1335,7 +1335,7 @@ inline void ResourceManager::drawTabs(App& app, Rect body, Rect& content, Rect& 
                                      ? view_->version.dataRootId.substr(0, 16) + "…"
                                      : view_->version.dataRootId;
         const std::string label =
-            trf(key(K::LibraryRoot), {root}) + "  ·  " +
+            trf(key(K::LibraryRoot), {root}) + " / " +
             trf(key(K::LibraryRevision), {std::to_string(static_cast<unsigned long long>(view_->version.revision))});
         ui.g->text({body.r(), body.y + tabH / 2}, ui.g->ellipsize(label, 11.5f * s, body.w * 0.34f), 11.5f * s,
                    ui.th.textDim, 2);
@@ -1411,8 +1411,8 @@ inline void ResourceManager::drawResourceList(App& app, Rect area) {
         ui.g->text({row.x + 10 * s, row.y + 13 * s}, ui.g->ellipsize(title, 13 * s, row.w - 34 * s), 13 * s,
                    th.text, 0);
         std::string sub = entry ? std::string(tr(originKey(entry->origin))) : std::string(tr(key(K::OriginUser)));
-        sub += "  ·  " + shortHash(ref.contentHash);
-        if (conflicted) sub += "  ·  !";
+        sub += " / " + shortHash(ref.contentHash);
+        if (conflicted) sub += "  !";
         ui.g->text({row.x + 10 * s, row.y + 30 * s}, ui.g->ellipsize(sub, 11 * s, row.w - 34 * s), 11 * s,
                    conflicted ? th.danger : th.textDim, 0);
         if (active) ui.g->text({row.r() - 9 * s, row.y + 13 * s}, "*", 15 * s, th.accent, 2);

@@ -8,29 +8,31 @@
 
 void App::openSupply(int pid) {
     const auto* part = doc.part(pid);
-    if (!part || part->type != "utp1306") return;
+    if (!part || part->type != "utp1306" || readOnly) return;
     struct Panel {
         int digit[2] = {2, 2};
         int protection = -1;
         int preset = -1;
+        Uint64 memoryUntil = 0;
+        bool stored = false;
         int focus = -1;
         Uint64 lastEdit = 0;
         int dial = -1;
         bool dragged = false;
         bool longPress = false;
     };
-    // UI::drawSheet copies its callback on every frame.
     auto state = std::make_shared<Panel>();
-    ui.openSheet("utp1306", "UNI-T   UTP1306    ·    " + part->label, 800, 520, [this, pid, state](Rect body) {
+    ui.openInstrumentWindow(pid, "utp1306", "UNI-T UTP1306 / " + part->label, 800, 520, [this, pid, state](Rect body) {
         const auto* p = doc.part(pid);
-        if (!p || p->type != "utp1306") { ui.closeSheet(); return; }
+        if (!p || p->type != "utp1306" || readOnly) { ui.closeInstrumentWindow(); return; }
         const auto props = p->effectiveProps();
         const bool zh = i18n::lang() == "zh-CN";
         const bool on = p->prop("output") == "On";
         const bool locked = p->prop("panelLock") == "On";
         const auto now = SDL_GetTicks();
         const bool held = now - in.pressTime >= 650;
-        const float s = std::min(body.w / 764.f, body.h / 448.f);
+        const float s = std::min({ui.s,body.w / 764.f,body.h / 448.f});
+        if (s<=0) return;
         const float left = body.center().x - 382*s, top = body.center().y - 224*s;
         auto R = [&](float x, float y, float w, float h) { return Rect(left+x*s, top+y*s, w*s, h*s); };
         auto label = [&](float x, float y, const std::string& t, float px, uint32_t col, int align = 0) {
@@ -54,6 +56,12 @@ void App::openSupply(int pid) {
             panel.longPress = true;
             return true;
         };
+        // Long-press feedback uses the same threshold as the action.
+        auto holdMeter = [&](Rect hit) {
+            if (!in.down || panel.dragged || !hit.contains(in.pressPos) || !ui.hovered(hit)) return;
+            const float fraction = std::min(1.f,(now-in.pressTime)/650.f);
+            g.fillRoundRect({hit.x+6*s,hit.b()-5*s,(hit.w-12*s)*fraction,3*s},s,ui.th.accent);
+        };
         if (locked) panel.protection = panel.focus = panel.dial = -1;
         if (panel.focus != panel.protection && now - panel.lastEdit >= 2000) panel.focus = -1;
         const auto it = sim.meterText.find(pid);
@@ -64,20 +72,29 @@ void App::openSupply(int pid) {
         const bool enabled[2] = {p->prop("ovpEnable") == "On", p->prop("ocpEnable") == "On"};
         const auto ink = ui.th.text, dim = ui.th.textDim;
         const auto red = rgba(255,95,86), green = rgba(106,239,166), muted = rgba(147,163,180);
-        label(0,19,"DC POWER SUPPLY     /     32 V    6 A    192 W",15,dim);
+        label(0,19,"DC POWER SUPPLY",15,ink);
+        g.fillRect(R(160,9,1,20),ui.th.border);
+        label(178,19,"32 V / 6 A / 192 W",15,dim);
+        if (panel.preset>=0 && now<panel.memoryUntil) {
+            auto status = panel.stored ? (zh ? "已保存" : "Saved") : (zh ? "已调取" : "Recalled");
+            label(580,19,"M"+std::to_string(panel.preset+1)+"  "+status,14,ui.th.accent,2);
+        }
         if (ui.button("ps-run",R(602,0,162,38),tr(simOn ? "tb.stop" : "tb.simulate"), BTN_PRIMARY)) toggleSim();
         g.fillRoundRect(R(0,52,764,117),10*s,rgba(24,32,42));
+        g.fillRect(R(260,70,1,81),rgba(53,67,84));
+        g.fillRect(R(520,70,1,81),rgba(53,67,84));
         const bool live = simOn && on && !trip;
         const bool cv = live && meter.rfind("CV ",0)==0;
         const bool cc = live && meter.rfind("CC ",0)==0;
-        if (trip) label(742,92,meter,23,red,2);
+        if (trip) label(642,92,meter,23,red,1);
         else {
-            g.fillCircle(R(580,84,14,14).center(),6*s,cv ? red : rgba(79,47,49));
-            label(604,91,"CV",20,cv ? red : muted);
-            g.fillCircle(R(673,84,14,14).center(),6*s,cc ? green : rgba(37,69,59));
-            label(697,91,"CC",20,cc ? green : muted);
+            g.fillCircle(R(552,84,14,14).center(),6*s,cv ? red : rgba(79,47,49));
+            label(578,91,"CV",20,cv ? red : muted);
+            g.fillCircle(R(660,84,14,14).center(),6*s,cc ? green : rgba(37,69,59));
+            label(686,91,"CC",20,cc ? green : muted);
         }
-        label(581,139,locked ? "LOCK" : "",13,green);
+        g.fillCircle(R(552,132,14,14).center(),5*s,locked ? green : rgba(37,69,59));
+        label(578,139,"LOCK",13,locked ? green : muted);
         label(742,139,!simOn ? "SET" : !on || trip ? "OFF" : "OUTPUT",13,live ? green : muted,2);
         double actual[2] = {value[0],value[1]};
         if (trip) actual[0] = actual[1] = 0;
@@ -94,15 +111,21 @@ void App::openSupply(int pid) {
             const float y = 184;
             const std::string id = ch ? "ps-i" : "ps-v";
             Rect knob = R(x+262,y+13,96,96);
-            if (!locked && in.pressed && ui.hovered(knob)) panel.dial = ch;
+            const bool overKnob = ui.hovered(knob) && dist(in.mouse,knob.center())<=48*s;
+            if (!locked && in.pressed && overKnob) panel.dial = ch;
+            if (overKnob) {
+                if (locked) ui.tooltip(knob,zh ? "长按电流旋钮解锁" : "Hold CURRENT to unlock");
+                else ui.tooltip(knob,zh ? "短按选位，上下拖动或滚动调节" :
+                                         "Press to select a digit. Drag vertically or scroll to adjust.");
+            }
             int ticks = 0;
             if (panel.dial == ch && !panel.longPress && (in.down || in.released)) {
                 ticks = (int)((in.pressPos.y-in.mouse.y)/(6*s));
                 if (ticks) panel.dragged = true;
                 if (panel.dragged) { panel.focus = ch; panel.lastEdit = now; }
             }
-            if (!locked && ui.hovered(knob) && in.wheelY && panel.dial != ch)
-                ticks = in.wheelY > 0 ? 1 : -1;
+            if (!locked && overKnob && panel.dial != ch)
+                ticks = ui.wheelSteps("ps."+std::to_string(pid)+"."+key,knob);
             double setting = std::clamp(original + ticks*step,0.,ch ? 6. : 32.);
             g.fillRoundRect(R(x,y,376,123),10*s,ui.th.panel2);
             label(x+15,y+20,protect ? (ch ? "OCP" : "OVP") : (ch ? "CURRENT" : "VOLTAGE"),13,protect ? ui.th.accent : dim);
@@ -110,15 +133,23 @@ void App::openSupply(int pid) {
             int selected = panel.digit[ch] + (panel.digit[ch] >= (ch ? 1 : 2));
             for (int j=0;j<(int)display.size();++j) {
                 const float px = x+25+17*j;
-                const bool active = j == selected && !locked && (panel.focus != ch || now%1000 <= 740);
+                const Rect digitBox = R(px-8,y+35,16,32);
+                if (!locked && j!=(ch ? 1 : 2) && ui.button(id+"-digit"+std::to_string(j),digitBox,"",BTN_FLAT)) {
+                    panel.digit[ch] = j-(j>(ch ? 1 : 2));
+                    panel.focus=ch;
+                    panel.lastEdit=now;
+                }
+                const bool active = j==selected && !locked && (panel.focus!=ch || (now-panel.lastEdit)%1000<740);
                 if (active)
-                    g.fillRoundRect(R(px-8,y+35,16,32),3*s,ui.th.accent);
+                    g.fillRoundRect(digitBox,3*s,ui.th.accent);
                 g.text({left+px*s,top+(y+51)*s},display.substr(j,1),23*s,active ? ui.th.accentText : ink,1,FONT_MONO);
             }
             label(x+110,y+51,unit,16,dim);
-            const bool pressed = ui.button(id,knob,"",BTN_FLAT,false,!locked || ch);
             Vec2 center = knob.center();
-            g.fillCircle(center,45*s,rgba(78,88,100));
+            const bool startedOnDial = dist(in.pressPos,center)<=48*s;
+            const bool pressed = in.released && startedOnDial && overKnob;
+            const auto hover = ui.transition(id+"-dial",(!locked || ch) && (overKnob || panel.dial==ch));
+            g.fillCircle(center,45*s,mixColor(rgba(78,88,100),ui.th.accent,hover));
             g.fillCircle(center,40*s,rgba(42,50,61));
             for (int j=0;j<24;++j) {
                 const float a = j*0.26179939f;
@@ -128,8 +159,9 @@ void App::openSupply(int pid) {
             const float angle = (float)std::fmod(setting/step,24.)*0.26179939f;
             const Vec2 u{std::sin(angle),-std::cos(angle)};
             g.line(center+u*(14*s),center+u*(33*s),4*s,ch ? green : red);
-            if (ch && hold(knob,pressed)) setPartProp(pid,"panelLock",locked ? "Off" : "On");
-            else if (pressed && !locked && !panel.dragged && !panel.longPress) {
+            if (ch && startedOnDial && overKnob) holdMeter(knob);
+            if (ch && startedOnDial && overKnob && hold(knob,pressed)) setPartProp(pid,"panelLock",locked ? "Off" : "On");
+            else if (pressed && !locked && panel.dial==ch && !panel.dragged && !panel.longPress) {
                 if (panel.focus == ch) panel.digit[ch] = (panel.digit[ch]+1)%4;
                 panel.focus = ch;
                 panel.lastEdit = now;
@@ -146,7 +178,11 @@ void App::openSupply(int pid) {
             }
             const auto prot = ch ? "OCP" : "OVP";
             const Rect protection = R(x+146,y+76,104,34);
-            const bool clicked = ui.button(id+"-protect",protection,prot,BTN_CHIP,enabled[ch],!locked);
+            const bool clicked = ui.button(id+"-protect",protection,prot,BTN_NORMAL,enabled[ch],!locked);
+            if (!locked) {
+                holdMeter(protection);
+                ui.tooltip(protection,zh ? "短按开关保护，长按设置阈值" : "Press to toggle. Hold to edit the limit.");
+            }
             if (!locked && hold(protection,clicked)) {
                 panel.protection = panel.focus = ch;
                 panel.lastEdit = now;
@@ -159,7 +195,7 @@ void App::openSupply(int pid) {
             // Four-digit red/green LED banks, including the decimal point.
             // Show dashes if a result cannot be represented, never a setpoint
             // masquerading as measured output.
-            const float led = ch ? 302 : 18;
+            const float led = ch ? 282 : 22;
             const bool edit = !trip && !locked && (protect || panel.focus == ch);
             const auto tone = ch ? green : red;
             label(led,78,ch ? "CURRENT" : "VOLTAGE",13,muted);
@@ -191,24 +227,31 @@ void App::openSupply(int pid) {
         for (int k=0;k<3;++k) {
             const auto n = std::to_string(k+1), key = "m"+n;
             const auto v = bench::setting(props,key+"V",0,0,32), a = bench::setting(props,key+"A",0,0,6);
-            const auto text = "M"+n+"   "+number(0,v)+" V   "+number(1,a)+" A";
+            const auto text = "M"+n+"  "+number(0,v)+" V  "+number(1,a)+" A";
             const auto rect = R(k*193,322,182,45);
             const bool clicked = ui.button("ps-"+key,rect,"",BTN_NORMAL,panel.preset==k,!locked);
+            if (!locked) {
+                holdMeter(rect);
+                ui.tooltip(rect,zh ? "短按调取，长按保存当前电压与限流" : "Press to recall. Hold to store voltage and current.");
+            }
             const bool store = !locked && hold(rect,clicked);
             if (store || (clicked && !panel.longPress)) {
                 if (store) setPartProps(pid,{{key+"V",number(0,value[0])+"V"},{key+"A",number(1,value[1])+"A"}});
                 else setPartProps(pid,{{"voltage",number(0,v)+"V"},{"limit",number(1,a)+"A"}});
                 panel.preset = k;
+                panel.stored = store;
+                panel.memoryUntil = now+1500;
                 panel.protection = panel.focus = -1;
             }
             if (panel.preset==k) g.fillRoundRect(R(k*193+10,324,162,3),s,ui.th.accent);
             g.text(rect.center(),text,13*s,locked ? dim : ink,1,FONT_MONO);
         }
-        if (ui.button("ps-out",R(580,322,184,45),trip ? "ON/OFF   ·   RESET" : "ON/OFF",on ? BTN_PRIMARY : BTN_NORMAL))
+        if (ui.button("ps-out",R(580,322,184,45),trip ? "ON/OFF / RESET" : "ON/OFF",on ? BTN_PRIMARY : BTN_NORMAL))
             setPartProp(pid,"output",on ? "Off" : "On");
-        label(0,392,zh ? "按旋钮选位，上下拖动、滚轮或 − / + 调节。长按电流旋钮锁定或解锁。长按 M1–M3 保存，短按调取。" :
-                          "Tap a dial to select a digit. Drag up/down, scroll or use − / +. Hold CURRENT to lock. Hold M1–M3 to save, tap to recall.",13,dim);
-        label(0,421,zh ? "短按 OVP / OCP 开关保护，长按编辑阈值，再按结束。保护触发后按 ON/OFF 清除。" :
+        g.fillRect(R(0,382,764,1),ui.th.border);
+        label(0,402,zh ? "按旋钮或点数字选位，上下拖动或滚动调节。长按电流旋钮锁定或解锁。长按 M1–M3 保存，短按调取。" :
+                          "Select a digit and drag or scroll the dial. Hold CURRENT to lock. Hold M1–M3 to store, tap to recall.",13,dim);
+        label(0,430,zh ? "短按 OVP / OCP 开关保护，长按编辑阈值，再按结束。保护触发后按 ON/OFF 清除。" :
                           "Tap OVP / OCP to toggle protection. Hold to edit its threshold, tap to finish. ON/OFF clears a trip.",13,dim);
     });
 }

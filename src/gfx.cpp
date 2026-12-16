@@ -155,6 +155,7 @@ static size_t cpLen(const std::string& s, size_t i) {  // UTF-8 sequence length 
 std::string Gfx::ellipsize(const std::string& s, float px, float maxW, FontFace face) {
     if (s.empty() || textWidth(s, px, face) <= maxW) return s;
     static const char* kEll = "\xE2\x80\xA6";  // …
+    if (textWidth(kEll, px, face) > maxW) return {};
     std::vector<size_t> start;                 // byte offset of every codepoint
     for (size_t i = 0; i < s.size(); i += cpLen(s, i)) start.push_back(i);
     size_t lo = 0, hi = start.size();          // binary search the number of codepoints that fit
@@ -170,6 +171,10 @@ std::string Gfx::ellipsize(const std::string& s, float px, float maxW, FontFace 
 
 float Gfx::text(Vec2 pos, const std::string& s, float px, uint32_t col, int align, FontFace face, float angleDeg) {
     if (s.empty() || px < 3.5f || (col & 0xFF) == 0) return 0;
+    if (turns_) {
+        pos = mapped(pos);
+        angleDeg -= 90*turns_;
+    }
     if (px > 600) px = 600;
     TextEntry* e = hasFonts() ? textEntry(s, (int)std::lround(px), face) : nullptr;
     if (!e) {
@@ -203,8 +208,18 @@ float Gfx::text(Vec2 pos, const std::string& s, float px, uint32_t col, int alig
 // Geometry batching
 // ---------------------------------------------------------------------------
 
+void Gfx::setViewTurns(int turns, Vec2 center) {
+    flush();
+    turns_ = turns;
+    pivot_ = center;
+}
+
 void Gfx::flush() {
     if (v_.empty()) return;
+    if (turns_) for (auto& vertex : v_) {
+        auto p = mapped({vertex.position.x,vertex.position.y});
+        vertex.position = {p.x,p.y};
+    }
     SDL_RenderGeometry(r_, nullptr, v_.data(), (int)v_.size(), nullptr, 0);
     v_.clear();
 }
@@ -222,10 +237,10 @@ void Gfx::pushClip(const Rect& r) {
     Rect prev((float)current.x, (float)current.y, (float)current.w, (float)current.h);
     bool had = enabled && current.w > 0 && current.h > 0;
     savedClips_.push_back({prev, had});
-    Rect c = r;
+    Rect c = turns_ ? Rect::fromPoints(mapped({r.x,r.y}),mapped({r.r(),r.b()})) : r;
     if (had) {
-        float x0 = std::max(prev.x, r.x), y0 = std::max(prev.y, r.y);
-        float x1 = std::min(prev.r(), r.r()), y1 = std::min(prev.b(), r.b());
+        float x0 = std::max(prev.x, c.x), y0 = std::max(prev.y, c.y);
+        float x1 = std::min(prev.r(), c.r()), y1 = std::min(prev.b(), c.b());
         c = Rect(x0, y0, std::max(0.f, x1 - x0), std::max(0.f, y1 - y0));
     }
     setClip(&c);
@@ -454,6 +469,12 @@ void Gfx::image(SDL_Texture* tex, Rect dst, float angleDeg, uint32_t tint) {
     flush();  // the texture draw is not part of the batching above it
     SDL_SetTextureColorMod(tex, (Uint8)(tint >> 24), (Uint8)(tint >> 16), (Uint8)(tint >> 8));
     SDL_SetTextureAlphaMod(tex, (Uint8)tint);
+    if (turns_) {
+        auto center = mapped(dst.center());
+        dst.x = center.x-dst.w/2;
+        dst.y = center.y-dst.h/2;
+        angleDeg -= 90*turns_;
+    }
     SDL_FRect d{std::round(dst.x), std::round(dst.y), dst.w, dst.h};
     if (angleDeg == 0) {
         SDL_RenderTexture(r_, tex, nullptr, &d);

@@ -22,6 +22,7 @@ public:
     SDL_Renderer* renderer() const { return r_; }
 
     void flush();
+    void setViewTurns(int turns, Vec2 center = {});
     void setClip(const Rect* r);
     // Nested clipping for a single drawable (a text box clips its glyphs): the requested
     // rectangle is intersected with whatever clip is active and restored by popClip().
@@ -63,6 +64,9 @@ public:
     bool hasFonts() const { return !fontData_[0].empty(); }
 
 private:
+    int turns_ = 0;
+    Vec2 pivot_;
+    Vec2 mapped(Vec2 p) const { return pivot_+quarterTurn(p-pivot_,turns_); }
     SDL_Renderer* r_ = nullptr;
     std::vector<SDL_Vertex> v_;
     std::vector<unsigned char> fontData_[2];

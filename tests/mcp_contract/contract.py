@@ -37,6 +37,8 @@ TOOLS = [
     "catalog_bundle_export", "catalog_bundle_uninstall_plan",
     "assembly_bundle_capture", "assembly_bundle_insert",
     "undo_transaction", "redo_transaction", "analyze_placement",
+    "get_wire", "set_wire_style",
+    "bench_status", "set_project_mode", "attach_probe", "control_scope", "read_scope",
 ]
 
 # Frozen successful text JSON shape: every successful payload may use only these
@@ -77,7 +79,7 @@ SHAPES = {
 }
 
 READ_ONLY = {"list_parts", "get_part_info", "list_part_models", "get_part_model", "get_design",
-             "simulate", "run_drc", "measure", "look", "check_specs",
+             "simulate", "run_drc", "measure", "look", "check_specs", "bench_status", "read_scope", "get_wire",
              # T14B read-only surface: queries, validation/preview/planning and
              # export; none of these writes the store or the document.
              "library_list", "library_get", "library_validate", "library_plan_import",

@@ -8,11 +8,16 @@
 #include "commands/command_service.h"
 #include "doc.h"
 
+class Simulator;
+struct SimResult;
+
 class McpSession {
 public:
     // live = nullptr: the session owns its own design (standalone server).
     explicit McpSession(Document* live = nullptr);
     ~McpSession();
+    void bindBench(Simulator& solver, const SimResult& frame, const bool& on,
+                   const int& revision, std::function<void()> start);
     // Run one tool; returns its text result and whether it failed.
     std::string callTool(const std::string& name, const Json& args, bool& isError, Json* errorDetails = nullptr);
     // The picture the last call produced, as base64 PNG (`look`); empty otherwise.

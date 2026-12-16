@@ -48,20 +48,20 @@ struct Input {
 };
 
 struct Theme {
-    uint32_t bg = rgba(226, 226, 228);
-    uint32_t panel = rgba(246, 246, 247);
-    uint32_t panel2 = rgba(236, 236, 238);
-    uint32_t border = rgba(204, 204, 208);
-    uint32_t text = rgba(38, 38, 42);
-    uint32_t textDim = rgba(112, 112, 120);
-    uint32_t accent = rgba(28, 116, 222);
+    uint32_t bg = rgba(236, 238, 243);
+    uint32_t panel = rgba(248, 249, 251);
+    uint32_t panel2 = rgba(242, 244, 248);
+    uint32_t border = rgba(206, 211, 220);
+    uint32_t text = rgba(30, 36, 46);
+    uint32_t textDim = rgba(93, 102, 118);
+    uint32_t accent = rgba(17, 100, 210);
     uint32_t accentText = rgba(255, 255, 255);
     uint32_t button = rgba(255, 255, 255);
     uint32_t buttonHover = rgba(234, 240, 250);
-    uint32_t buttonDown = rgba(214, 226, 246);
+    uint32_t buttonDown = rgba(219, 233, 253);
     uint32_t field = rgba(255, 255, 255);
     uint32_t danger = rgba(208, 52, 52);
-    uint32_t ok = rgba(40, 160, 80);
+    uint32_t ok = rgba(23, 127, 71);
     uint32_t brand = rgba(196, 40, 52);
 };
 
@@ -114,6 +114,15 @@ public:
     Theme th;
     float s = 1;           // ui scale (pixels per point)
     NativeTextEdit native;
+    bool reduceMotion = false;
+    float transition(const std::string& id, bool on);
+    int wheelSteps(const std::string& id, Rect hit);
+    std::function<bool(int,const std::string&)> instrumentExists;
+    void openInstrumentWindow(int pid, const std::string& type, const std::string& title,
+                              float w, float h, std::function<void(Rect)> draw);
+    void closeInstrumentWindow() { closePanel_ = true; }
+    void clearInstruments();
+    void keepSheetOpen() { escapeConsumed_ = true; }
 
     void begin();
     void end();            // draws popups, dialogs, toasts, tooltip
@@ -181,7 +190,34 @@ private:
     struct Dialog { std::string title; std::vector<std::string> lines; std::vector<DialogButton> buttons; };
     struct Sheet { std::string id, title; float w, h; std::function<void(Rect)> draw; };
     std::vector<Sheet> sheets_;
-    bool inSheet_ = false;
+    bool inSheet_ = false, escapeConsumed_ = false;
+    struct InstrumentWindow {
+        int pid;
+        Sheet panel;
+        Rect bounds;
+        float zoom = 1;
+        bool pinned = false, collapsed = false;
+    };
+    std::vector<InstrumentWindow> instruments_;  // back to front, pinned last
+    int activePanel_ = -1, pointerPanel_ = -1, capturePanel_ = -1, drawingPanel_ = -1;
+    bool closePanel_ = false, routed_ = false;
+    enum class PanelDrag { None, Move, Resize } panelDrag_ = PanelDrag::None;
+    Rect panelStart_;
+    Input panelInput_;
+    void routeInstrumentInput();
+    void drawInstruments();
+    void fitPanel(InstrumentWindow& panel, bool center);
+    void raisePanel(int pid);
+    struct Motion {
+        float from = 0;
+        bool target = false;
+        Uint64 changed = 0, seen = 0;
+    };
+    std::unordered_map<size_t, Motion> motions_;
+    Uint64 now_ = 0, pruneAt_ = 0, sheetOpened_ = 0, toastStart_ = 0;
+    size_t wheelOwner_ = 0;
+    Uint64 wheelAt_ = 0;
+    float wheelRemainder_ = 0;
     bool inDialogs_ = false;  // true while drawDialogs() draws: the dialog's own widgets work
     void drawSheet();
     std::vector<Menu> menus_;
@@ -220,7 +256,11 @@ private:
     Rect clipStack_;
     bool clipping_ = false;
 
-    static size_t hashId(const std::string& s) { return std::hash<std::string>{}(s) | 1; }
+    size_t hashId(const std::string& id) const {
+        auto hash = std::hash<std::string>{}(id);
+        if (drawingPanel_ >= 0) hash ^= (size_t(drawingPanel_) + 1) * 0x9e3779b9u;
+        return hash | 1;
+    }
     void drawMenus();
     void drawDialogs();
     Rect menuRect(Rect anchor, const std::vector<MenuItem>& items, bool above, bool side) const;

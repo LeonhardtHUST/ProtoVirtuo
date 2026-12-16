@@ -143,6 +143,7 @@ const char* key(K k) {
 }  // namespace rm
 
 void App::loadUIFontSize() {
+    ui.reduceMotion = settingsBool("appearance.reduce_motion");
     uiFontSize = normalizedUIFontSize(settingsGetInt("appearance.font_size", 14));
 }
 
@@ -179,7 +180,7 @@ void App::openSettingsSheet() {
         static const char* slotKeys[kMouseSlots] = {"settings.mouse.middle", "settings.mouse.right", "settings.mouse.space_left"};
         bool addBendBound = binds.chord[(int)Action::AddBend].bound();
         float appearanceH = 30 * s + settingRowHeight(tr("settings.font_size"), pairedWidth) + 6 * s +
-                            noteHeight("settings.font_size.note") + 12 * s;
+                            noteHeight("settings.font_size.note") + rowH + 12 * s;
         float selectionH = 30 * s + settingRowHeight(tr("settings.selection.modifier"), pairedWidth) + 6 * s +
                            noteHeight("settings.selection.note") + 12 * s;
         float keyboardH = 30 * s + 8 * s + rowH + 16 * s;
@@ -233,7 +234,10 @@ void App::openSettingsSheet() {
                       tr("settings.reset"), BTN_FLAT))
             setUIFontSize(14);
         y += 6 * s;
-        y += ui.wrappedText(Rect(x, y, w, 0), tr("settings.font_size.note"), th.textDim, 12 * s) + 12 * s;
+        y += ui.wrappedText(Rect(x, y, w, 0), tr("settings.font_size.note"), th.textDim, 12 * s) + 4 * s;
+        if (ui.checkbox("reduce-motion", Rect(x, y, w, rowH), tr("settings.reduce_motion"), ui.reduceMotion) && !scratchSession)
+            settingsSetBool("appearance.reduce_motion", ui.reduceMotion);
+        y += rowH + 8 * s;
 
         // ---- selection modifiers ----
         heading(tr("settings.section.selection"));

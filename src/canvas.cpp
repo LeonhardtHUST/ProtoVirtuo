@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "app.h"
+#include "wire_path.h"
 #include "bench.h"
 #include "i18n.h"
 
@@ -35,6 +36,7 @@ void App::fitView(int v, Rect vp) {
     if (!any) b = Rect(-500, -500, 3500, 2500);
     b = Rect(b.x - 150, b.y - 150, b.w + 300, b.h + 300);
     Camera& c = cam[v];
+    vp = c.viewport(vp);
     c.zoom = std::clamp(std::min(vp.w / b.w, vp.h / b.h) * 0.92f, 0.01f, 2.0f);
     c.pan = vp.center() - b.center() * c.zoom;
     c.valid = true;
@@ -42,6 +44,7 @@ void App::fitView(int v, Rect vp) {
 
 void App::zoomAt(float f, Vec2 s) {
     Camera& c = cam[view];
+    if (c.turns) s = rCanvas.center()+quarterTurn(s-rCanvas.center(),-c.turns);
     Vec2 w = (s - c.pan) / c.zoom;
     c.zoom = std::clamp(c.zoom * f, 0.008f, 4.0f);
     c.pan = s - w * c.zoom;
@@ -211,7 +214,7 @@ void App::collectHits(Vec2 s, std::vector<HitCand>& out) {
             h.index = e;
             push(h, 1, d * z);
         }
-        for (size_t k = 1; k + 1 < wr.pts.size(); k++) {
+        for (size_t k = 1; !wr.freehand && k + 1 < wr.pts.size(); k++) {
             float d = dist(wr.pts[k], w);
             if (d > endR) continue;
             Hit h;
@@ -251,7 +254,14 @@ void App::collectHits(Vec2 s, std::vector<HitCand>& out) {
                 h.kind = Hit::PIN;
                 h.part = part;
                 h.pin = pin;
-                push(h, 4, dist(p->pinPos(pin, view), w) * z);
+                // A connected pin remains a wire source even when a dense curve
+                // covers it. A selected wire end still wins for reconnection.
+                bool occupied = onPin && std::any_of(doc.wires.begin(), doc.wires.end(), [&](const Wire& wr) {
+                    if (wr.view != view) return false;
+                    for (const auto& e : wr.ends) if (e.part == part && e.pin == pin) return true;
+                    return false;
+                });
+                push(h, occupied ? 2 : 4, dist(p->pinPos(pin, view), w) * z);
             }
         }
     }
@@ -396,7 +406,7 @@ const WireGrid& App::wireProximity(int v, float tol) const {
 // AddBend action. One checkpoint per bend.
 bool App::insertBendAt(const Hit& h, Vec2 world) {
     Wire* wr = doc.wire(h.wire);
-    if (!wr || h.index < 0 || h.index + 1 >= (int)wr->pts.size()) return false;
+    if (!wr || wr->freehand || h.index < 0 || h.index + 1 >= (int)wr->pts.size()) return false;
     Vec2 at = closestOnSeg(world, wr->pts[(size_t)h.index], wr->pts[(size_t)h.index + 1]);
     if (snapToGrid) at = snapv(at, gridSize(view) / 2);
     // A bend on top of an existing point would be invisible and unclickable.
@@ -450,17 +460,26 @@ bool App::middleButtonPress(Vec2 s) {
 void App::startDrag() {
     if (readOnly) { drag = DRAG_PAN; return; }  // viewers can only pan
     Vec2 w = toWorld(in.mouse);
+    const bool freeStroke = supportsFreehand(view) && (drawFreehand || (in.mods & SDL_KMOD_ALT));
+    if (freeStroke) {
+        pressHit = {};
+        pressHit.kind = Hit::PIN;
+        pinAt(in.pressPos, pressHit.part, pressHit.pin, -1, -1);
+    }
     switch (pressHit.kind) {
         case Hit::PIN: {
             const PartInst* p = doc.part(pressHit.part);
-            if (!p) { drag = DRAG_NONE; return; }
+            if (!p && !freeStroke) { drag = DRAG_NONE; return; }
             beginEdit();
             Wire wr;
             wr.id = doc.newId();
             wr.view = view;
-            Vec2 start = p->pinPos(pressHit.pin, view);
+            Vec2 start = p ? p->pinPos(pressHit.pin, view) : pressWorld;
             wr.pts = {start, w};
             wr.ends[0] = {pressHit.part, pressHit.pin};
+            wr.freehand = freeStroke || (supportsFreehand(view) && defaultFreehand(doc, wr.ends[0], view));
+            if (wr.freehand) wireStroke = {start};
+            markWireAttached(doc, wr, 0);
             wr.layer = activeLayer;
             wr.width = doc.rules.traceWidth;
             wr.color = wireColorMem[view];  // the last colour the user picked
@@ -630,7 +649,7 @@ void App::finishPointer() {
                     wr->pts.erase(wr->pts.begin() + h.index);
                     wr->tidy = false;
                     changed();
-                } else if (in.doubleClick && wr && h.kind == Hit::WIRE_SEG) {
+                } else if (in.doubleClick && wr && !wr->freehand && h.kind == Hit::WIRE_SEG) {
                     checkpoint();
                     wr->pts.insert(wr->pts.begin() + h.index + 1, snapToGrid ? snapv(w, gridSize(view) / 2) : w);
                     wr->tidy = false;
@@ -658,6 +677,7 @@ void App::finishPointer() {
                 wr.pts = {h.rat.a, h.rat.b};
                 wr.ends[0] = {h.rat.pa.part, h.rat.pa.pin};
                 wr.ends[1] = {h.rat.pb.part, h.rat.pb.pin};
+                initializeWireStyle(doc, wr);
                 wr.layer = activeLayer;
                 wr.width = doc.rules.traceWidth;
                 doc.wires.push_back(wr);
@@ -674,12 +694,16 @@ void App::finishPointer() {
         case DRAG_WIRE_END: {
             Wire* wr = doc.wire(dragWire);
             if (wr) {
-                if (wireTargetPart >= 0) wr->ends[dragWireEnd] = {wireTargetPart, wireTargetPin};
+                if (wireTargetPart >= 0) {
+                    wr->ends[dragWireEnd] = {wireTargetPart, wireTargetPin};
+                    markWireAttached(doc, *wr, dragWireEnd);
+                }
+                wireStroke.clear();
                 doc.syncWireEnds();
                 float l = 0;
                 for (size_t i = 0; i + 1 < wr->pts.size(); i++) l += dist(wr->pts[i], wr->pts[i + 1]);
                 if (l < 5) { doc.removeWire(wr->id); selWires.clear(); }
-                else if (autoTidy && (drag == DRAG_WIRE_NEW || wr->tidy)) tidyWire(doc, wr->id);
+                else if (!wr->freehand && autoTidy && (drag == DRAG_WIRE_NEW || wr->tidy)) tidyWire(doc, wr->id);
             }
             changed();
             endEdit();
@@ -745,6 +769,8 @@ void App::canvasInput() {
     bool overCanvas = rCanvas.contains(m) && !ui.overBlocking(m) && !(drawerOpen && rRight.contains(m)) &&
                       !(simOn && simNotesRect.contains(m)) &&                    // the overlay's notes toggle
                       !(selBarRect.h > 0 && selBarRect.contains(m));             // the selection action bar
+    if (compact && !drawerOpen && !embedMode &&
+        Rect(rCanvas.r()-96*s,rCanvas.b()-50*s,86*s,40*s).contains(m)) overCanvas = false;
     Camera& c = cam[view];
     if (inlineAnnoEdit >= 0 && inlineAnnoRect().contains(m)) {
         hover = Hit();
@@ -760,12 +786,12 @@ void App::canvasInput() {
         }
         if (in.pinching) { drag = DRAG_NONE; canvasOwnsPointer = false; }
         if (in.pinchScale != 1.f && (rCanvas.contains(in.pinchCenter) || in.pinching)) zoomAt(in.pinchScale, in.pinching ? in.pinchCenter : m);
-        c.pan += in.pinchPan;
+        c.pan += quarterTurn(in.pinchPan,-c.turns);
     }
     // wheel / trackpad
     if (overCanvas && !ui.blocking() && (in.wheelX != 0 || in.wheelY != 0)) {
         if (in.cmd() || !in.wheelPrecise) zoomAt(std::pow(1.18f, in.wheelY), m);
-        else c.pan += Vec2(-in.wheelX, in.wheelY) * 22 * s;
+        else c.pan += quarterTurn({-in.wheelX,in.wheelY},-c.turns)*22*s;
     }
     // Middle button: by default a bend point on a wire segment, no bend on a bend
     // point, otherwise pan. Settings ▸ Mouse can replace that with a single role.
@@ -890,6 +916,19 @@ void App::canvasInput() {
             in.pressed = false;
             return;
         }
+        // SDL reports the click count on press. Release may arrive many frames later.
+        if (!readOnly && !spaceDown && tool == TOOL_SELECT && in.doubleClick && pressHit.kind == Hit::PART) {
+            const auto* part = doc.part(pressHit.part);
+            if (part && part->benchInstrument()) {
+                clearSelection();
+                selParts.insert(part->id);
+                openInstrument(part->id);
+                canvasOwnsPointer = false;
+                drag = DRAG_NONE;
+                in.pressed = false;
+                return;
+            }
+        }
         // Usually handled on this press; finishPointer retains the same-frame release path for tests.
         if (!readOnly && !spaceDown && tool == TOOL_SELECT && in.doubleClick && (pressHit.kind == Hit::ANNO || pressHit.kind == Hit::ANNO_HANDLE)) {
             const Anno* anno = doc.anno(pressHit.anno);
@@ -941,7 +980,8 @@ void App::canvasInput() {
         }
     }
 
-    if (canvasOwnsPointer && (in.down || in.middleDown || in.rightDown)) {
+    if (canvasOwnsPointer && (in.down || in.middleDown || in.rightDown ||
+        (in.released && (drag == DRAG_WIRE_NEW || drag == DRAG_WIRE_END)))) {
         Vec2 w = toWorld(m);
         float moved = dist(m, in.pressPos);
         if (drag == DRAG_PENDING) {
@@ -958,7 +998,7 @@ void App::canvasInput() {
         }
         switch (drag) {
             case DRAG_PAN:
-                c.pan += m - lastMouse;
+                c.pan += quarterTurn(m-lastMouse,-c.turns);
                 break;
             case DRAG_MOVE: {
                 Vec2 d = w - pressWorld;
@@ -995,11 +1035,24 @@ void App::canvasInput() {
                 Wire* wr = doc.wire(dragWire);
                 if (!wr) break;
                 const WireEnd& other = wr->ends[1 - dragWireEnd];
-                Vec2 target = snapToGrid ? snapv(w, view == BB ? 100.f : gridSize(view) / 2) : w;
+                Vec2 target = snapToGrid && !wr->freehand ? snapv(w, view == BB ? 100.f : gridSize(view) / 2) : w;
                 if (pinAt(m, wireTargetPart, wireTargetPin, other.part, other.pin)) {
                     target = doc.part(wireTargetPart)->pinPos(wireTargetPin, view);
                 }
-                if (dragWireEnd == 0) wr->pts.front() = target; else wr->pts.back() = target;
+                if (drag == DRAG_WIRE_NEW && wr->freehand) {
+                    // Keep raw input separate so repeated previews never smooth the same samples twice.
+                    wireStroke.push_back(target);
+                    wr->pts = smoothWirePath(wireStroke, 1.5f * s / c.zoom);
+                    wireStroke.pop_back();
+                    if (dist(wireStroke.back(), w) * c.zoom >= 3*s) {
+                        if (wireStroke.size() >= 4096) {
+                            for (size_t i = 1; i < 2048; ++i) wireStroke[i] = wireStroke[2*i];
+                            wireStroke.resize(2048);
+                        }
+                        wireStroke.push_back(w);
+                    }
+                } else if (dragWireEnd == 0) wr->pts.front() = target;
+                else wr->pts.back() = target;
                 changed();
                 break;
             }
@@ -1054,7 +1107,7 @@ void App::canvasInput() {
             Vec2 auto_;
             if (m.x < rCanvas.x + edge) auto_.x = sp; else if (m.x > rCanvas.r() - edge) auto_.x = -sp;
             if (m.y < rCanvas.y + edge) auto_.y = sp; else if (m.y > rCanvas.b() - edge) auto_.y = -sp;
-            if (auto_ != Vec2()) { c.pan += auto_; pressWorld -= Vec2(0, 0); }
+            if (auto_ != Vec2()) { c.pan += quarterTurn(auto_,-c.turns); pressWorld -= Vec2(0, 0); }
         }
         lastMouse = m;
     }
@@ -1176,7 +1229,11 @@ std::vector<MenuItem> App::contextMenu(const Hit& h) {
         m.push_back(item(tr("ctx.tidy_wire"), [this]() { tidyCommand(); }));
         m.push_back(item(tr("insp.btn.straighten"), [this, wid]() {
             checkpoint();
-            if (Wire* w = doc.wire(wid)) { w->pts = {w->pts.front(), w->pts.back()}; w->tidy = false; }
+            if (Wire* w = doc.wire(wid)) {
+                if (w->freehand) setWireFreehand(doc, *w, false);
+                else w->pts = {w->pts.front(), w->pts.back()};
+                w->tidy = false;
+            }
             changed();
         }));
         m.push_back(MenuItem::sep());
@@ -1498,6 +1555,12 @@ void App::drawCanvas(int v, const Camera& c, Rect vp, bool exporting) {
     float s = ui.s, z = c.zoom;
     auto S = [&](Vec2 w) { return c.pan + w * z; };
     g.setClip(&vp);
+    const Rect screen = vp;
+    const int turns = exporting ? 0 : c.turns;
+    if (turns) {
+        g.setViewTurns(turns,screen.center());
+        vp = c.viewport(screen);
+    }
     uint32_t bg = v == BB ? kBgBB : v == SCH ? kBgSCH : kBgPCB;
     g.fillRect(vp, bg);
     Rect wv((vp.x - c.pan.x) / z, (vp.y - c.pan.y) / z, vp.w / z, vp.h / z);  // visible world rect
@@ -1554,7 +1617,7 @@ void App::drawCanvas(int v, const Camera& c, Rect vp, bool exporting) {
                 if (r < 2.5f * s) r = 2.5f * s;
                 if (v == BB || sel || !connected) g.fillCircle(p, r, connected ? rgba(60, 180, 70) : rgba(225, 50, 50));
             }
-            if (sel) for (size_t k = 1; k + 1 < pts.size(); k++) { g.fillCircle(pts[k], 5 * s, rgba(255, 255, 255)); g.strokeCircle(pts[k], 5 * s, 1.5f * s, kSel); }
+            if (sel && !w.freehand) for (size_t k = 1; k + 1 < pts.size(); k++) { g.fillCircle(pts[k], 5 * s, rgba(255, 255, 255)); g.strokeCircle(pts[k], 5 * s, 1.5f * s, kSel); }
         }
     };
 
@@ -1803,6 +1866,9 @@ void App::drawCanvas(int v, const Camera& c, Rect vp, bool exporting) {
             g.fillRect(r, withAlpha(kSel, 30));
             g.strokeRect(r, std::max(1.f, s), kSel);
         }
+        // Interface text stays upright regardless of the canvas orientation.
+        if (turns) g.setViewTurns(0);
+        vp = screen;
         // pin tooltip
         if (hover.kind == Hit::PIN && !in.touch) {
             const PartInst* p = doc.part(hover.part);
@@ -1821,6 +1887,7 @@ void App::drawCanvas(int v, const Camera& c, Rect vp, bool exporting) {
             }
         }
     }
+    if (turns) g.setViewTurns(0);
     g.setClip(nullptr);
 }
 

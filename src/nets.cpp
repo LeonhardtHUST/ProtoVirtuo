@@ -476,7 +476,7 @@ void App::drawNetManager(Rect r) {
                 if (simOn && row.net >= 0 && row.net < (int)sim.netVoltage.size())
                     sub = trf("nets.voltage", {num(sim.netVoltage[(size_t)row.net], 2)});
                 if (!conn.netSymbolName(row.net).empty())
-                    sub += (sub.empty() ? "" : "  ·  ") + conn.netSymbolName(row.net);
+                    sub += (sub.empty() ? "" : " / ") + conn.netSymbolName(row.net);
                 if (!sub.empty()) g.text({rr.x + 8 * s, rr.y + 29 * s}, g.ellipsize(sub, 10.5f * s, rr.w - 18 * s), 10.5f * s, th.textDim, 0);
                 // Right-click a row: the actions that used to be permanent buttons.
                 if (ui.in->rightPressed && rr.contains(ui.in->mouse)) {
@@ -507,9 +507,21 @@ void App::drawNetManager(Rect r) {
     g.strokeRoundRect(d, 8 * s, std::max(1.f, s), th.border);
     float dy = d.y + 8 * s;
     int net = netSel;
-    std::string summary = conn.netDisplayName(net) + "  ·  " + trf("nets.pins", {std::to_string((int)conn.netPins(net).size())});
-    if (simOn && net < (int)sim.netVoltage.size()) summary += "  ·  " + trf("nets.voltage", {num(sim.netVoltage[(size_t)net], 2)});
-    g.text({d.x + 10 * s, dy + 9 * s}, g.ellipsize(summary, 12.5f * s, d.w - 20 * s), 12.5f * s, th.text, 0);
+    // Reserve the right edge for readings so a long net name cannot
+    // displace the live voltage. Keep the dividers out of the text metrics.
+    const float left = d.x + 10 * s, midY = dy + 9 * s, font = 12.5f * s;
+    float right = d.r() - 10 * s;
+    auto metric = [&](const std::string& label) {
+        const float width = g.textWidth(label, font);
+        if (right - left < width + 48 * s) return;
+        g.text({right, midY}, label, font, th.textDim, 2);
+        right -= width + 8 * s;
+        g.fillRect({right, midY - 6 * s, std::max(1.f, s), 12 * s}, th.border);
+        right -= 8 * s;
+    };
+    if (simOn && net < (int)sim.netVoltage.size()) metric(trf("nets.voltage", {num(sim.netVoltage[(size_t)net], 2)}));
+    metric(trf("nets.pins", {std::to_string((int)conn.netPins(net).size())}));
+    g.text({left, midY}, g.ellipsize(conn.netDisplayName(net), font, right - left), font, th.text, 0);
     dy += 26 * s;
     bool flow = returnPathOn;
     if (ui.checkbox("net-flow", Rect(d.x + 6 * s, dy + 2 * s, d.w - 12 * s, 24 * s), tr("nets.flow"), flow)) toggleReturnPath();

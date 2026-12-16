@@ -54,6 +54,8 @@ NEW_TOOLS = [
     "catalog_bundle_export", "catalog_bundle_uninstall_plan",
     "assembly_bundle_capture", "assembly_bundle_insert",
     "undo_transaction", "redo_transaction", "analyze_placement",
+    "get_wire", "set_wire_style",
+    "bench_status", "set_project_mode", "attach_probe", "control_scope", "read_scope",
 ]
 
 # Tools that only look: their readOnlyHint must be true and they never write.
@@ -61,6 +63,7 @@ NEW_READ_ONLY = {
     "library_list", "library_get", "library_validate", "library_plan_import",
     "get_library_settings", "catalog_bundle_build", "catalog_bundle_analyze",
     "catalog_bundle_uninstall_plan", "assembly_bundle_capture", "analyze_placement",
+    "bench_status", "read_scope", "get_wire",
 }
 
 FAILURES = []
