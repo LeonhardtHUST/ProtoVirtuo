@@ -36,6 +36,7 @@
 
 #include "partlib_internal.h"
 #include "tools.h"
+#include "bench.h"
 
 using pv::ElectricalModelIR;
 using pv::ElectricalModelSpec;
@@ -1205,6 +1206,86 @@ void benchInstruments() {
     CHECK(std::fabs(*q.first + 1) < .03 && std::fabs(*q.second - 1) < .03);
     CHECK(std::count_if(sine.begin(), sine.end(), [](float v) { return std::fabs(v) < .35f; }) > (int)sine.size() / 4);
     CHECK(std::count_if(square.begin(), square.end(), [](float v) { return std::fabs(v) < .7f; }) < (int)square.size() / 8);
+
+    section("Scope scan measures solver samples and preserves sub-interval peaks");
+    {
+        auto* display = t.doc.part(scope);
+        display->props["timeDiv"] = "100ms";
+        display->refresh();
+        Simulator slow;
+        SimResult scan;
+        // At 1 s per screen a point every 0.8 ms would alias both inputs.
+        // Vary frame durations and cross the sweep boundary.
+        for (int i=0;i<126;++i)
+            scan = slow.step(t.doc,c,{},i%2 ? .009 : .008,true);
+        const auto& readings = scan.scopeReadings.at(scope);
+        const auto& xs = scan.scopeX.at(scope);
+        std::printf("  100 ms/div: %.3f Hz, %.3f Hz, %zu screen points\n",
+                    readings[0].hz,readings[1].hz,xs.size());
+        CHECK(std::fabs(readings[0].hz-1000)<1);
+        CHECK(std::fabs(readings[1].hz-1000)<1);
+        CHECK(std::fabs(readings[0].mean)<.002 && std::fabs(readings[1].mean)<.01);
+        CHECK(xs.size()>=2248 && xs.size()<=2252);
+        CHECK(!std::is_sorted(xs.begin(),xs.end()));
+        const auto& y = scan.scope.at(scope)[1];
+        CHECK(xs.size()==y.size() && y.size()%2==0);
+        bool preserved = true;
+        for (size_t i=1;i<y.size();i+=2)
+            if (xs[i-1]!=xs[i] || y[i-1]>-.95 || y[i]<.95) preserved = false;
+        CHECK(preserved);
+        slow.acquire(scope, Simulator::Acquisition::Stop);
+        auto still = slow.step(t.doc,c,{},.008,true);
+        CHECK(still.scope==scan.scope && still.scopeX==scan.scopeX);
+        display->props["timeDiv"]="200ms";
+        display->refresh();
+        auto zoom = slow.step(t.doc,c,{},.008,true);
+        const auto& zoomX = zoom.scopeX.at(scope);
+        CHECK(zoomX.size()==xs.size() && zoom.scope==scan.scope);
+        CHECK(std::fabs(zoomX.front()-(.25+.5*xs.front()))<1e-6);
+        CHECK(zoom.scopeReadings.at(scope)[0].hz==readings[0].hz);
+        display->props["timeDiv"]="100ms";
+        display->refresh();
+        auto limited = simulate(t.doc,c,{},1.);
+        CHECK(!limited.notes.empty() && limited.scopeReadings.at(scope)[0].hz==0);
+        slow.acquire(scope, Simulator::Acquisition::Run);
+        display->props["acquire"]="Sample";
+        display->refresh();
+        auto sampled = slow.step(t.doc,c,{},.008,true);
+        CHECK(std::fabs(sampled.scopeReadings.at(scope)[0].hz-1000)<1);
+        const auto& sampleX = sampled.scopeX.at(scope);
+        CHECK(!sampleX.empty() && std::adjacent_find(sampleX.begin(),sampleX.end())==sampleX.end());
+        // CH1 drives the substep rate. CH2 needs the long record to
+        // resolve a period longer than the recent 2,500 raw samples.
+        auto* mixed = t.doc.part(generator);
+        mixed->props["hz2"]="10Hz";
+        mixed->refresh();
+        slow.acquire(scope, Simulator::Acquisition::Run);
+        for (int i=0;i<40;++i) sampled = slow.step(t.doc,c,{},.009,true);
+        CHECK(std::fabs(sampled.scopeReadings.at(scope)[0].hz-1000)<1);
+        CHECK(std::fabs(sampled.scopeReadings.at(scope)[1].hz-10)<.1);
+        mixed->props["hz2"]="1kHz";
+        mixed->refresh();
+        display->props.erase("acquire");
+        display->props.erase("timeDiv");
+        display->refresh();
+    }
+    section("Generator load, asymmetry and inverted DC offset");
+    {
+        Props config{{"wave1","Triangle"},{"enable1","On"},{"hz1","1kHz"},{"vpp1","4V"},
+                     {"offset1","1V"},{"load1","50"},{"symmetry1","25"}};
+        bench::Channel ramp(config,0);
+        CHECK(ramp.peak*2*ramp.loadFactor()==2);
+        CHECK(std::fabs(ramp.sample(.00025)-3)<1e-5);
+        config["polarity1"]="Invert";
+        config["load1"]="HiZ";
+        bench::Channel inverse(config,0);
+        CHECK(inverse.loadFactor()==1 && std::fabs(inverse.sample(.00025)+3)<1e-5);
+        for (auto symmetry : {"0","100"}) {
+            config["symmetry1"]=symmetry;
+            bench::Channel saw(config,0);
+            CHECK(std::isfinite(saw.sample(0)) && std::fabs(saw.sample(.0005)+1)<.001);
+        }
+    }
 
     // Arm a new acquisition, then ensure Stop freezes the screen without
     // pausing the circuit. A level outside the input range must keep waiting.

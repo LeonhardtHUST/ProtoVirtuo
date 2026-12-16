@@ -48,9 +48,13 @@ struct SimResult {
     std::map<int, float> brightness;          // LED part id -> 0..1 (above 1 = overdriven)
     std::map<int, uint32_t> glow;             // RGB LED part id -> mixed colour
     std::map<int, std::vector<float>> segments;  // 7-segment / RGB part id -> per-LED brightness
-    // DC-coupled scope samples in volts and horizontal position (0..1 of the screen).
+    // Displayed scope samples in volts and horizontal position (0..1 of the screen).
     std::map<int, std::array<std::vector<float>,2>> scope;
-    std::map<int, std::vector<float>> scopeX;
+    std::map<int, std::vector<float>> scopeX; // decreases at the scan wrap
+    struct ScopeReading {
+        double low = 0, high = 0, mean = 0, hz = 0;
+    };
+    std::map<int, std::array<ScopeReading,2>> scopeReadings;
     std::map<int, std::string> meterText;     // multimeter display
     std::map<int, float> activity;            // motor/buzzer/relay part id -> 0..1
     std::set<int> damaged;                    // parts beyond their ratings (smoke!)

@@ -254,7 +254,27 @@ double ledForwardVoltage(const std::string& color) { return ledVf(color); }
 struct Simulator::Impl {
     struct PState {
         struct Sample { double t; std::array<float,2> v; };
-        std::deque<Sample> history;
+        struct Interval {
+            double t;
+            std::array<float,2> v, low, high;
+            std::array<double,2> sum{};
+            double duration = 0, trigger = -1;
+            bool limited = false;
+            std::array<float,2> last{};
+        };
+        std::deque<Interval> history;
+        std::deque<Sample> recent;
+        double recordSpan = 0, origin = 0;
+        int triggerSource = -1;
+        bool falling = false;
+        double level = 0;
+        std::array<std::string,2> coupling;
+        bool peak = false, scan = false;
+        void clearRecord() {
+            history.clear();
+            recent.clear();
+            triggerAt = -1;
+        }
         Acquisition mode = Acquisition::Run;
         double triggerAt = -1;
         std::vector<double> d;
@@ -280,9 +300,8 @@ Simulator::~Simulator() { delete impl_; }
 void Simulator::reset() { impl_->st.clear(); impl_->lastNetV.clear(); impl_->programs.clear(); time = 0; }
 void Simulator::acquire(int id, Acquisition mode) {
     auto& ps = impl_->st[id];
-    if (mode != Acquisition::Stop) ps.history.clear();
+    if (mode != Acquisition::Stop) ps.clearRecord();
     ps.mode = mode;
-    ps.triggerAt = -1;
 }
 void Simulator::forceTrigger(int id) {
     auto& ps = impl_->st[id];
@@ -432,6 +451,24 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
             windows[p->id] = {span, bench::setting(p->effectiveProps(),"level",0,-300,300),
                               p->prop("trigger")=="Free" ? -1 : (int)(p->prop("trigger")=="CH2"),
                               p->prop("slope")=="Falling",{p->prop("couple1"),p->prop("couple2")}};
+            auto& ps = impl_->st[p->id];
+            if (ps.mode != Acquisition::Stop) {
+                const auto& scope = windows.at(p->id);
+                bool peak = span >= .05 && p->prop("acquire") != "Sample";
+                bool scan = span >= 1 && ps.mode == Acquisition::Run;
+                if (span != ps.recordSpan || ps.coupling != scope.coupling || ps.peak != peak || ps.scan != scan)
+                    ps.clearRecord();
+                if (ps.triggerSource!=scope.source || ps.falling!=scope.falling || ps.level!=scope.level) {
+                    for (auto& bin : ps.history) bin.trigger = -1;
+                    ps.triggerSource = scope.source;
+                    ps.falling = scope.falling;
+                    ps.level = scope.level;
+                }
+                ps.recordSpan = span;
+                ps.coupling = scope.coupling;
+                ps.peak = peak;
+                ps.scan = scan;
+            }
             samplePeriod = std::min(samplePeriod, std::max(1e-9, span/500));
         }
     }
@@ -1276,16 +1313,41 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                     ps.D(k+4) += (v-ps.D(k+4)) * -std::expm1(-6.28318530718*50e6*dt);
                 }
                 if (ps.mode == Acquisition::Stop) continue;
+                double edge = -1;
+                if (!ps.recent.empty() && scope.source>=0) {
+                    const auto& prev = ps.recent.back();
+                    double a = prev.v[scope.source], b = ps.D(scope.source+4);
+                    if (scope.crosses(a,b)) edge = prev.t+(t-prev.t)*(scope.level-a)/(b-a);
+                }
                 if (ps.mode == Acquisition::Single && ps.triggerAt < 0 && !h.empty() &&
-                    t-h.front().t >= span/2 && (scope.source < 0 ||
-                    scope.crosses(h.back().v[scope.source],ps.D(scope.source+4)))) ps.triggerAt = t;
+                    t-h.front().t >= span/2) ps.triggerAt = scope.source<0 ? t : edge;
                 if (ps.triggerAt >= 0 && t >= ps.triggerAt + span/2) {
                     if (ps.mode == Acquisition::Single) ps.mode = Acquisition::Stop;
                     else if (t >= ps.triggerAt + span) ps.triggerAt = -1;
                 }
-                if (h.empty() || t-h.back().t >= span/1250 - 1e-15 || ps.mode == Acquisition::Stop)
-                    h.push_back({t,{(float)ps.D(4),(float)ps.D(5)}});
-                while (!h.empty() && (h.size()>2500 || t-h.front().t>2*span)) h.pop_front();
+                // Measure on solver samples before display decimation. Neither
+                // the signal generator nor its nominal frequency is consulted.
+                std::array<float,2> v{(float)ps.D(4),(float)ps.D(5)};
+                ps.recent.push_back({t,v});
+                while (ps.recent.size()>2500 || t-ps.recent.front().t>span) ps.recent.pop_front();
+                if (h.empty()) ps.origin = t;
+                // Anchor intervals to the sweep clock so rounding up to a
+                // solver tick at every boundary cannot accumulate phase slip.
+                double bin = span / (ps.peak ? 1250 : 2500);
+                auto index = [&](double stamp) { return std::floor((stamp-ps.origin)/bin + 1e-8); };
+                if (h.empty() || index(t)>index(h.back().t))
+                    h.push_back({t,v,v,v});
+                auto& interval = h.back();
+                if (edge>=0) interval.trigger = edge;
+                interval.duration += dt;
+                interval.last = v;
+                interval.limited |= dt > samplePeriod*(1+1e-9);
+                for (int k=0;k<2;++k) {
+                    interval.low[k] = std::min(interval.low[k],v[k]);
+                    interval.high[k] = std::max(interval.high[k],v[k]);
+                    interval.sum[k] += v[k]*dt;
+                }
+                while (t-h.front().t>2*span) h.pop_front();
             } else if (p.def->sim == "capacitor") {
                 int a = nodeOfPin(p, 0), b = nodeOfPin(p, 1);
                 ps.D(0) = (a == FLOAT || b == FLOAT) ? 0 : V(a) - V(b);
@@ -1483,21 +1545,80 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
             auto& h = ps.history;
             if (h.empty() || Nid(p,"gnd")==FLOAT) continue;
             const auto& scope = windows.at(p.id);
-            double span = scope.span, start = h.back().t-span;
-            if (ps.triggerAt >= 0 && h.back().t >= ps.triggerAt+span/2) start = ps.triggerAt-span/2;
-            else if (scope.source >= 0 && (span<1. || ps.mode!=Acquisition::Run)) {
-                for (size_t j=h.size()-1;j>0;--j) {
-                    if (h[j].t > start+span/2 || h[j].t < h.front().t+span/2) continue;
-                    if (!scope.crosses(h[j-1].v[scope.source], h[j].v[scope.source])) continue;
-                    start = h[j].t-span/2;
+            double span = ps.recordSpan, end = ps.recent.back().t;
+            double start = end-span;
+            if (!ps.scan && ps.triggerAt >= 0 && end >= ps.triggerAt+span/2) start = ps.triggerAt-span/2;
+            else if (!ps.scan && ps.triggerSource >= 0) {
+                for (auto it=h.rbegin();it!=h.rend();++it) {
+                    if (it->trigger > start+span/2 || it->trigger < h.front().t+span/2) continue;
+                    start = it->trigger-span/2;
                     break;
                 }
             }
+            // Scan sweeps left to right with a one-division erase gap.
+            if (ps.scan) start += .1*span;
+            auto& readings = res.scopeReadings[p.id];
+            auto& positions = res.scopeX[p.id];
+            bool connected[] = {Nid(p,"ch1")!=FLOAT,Nid(p,"ch2")!=FLOAT};
+            double duration = 0;
+            bool limited = false;
             for (const auto& point : h) {
                 if (point.t<start || point.t>start+span) continue;
-                res.scopeX[p.id].push_back((float)((point.t-start)/span));
-                for (int k=0;k<2;++k)
-                    if (Nid(p,k ? "ch2" : "ch1")!=FLOAT) res.scope[p.id][k].push_back(point.v[k]);
+                double x = ps.scan ? std::fmod((point.t-ps.origin)/span,1.) : (point.t-start)/span;
+                // STOP changes the view around the centre graticule, never
+                // the sampled voltages or the measurement time reference.
+                if (scope.span!=span) x = .5+(x-.5)*span/scope.span;
+                bool visible = x>=0 && x<=1;
+                if (visible) {
+                    positions.push_back((float)x);
+                    if (ps.peak) positions.push_back((float)x);
+                }
+                for (int k=0;k<2;++k) if (connected[k]) {
+                    auto& y = res.scope[p.id][k];
+                    if (visible && ps.peak) {
+                        y.push_back(point.low[k]);
+                        y.push_back(point.high[k]);
+                    } else if (visible) y.push_back(point.v[k]);
+                    auto& r = readings[k];
+                    r.low = duration ? std::min(r.low,(double)point.low[k]) : point.low[k];
+                    r.high = duration ? std::max(r.high,(double)point.high[k]) : point.high[k];
+                    r.mean += point.sum[k];
+                }
+                duration += point.duration;
+                limited |= point.limited;
+            }
+            if (!duration) continue;
+            for (int k=0;k<2;++k) if (connected[k]) {
+                auto& r = readings[k];
+                r.mean /= duration;
+                if (limited || r.high-r.low<1e-6) continue;
+                double mid = (r.low+r.high)/2;
+                // Slow signals may span more than the raw buffer. Only
+                // fall back to the long record when intervals resolve them.
+                auto measure = [&](const auto& samples) {
+                    for (int sign : {1,-1}) {
+                        double first = 0, last = 0;
+                        int edges = 0;
+                        for (size_t i=1;i<samples.size();++i) {
+                            const auto& a = samples[i-1];
+                            const auto& b = samples[i];
+                            if (a.t<start || b.t>start+span) continue;
+                            if (sign*(a.v[k]-mid)>=0 || sign*(b.v[k]-mid)<0) continue;
+                            last = a.t+(b.t-a.t)*(mid-a.v[k])/(b.v[k]-a.v[k]);
+                            if (!edges++) first = last;
+                        }
+                        if (edges>=2 && last>first) return (edges-1)/(last-first);
+                    }
+                    return 0.;
+                };
+                r.hz = measure(ps.recent);
+                if (!r.hz && ps.recent.front().t>start &&
+                    std::none_of(h.begin(),h.end(),[&](const auto& bin) {
+                        // Both sides of the threshold with no net transition
+                        // indicate a hidden pulse inside a display interval.
+                        return bin.t>=start && bin.t<=start+span && bin.low[k]<mid && bin.high[k]>=mid &&
+                               (bin.v[k]<mid)==(bin.last[k]<mid);
+                    })) r.hz = measure(h);
             }
         } else if (m == "battery") {
             // Stamp::vsrc skips a floating terminal. Treating its placeholder

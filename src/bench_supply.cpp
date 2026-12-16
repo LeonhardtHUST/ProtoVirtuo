@@ -14,6 +14,10 @@ void App::openSupply(int pid) {
         int protection = -1;
         int preset = -1;
         int focus = -1;
+        Uint64 lastEdit = 0;
+        int dial = -1;
+        bool dragged = false;
+        bool longPress = false;
     };
     // UI::drawSheet copies its callback on every frame.
     auto state = std::make_shared<Panel>();
@@ -38,7 +42,20 @@ void App::openSupply(int pid) {
             return std::string(b);
         };
         auto& panel = *state;
-        if (locked) panel.protection = panel.focus = -1;
+        if (in.pressed) {
+            panel.dial = -1;
+            panel.dragged = panel.longPress = false;
+        }
+        // Trigger a hold while the indicator is still visible under the
+        // pointer. Releasing it must not generate a second, short press.
+        auto hold = [&](Rect hit, bool clicked) {
+            if (!held || panel.longPress || panel.dragged) return false;
+            if (!clicked && !(in.down && hit.contains(in.pressPos) && ui.hovered(hit))) return false;
+            panel.longPress = true;
+            return true;
+        };
+        if (locked) panel.protection = panel.focus = panel.dial = -1;
+        if (panel.focus != panel.protection && now - panel.lastEdit >= 2000) panel.focus = -1;
         const auto it = sim.meterText.find(pid);
         const std::string meter = simOn && it != sim.meterText.end() ? it->second : "";
         const bool trip = on && meter.rfind("-ER",0) == 0;
@@ -50,21 +67,21 @@ void App::openSupply(int pid) {
         label(0,19,"DC POWER SUPPLY     /     32 V    6 A    192 W",15,dim);
         if (ui.button("ps-run",R(602,0,162,38),tr(simOn ? "tb.stop" : "tb.simulate"), BTN_PRIMARY)) toggleSim();
         g.fillRoundRect(R(0,52,764,117),10*s,rgba(24,32,42));
-        const auto mode = !simOn ? "SET" : !on ? "OFF" : trip ? meter : meter.substr(0,2);
-        label(742,92,mode,trip ? 23 : 30,trip ? red : green,2);
-        label(742,139,locked ? "LOCK" : "OUTPUT",13,locked ? red : muted,2);
+        const bool live = simOn && on && !trip;
+        const bool cv = live && meter.rfind("CV ",0)==0;
+        const bool cc = live && meter.rfind("CC ",0)==0;
+        if (trip) label(742,92,meter,23,red,2);
+        else {
+            g.fillCircle(R(580,84,14,14).center(),6*s,cv ? red : rgba(79,47,49));
+            label(604,91,"CV",20,cv ? red : muted);
+            g.fillCircle(R(673,84,14,14).center(),6*s,cc ? green : rgba(37,69,59));
+            label(697,91,"CC",20,cc ? green : muted);
+        }
+        label(581,139,locked ? "LOCK" : "",13,green);
+        label(742,139,!simOn ? "SET" : !on || trip ? "OFF" : "OUTPUT",13,live ? green : muted,2);
         double actual[2] = {value[0],value[1]};
         if (trip) actual[0] = actual[1] = 0;
-        else if (on && simOn) std::sscanf(meter.c_str(), "%*s %lfV %lfA", &actual[0], &actual[1]);
-        for (int ch=0;ch<2;++ch) {
-            const float x = ch ? 302 : 18;
-            const auto tone = ch ? green : red;
-            const char* unit = ch ? "A" : "V";
-            label(x,78,ch ? "CURRENT" : "VOLTAGE",13,muted);
-            const auto reading = number(ch, actual[ch]) + " " + unit;
-            const float scale = std::min(1.f, 232*s/std::max(1.f,g.textWidth(reading,42*s,FONT_MONO)));
-            g.text(R(x,90,245,58).center(),reading,42*s*scale,tone,1,FONT_MONO);
-        }
+        const bool valid = !live || std::sscanf(meter.c_str(), "%*s %lfV %lfA", &actual[0], &actual[1]) == 2;
         // Each press selects one of four decimal places. The two encoders
         // remember their positions independently, even when setting a trip.
         for (int ch=0;ch<2;++ch) {
@@ -72,8 +89,21 @@ void App::openSupply(int pid) {
             const bool protect = panel.protection == ch;
             const auto key = protect ? (ch ? "ocp" : "ovp") : (ch ? "limit" : "voltage");
             const char* unit = ch ? "A" : "V";
-            const double setting = protect ? threshold[ch] : value[ch];
+            const double original = protect ? threshold[ch] : value[ch];
+            const double step = std::pow(10., (ch ? 0 : 1) - panel.digit[ch]);
             const float y = 184;
+            const std::string id = ch ? "ps-i" : "ps-v";
+            Rect knob = R(x+262,y+13,96,96);
+            if (!locked && in.pressed && ui.hovered(knob)) panel.dial = ch;
+            int ticks = 0;
+            if (panel.dial == ch && !panel.longPress && (in.down || in.released)) {
+                ticks = (int)((in.pressPos.y-in.mouse.y)/(6*s));
+                if (ticks) panel.dragged = true;
+                if (panel.dragged) { panel.focus = ch; panel.lastEdit = now; }
+            }
+            if (!locked && ui.hovered(knob) && in.wheelY && panel.dial != ch)
+                ticks = in.wheelY > 0 ? 1 : -1;
+            double setting = std::clamp(original + ticks*step,0.,ch ? 6. : 32.);
             g.fillRoundRect(R(x,y,376,123),10*s,ui.th.panel2);
             label(x+15,y+20,protect ? (ch ? "OCP" : "OVP") : (ch ? "CURRENT" : "VOLTAGE"),13,protect ? ui.th.accent : dim);
             const auto display = number(ch,setting);
@@ -86,8 +116,6 @@ void App::openSupply(int pid) {
                 g.text({left+px*s,top+(y+51)*s},display.substr(j,1),23*s,active ? ui.th.accentText : ink,1,FONT_MONO);
             }
             label(x+110,y+51,unit,16,dim);
-            const std::string id = ch ? "ps-i" : "ps-v";
-            Rect knob = R(x+262,y+13,96,96);
             const bool pressed = ui.button(id,knob,"",BTN_FLAT,false,!locked || ch);
             Vec2 center = knob.center();
             g.fillCircle(center,45*s,rgba(78,88,100));
@@ -97,49 +125,89 @@ void App::openSupply(int pid) {
                 Vec2 u = {std::cos(a),std::sin(a)};
                 g.line(center+u*(35*s),center+u*(40*s),1.6f*s,muted);
             }
-            const double step = std::pow(10., (ch ? 0 : 1) - panel.digit[ch]);
             const float angle = (float)std::fmod(setting/step,24.)*0.26179939f;
             const Vec2 u{std::sin(angle),-std::cos(angle)};
             g.line(center+u*(14*s),center+u*(33*s),4*s,ch ? green : red);
-            if (pressed && ch && held) setPartProp(pid,"panelLock",locked ? "Off" : "On");
-            else if (pressed && !locked) {
+            if (ch && hold(knob,pressed)) setPartProp(pid,"panelLock",locked ? "Off" : "On");
+            else if (pressed && !locked && !panel.dragged && !panel.longPress) {
                 if (panel.focus == ch) panel.digit[ch] = (panel.digit[ch]+1)%4;
                 panel.focus = ch;
+                panel.lastEdit = now;
             }
-            int ticks = 0;
             if (ui.button(id+"-",R(x+14,y+76,56,34),"−",BTN_NORMAL,false,!locked)) --ticks;
             if (ui.button(id+"+",R(x+77,y+76,56,34),"+",BTN_NORMAL,false,!locked)) ++ticks;
-            if (!locked && ui.hovered(knob) && in.wheelY) ticks = in.wheelY > 0 ? 1 : -1;
-            if (ticks && !locked) {
-                setPartProp(pid,key,number(ch,std::clamp(setting + step*ticks,0.,ch ? 6. : 32.)) + unit);
-                panel.preset = -1;
+            if (!in.down && panel.dial == ch) panel.dial = -1;
+            if (ticks && !locked && panel.dial != ch) {
+                setting = std::clamp(original + step*ticks,0.,ch ? 6. : 32.);
+                if (setting != original) setPartProp(pid,key,number(ch,setting) + unit);
+                if (!protect && setting != original) panel.preset = -1;
                 panel.focus = ch;
+                panel.lastEdit = now;
             }
             const auto prot = ch ? "OCP" : "OVP";
-            if (ui.button(id+"-protect",R(x+146,y+76,104,34),prot,BTN_CHIP,enabled[ch],!locked)) {
-                if (protect) panel.protection = -1;
-                else if (held) panel.protection = panel.focus = ch;
+            const Rect protection = R(x+146,y+76,104,34);
+            const bool clicked = ui.button(id+"-protect",protection,prot,BTN_CHIP,enabled[ch],!locked);
+            if (!locked && hold(protection,clicked)) {
+                panel.protection = panel.focus = ch;
+                panel.lastEdit = now;
+            } else if (clicked && !panel.longPress) {
+                if (protect) panel.protection = panel.focus = -1;
                 else setPartProp(pid,ch ? "ocpEnable" : "ovpEnable",enabled[ch] ? "Off" : "On");
             }
             label(x+198,y+51,protect ? (zh ? "编辑中" : "EDIT") : number(ch,threshold[ch])+" "+unit,14,dim,1);
+
+            // Four-digit red/green LED banks, including the decimal point.
+            // Show dashes if a result cannot be represented, never a setpoint
+            // masquerading as measured output.
+            const float led = ch ? 302 : 18;
+            const bool edit = !trip && !locked && (protect || panel.focus == ch);
+            const auto tone = ch ? green : red;
+            label(led,78,ch ? "CURRENT" : "VOLTAGE",13,muted);
+            label(led+214,78,edit ? (protect ? prot : "SET") : live ? "OUT" : "",13,tone,2);
+            label(led+213,124,unit,24,tone,2);
+            auto reading = number(ch,edit ? setting : actual[ch] == 0 ? 0 : actual[ch]);
+            if ((!valid && !edit) || reading.size()!=5 || reading.front()=='-') reading="----";
+            constexpr int mask[] = {0x3f,0x06,0x5b,0x4f,0x66,0x6d,0x7d,0x07,0x7f,0x6f};
+            float dx = led;
+            int digit = 0;
+            for (char c : reading) {
+                if (c=='.') {
+                    g.fillCircle(R(dx-3,144,8,8).center(),3.5f*s,tone);
+                    dx+=10;
+                    continue;
+                }
+                const int bits = c>='0' && c<='9' ? mask[c-'0'] : 0x40;
+                const bool blink = edit && digit==panel.digit[ch] && (now-panel.lastEdit)%1000 >= 740;
+                auto bar = [&](int bit,float bx,float by,float w,float h) {
+                    g.fillRoundRect(R(dx+bx,96+by,w,h),2*s,
+                        !blink && (bits & (1<<bit)) ? tone : ch ? rgba(32,53,52) : rgba(54,40,47));
+                };
+                bar(0,5,0,23,5); bar(1,28,5,5,20); bar(2,28,30,5,20);
+                bar(3,5,50,23,5); bar(4,0,30,5,20); bar(5,0,5,5,20); bar(6,5,25,23,5);
+                dx+=43;
+                ++digit;
+            }
         }
         for (int k=0;k<3;++k) {
             const auto n = std::to_string(k+1), key = "m"+n;
             const auto v = bench::setting(props,key+"V",0,0,32), a = bench::setting(props,key+"A",0,0,6);
             const auto text = "M"+n+"   "+number(0,v)+" V   "+number(1,a)+" A";
             const auto rect = R(k*193,322,182,45);
-            if (ui.button("ps-"+key,rect,"",BTN_NORMAL,panel.preset==k,!locked)) {
-                if (held) setPartProps(pid,{{key+"V",number(0,value[0])+"V"},{key+"A",number(1,value[1])+"A"}});
+            const bool clicked = ui.button("ps-"+key,rect,"",BTN_NORMAL,panel.preset==k,!locked);
+            const bool store = !locked && hold(rect,clicked);
+            if (store || (clicked && !panel.longPress)) {
+                if (store) setPartProps(pid,{{key+"V",number(0,value[0])+"V"},{key+"A",number(1,value[1])+"A"}});
                 else setPartProps(pid,{{"voltage",number(0,v)+"V"},{"limit",number(1,a)+"A"}});
                 panel.preset = k;
                 panel.protection = panel.focus = -1;
             }
+            if (panel.preset==k) g.fillRoundRect(R(k*193+10,324,162,3),s,ui.th.accent);
             g.text(rect.center(),text,13*s,locked ? dim : ink,1,FONT_MONO);
         }
         if (ui.button("ps-out",R(580,322,184,45),trip ? "ON/OFF   ·   RESET" : "ON/OFF",on ? BTN_PRIMARY : BTN_NORMAL))
             setPartProp(pid,"output",on ? "Off" : "On");
-        label(0,392,zh ? "按旋钮选位，滚轮或 − / + 调节。长按电流旋钮锁定或解锁。长按 M1–M3 保存，短按调取。" :
-                          "Press a dial to select a digit. Scroll or use − / +. Hold CURRENT to lock. Hold M1–M3 to save, tap to recall.",13,dim);
+        label(0,392,zh ? "按旋钮选位，上下拖动、滚轮或 − / + 调节。长按电流旋钮锁定或解锁。长按 M1–M3 保存，短按调取。" :
+                          "Tap a dial to select a digit. Drag up/down, scroll or use − / +. Hold CURRENT to lock. Hold M1–M3 to save, tap to recall.",13,dim);
         label(0,421,zh ? "短按 OVP / OCP 开关保护，长按编辑阈值，再按结束。保护触发后按 ON/OFF 清除。" :
                           "Tap OVP / OCP to toggle protection. Hold to edit its threshold, tap to finish. ON/OFF clears a trip.",13,dim);
     });

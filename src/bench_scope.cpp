@@ -7,31 +7,6 @@
 #include "bench.h"
 
 namespace {
-struct ScopeReading {
-    double low = 0, high = 0, mean = 0, hz = 0;
-    void measure(const std::vector<float>& y, const std::vector<float>& x, double span) {
-        if (y.empty()) return;
-        auto extremes = std::minmax_element(y.begin(),y.end());
-        low = *extremes.first;
-        high = *extremes.second;
-        for (auto v : y) mean += v/y.size();
-        if (high-low < 1e-6) return;
-        double mid = (low+high)/2, first = 0, last = 0;
-        for (int slope : {1,-1}) {
-            int edges = 0;
-            for (size_t j=1;j<y.size();++j) {
-                if (slope*(y[j-1]-mid)>=0 || slope*(y[j]-mid)<0) continue;
-                last = x[j-1] + (x[j]-x[j-1])*(mid-y[j-1])/(y[j]-y[j-1]);
-                if (!edges++) first = last;
-            }
-            if (edges >= 2 && last > first) {
-                hz = (edges-1)/((last-first)*span);
-                break;
-            }
-        }
-    }
-};
-
 double scopeStep(double value, int direction, double low, double high) {
     double result = direction > 0 ? high : low;
     for (double base=1e-9;base<=100;base*=10) {
@@ -75,7 +50,13 @@ void App::openScope(int pid) {
         const uint32_t colors[] = {rgba(255,212,69),rgba(71,218,246)};
         const auto white = rgba(228,238,245);
         g.fillRoundRect(box(0,0,536,494),10*s,rgba(12,24,34));
-        text(18,22,stopped ? "STOP" : mode==Mode::Single ? "SINGLE" : "RUN",15,
+        bool scan = mode==Mode::Run && span>=1.;
+        bool peak = span>=.05 && props["acquire"]!="Sample";
+        if (mode==Mode::Stop && sim.scopeX.count(pid)) {
+            const auto& x = sim.scopeX.at(pid);
+            if (x.size()>1) peak = x[0]==x[1];
+        }
+        text(18,22,stopped ? "STOP" : mode==Mode::Single ? "SINGLE" : scan ? "SCAN" : "RUN",15,
              stopped ? rgba(252,129,118) : rgba(108,233,167));
         text(136,22,formatSI(span/10,"s")+"/div",14,white);
         text(515,22,props["trigger"]+"  "+props["slope"]+"  "+formatSI(level,"V"),13,white,2);
@@ -84,7 +65,11 @@ void App::openScope(int pid) {
             g.line({grid.x+j*50*s,grid.y},{grid.x+j*50*s,grid.b()},s,j==5?rgba(133,155,171):rgba(53,76,93));
         for (int j=0;j<=8;++j)
             g.line({grid.x,grid.y+j*42.5f*s},{grid.r(),grid.y+j*42.5f*s},s,j==4?rgba(133,155,171):rgba(53,76,93));
-        ScopeReading readings[2];
+        if (key(236,5,110,peak ? "Peak Detect" : "Sample",peak,span>=.05 && !stopped))
+            setPartProp(pid,"acquire",peak ? "Sample" : "Peak Detect");
+        std::array<SimResult::ScopeReading,2> readings{};
+        auto result = sim.scopeReadings.find(pid);
+        if (result!=sim.scopeReadings.end()) readings = result->second;
         auto trace = sim.scope.find(pid);
         for (int k=0;k<2;++k) {
             if (props[k?"display2":"display1"]=="Off" && !state.autoset) continue;
@@ -94,12 +79,16 @@ void App::openScope(int pid) {
                 const auto& volts = trace->second[k];
                 const auto& x = sim.scopeX.at(pid);
                 auto& r = readings[k];
-                r.measure(volts,x,span);
                 std::vector<Vec2> line;
                 float shift = (float)bench::position(props,k);
-                for (size_t i=0;i<volts.size();++i)
-                    line.emplace_back(grid.x+x[i]*grid.w,grid.center().y-(volts[i]/scale+shift)*grid.h/8);
                 g.pushClip(grid);
+                for (size_t i=0;i<volts.size();++i) {
+                    if (i && x[i]<x[i-1]) {
+                        if (line.size()>1) g.polyline(line,1.8f*s,colors[k]);
+                        line.clear();
+                    }
+                    line.emplace_back(grid.x+x[i]*grid.w,grid.center().y-(volts[i]/scale+shift)*grid.h/8);
+                }
                 if (line.size()>1) g.polyline(line,1.8f*s,colors[k]);
                 g.popClip();
                 row += "   "+formatSI(r.high-r.low,"Vpp")+"   Avg "+formatSI(r.mean,"V");
@@ -114,9 +103,8 @@ void App::openScope(int pid) {
                               trace!=sim.scope.end() && !trace->second[source].empty();
         auto setMidpoint = [&]() {
             if (!canSetMidpoint) return;
-            const auto& y = trace->second[source];
-            auto endpoints = std::minmax_element(y.begin(), y.end());
-            setPartProp(pid,"level",formatSI((*endpoints.first + *endpoints.second)/2,"V"));
+            const auto& r = readings[source];
+            setPartProp(pid,"level",formatSI((r.low+r.high)/2,"V"));
         };
         if (key(554,0,112,"RUN/STOP",!stopped)) {
             if (!simOn) toggleSim();
@@ -209,6 +197,7 @@ void App::openScope(int pid) {
         if (key(773,455,128,"Default Setup")) {
             auto defaults = mergedProps("tbs1052b",{});
             defaults["timeDiv"] = "500us";
+            defaults["acquire"] = "Sample";
             defaults["display2"] = "Off";
             setPartProps(pid,defaults);
             if (!simOn) toggleSim();

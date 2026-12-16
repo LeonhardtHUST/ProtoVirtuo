@@ -2,6 +2,7 @@ import json
 import pathlib
 import subprocess
 import sys
+from syb500 import verify as verify_syb500
 
 root = pathlib.Path(__file__).resolve().parents[3]
 manifest = json.loads((root / 'resources/templates/manifest.json').read_text())
@@ -16,6 +17,7 @@ for row in manifest['templates']:
     raw = expected['pins']
     pins = normalized['part']['pins']
     if name == 'syb-500':
+        verify_syb500(normalized['part'])
         # Keep the historical fixture immutable. All old tile IDs and buses remain,
         # but the new board stands vertically with every sixth rail socket absent.
         coords = {p['id']: p['breadboard'] for p in pins}

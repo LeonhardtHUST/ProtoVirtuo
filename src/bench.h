@@ -13,9 +13,13 @@ inline double setting(const Props& props, const std::string& key, double fallbac
 
 struct Channel {
     std::string wave;
-    double hz, peak, offset, phase, duty;
+    double hz, peak, offset, phase, duty, symmetry, load;
     std::vector<double> points;
-    bool enabled = false, invalidArb = false;
+    bool enabled = false, invalidArb = false, inverted = false;
+
+    // Load is a readout calibration. The solver always sees a 50 Ω source.
+    double loadFactor() const { return load > 0 ? load / (load + 50) : 1; }
+    double voltageLimit() const { return hz > 1e7 ? 5 : 10; }
 
     Channel(const Props& p, int index) {
         std::string suffix = std::to_string(index + 1);
@@ -25,7 +29,11 @@ struct Channel {
         };
         wave = get("wave");
         hz = setting(p, "hz"+suffix, 1000, 1e-6, wave == "Triangle" ? 500e3 : wave == "Arb" ? 6e6 : 30e6);
-        double limit = hz > 1e7 ? 5 : 10;
+        double limit = voltageLimit();
+        load = setting(p,"load"+suffix,0,0,100000);
+        if (load > 0) load = std::max(load,50.);
+        inverted = get("polarity") == "Invert";
+        symmetry = setting(p,"symmetry"+suffix,50,0,100) / 100;
         peak = setting(p, "vpp"+suffix, 4, .002, limit * 2) / 2;
         offset = setting(p, "offset"+suffix, 0, peak-limit, limit-peak);
         phase = setting(p, "phase"+suffix, 0, -360, 360) / 360;
@@ -62,13 +70,17 @@ struct Channel {
         if (x >= 1) x = 0;  // rounding near a tiny negative phase
         double value;
         if (wave == "Square") value = x < duty ? 1 : -1;
-        else if (wave == "Triangle") value = 1 - 4 * std::abs(x - .5);
-        else if (wave == "Arb" && enabled) {
+        else if (wave == "Triangle") {
+            // The rising segment takes symmetry*T. At 0% and 100% only
+            // one segment remains (falling / rising sawtooth).
+            value = x < symmetry ? 2*x/symmetry - 1 : 1 - 2*(x-symmetry)/(1-symmetry);
+        } else if (wave == "Arb" && enabled) {
             double pos = x * points.size();
             size_t i = (size_t)pos;
             value = points[i] + (pos-i) * (points[(i+1)%points.size()] - points[i]);
         } else value = std::sin(6.283185307179586 * x);
-        return offset + peak * (std::round((value+1)*8191.5)/8191.5-1);
+        const double volts = offset + peak * (std::round((value+1)*8191.5)/8191.5-1);
+        return inverted ? -volts : volts;
     }
 };
 

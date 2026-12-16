@@ -1336,9 +1336,15 @@ void App::drawPrims(const PartInst& p, int v, const Camera& c, bool forIcon) {
                 const auto& values = traces->second[k];
                 float scale = (float)bench::voltsDiv(props,k), shift = (float)bench::position(props,k);
                 std::vector<Vec2> line;
-                for (size_t j=0;j<values.size();++j)
+                auto flush = [&]() {
+                    if (line.size()>1) g.polyline(line,std::max(1.5f,10*z),k ? rgba(71,218,246) : rgba(255,212,69),false);
+                    line.clear();
+                };
+                for (size_t j=0;j<values.size();++j) {
+                    if (j && xs[j]<xs[j-1]) flush();
                     line.push_back(S({-950 + 1900*xs[j], -1220 - 140*std::clamp(values[j]/scale+shift,-4.f,4.f)}));
-                if (line.size()>1) g.polyline(line,std::max(1.5f,10*z),k ? rgba(71,218,246) : rgba(255,212,69),false);
+                }
+                flush();
             }
         }
     }
