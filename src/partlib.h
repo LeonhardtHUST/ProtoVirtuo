@@ -112,6 +112,8 @@ using PartDefPtr = std::shared_ptr<const PartDef>;
 std::string partTitle(const PartDef& d);
 std::string partDesc(const PartDef& d);
 std::string partCategory(const PartDef& d);
+// Keep legacy board descriptors byte-compatible while showing current sizes.
+const std::vector<std::string>& selectableOptions(const PartDef& d, const PropDef& pd);
 std::string propLabel(const PropDef& pd);
 std::string optionLabel(const PropDef& pd, const std::string& value);
 // Label for a definition's headline property value ("Yellow" -> 黄). Values that

@@ -16,6 +16,8 @@
 #include <cstdlib>
 
 #include "tools.h"
+#include "bench.h"
+#include <deque>
 #include "arduino.h"
 #include "i18n.h"
 
@@ -251,6 +253,10 @@ double ledForwardVoltage(const std::string& color) { return ledVf(color); }
 
 struct Simulator::Impl {
     struct PState {
+        struct Sample { double t; std::array<float,2> v; };
+        std::deque<Sample> history;
+        Acquisition mode = Acquisition::Run;
+        double triggerAt = -1;
         std::vector<double> d;
         std::vector<int> b;
         double& D(size_t i) { if (d.size() <= i) d.resize(i + 1, 0); return d[i]; }
@@ -272,9 +278,23 @@ struct Simulator::Impl {
 Simulator::Simulator() : impl_(new Impl) {}
 Simulator::~Simulator() { delete impl_; }
 void Simulator::reset() { impl_->st.clear(); impl_->lastNetV.clear(); impl_->programs.clear(); time = 0; }
+void Simulator::acquire(int id, Acquisition mode) {
+    auto& ps = impl_->st[id];
+    if (mode != Acquisition::Stop) ps.history.clear();
+    ps.mode = mode;
+    ps.triggerAt = -1;
+}
+void Simulator::forceTrigger(int id) {
+    auto& ps = impl_->st[id];
+    if (ps.mode != Acquisition::Stop) ps.triggerAt = time;
+}
+Simulator::Acquisition Simulator::acquisition(int id) const {
+    auto it = impl_->st.find(id);
+    return it == impl_->st.end() ? Acquisition::Run : it->second.mode;
+}
 void Simulator::serialInput(int partId, const std::string& text) { impl_->pendingSerialIn[partId] += text; }
 
-SimResult Simulator::step(const Document& doc, const Connectivity& conn, const std::set<int>& pressed, double seconds) {
+SimResult Simulator::step(const Document& doc, const Connectivity& conn, const std::set<int>& pressed, double seconds, bool live) {
     SimResult res;
     res.ran = true;
     int nets = conn.numNets();
@@ -362,14 +382,65 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
     for (auto& p : doc.parts) {
         if (!p.def || !p.def->sim.empty()) continue;
         if (p.def->isBreadboard || p.def->isBoard || !p.def->netProp.empty() || p.type == "via" || p.type == "hole" ||
-            p.type.rfind("header", 0) == 0 || p.type == "crystal")
+            p.type.rfind("header", 0) == 0 || p.type == "crystal" || p.type == "test_probe")
             continue;
         unsupported.push_back(p.label);
     }
     bool anyCode = false;  // a board running a program still runs with nothing wired to it
     for (auto* p : parts)
         if ((p->def->sim == "board" || p->def->sim == "mcu") && p->code.find_first_not_of(" \t\r\n") != std::string::npos) anyCode = true;
-    if (n == 0 && !anyCode) {
+    struct Supply { double v, limit; bool on; double ovp, ocp; };
+    std::map<int, Supply> supplies;
+    std::map<int, std::array<bench::Channel,2>> generators;
+    struct Scope {
+        double span, level;
+        int source;
+        bool falling;
+        std::array<std::string,2> coupling;
+        bool crosses(double a, double b) const {
+            return falling ? a > level && b <= level : a < level && b >= level;
+        }
+    };
+    std::map<int, Scope> windows;
+    double samplePeriod = 1;
+    for (auto* p : parts) {
+        if (p->def->sim == "utp1306") {
+            auto props = p->effectiveProps();
+            Supply dc{bench::volts(props), bench::amps(props), p->prop("output") == "On",
+                      p->prop("ovpEnable") == "On" ? std::round(100 * bench::setting(props,"ovp",32,0,32))/100 : INFINITY,
+                      p->prop("ocpEnable") == "On" ? std::round(1000 * bench::setting(props,"ocp",6,0,6))/1000 : INFINITY};
+            // B(0) is the CV/CC regulator. B(1) latches protection until ON/OFF.
+            if (!dc.on) impl_->st[p->id].B(1) = 0;
+            supplies.emplace(p->id, dc);
+            char display[64];
+            std::snprintf(display, sizeof display, "CV %.2fV 0.000A", dc.v);
+            res.meterText[p->id] = dc.on ? display : "OFF";
+        } else if (p->def->sim == "sdg1032x") {
+            auto props = p->effectiveProps();
+            std::array<bench::Channel,2> channels{bench::Channel(props,0),bench::Channel(props,1)};
+            for (auto& ch : channels) {
+                if (ch.enabled) {
+                    double samples = std::max(64.,(double)ch.points.size());
+                    if (ch.wave=="Square") samples = std::max(samples,2/std::min(ch.duty,1-ch.duty));
+                    samplePeriod = std::min(samplePeriod, 1/(samples*ch.hz));
+                }
+                else if (ch.invalidArb) res.warnings.push_back(p->label + ": invalid Arb samples");
+            }
+            generators.emplace(p->id, std::move(channels));
+        } else if (p->def->sim == "tbs1052b") {
+            double span = 10 * bench::timeDiv(p->effectiveProps());
+            windows[p->id] = {span, bench::setting(p->effectiveProps(),"level",0,-300,300),
+                              p->prop("trigger")=="Free" ? -1 : (int)(p->prop("trigger")=="CH2"),
+                              p->prop("slope")=="Falling",{p->prop("couple1"),p->prop("couple2")}};
+            samplePeriod = std::min(samplePeriod, std::max(1e-9, span/500));
+        }
+    }
+    // A direct short can collapse both battery terminals into the reference
+    // node. Even a zero-dimensional circuit then needs the overload check.
+    const bool shortedBattery = n == 0 && std::any_of(parts.begin(), parts.end(), [&](const PartInst* p) {
+        return p->def->sim == "battery" && Nid(*p, "plus") == -1 && Nid(*p, "minus") == -1;
+    });
+    if (n == 0 && !anyCode && supplies.empty() && !shortedBattery) {
         res.message = parts.empty() ? "Nothing to simulate yet — add a battery or a board and some parts." : "Simulating (nothing is connected yet)";
         time += seconds;
         return res;
@@ -424,7 +495,13 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
         const std::string& m = p->def->sim;
         if (m == "capacitor" || m == "inductor") stateful = true;
     }
-    const double substep = stateful ? 2.5e-4 : 1e-3;
+    // Slow down the interactive clock at short time bases. Batch callers keep
+    // their requested end time and get a diagnostic if the budget is exhausted.
+    dynamic |= !windows.empty() || samplePeriod < 1;
+    const double substep = std::min(samplePeriod, stateful ? 2.5e-4 : 1e-3);
+    if (live) seconds = std::min(seconds, 600 * samplePeriod);
+    else if (seconds > 600 * samplePeriod && samplePeriod < 1)
+        res.notes.push_back("Instrument sampling limited by substep budget");
     int steps = dynamic ? (int)std::clamp(std::ceil(seconds / substep), 1.0, 600.0) : 1;
     double dt = dynamic ? seconds / steps : std::max(seconds, 1e-3);
 
@@ -485,6 +562,27 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                     } else if (m == "photocell") {
                         double light = std::clamp(EM.value("light", 50), 0.0, 100.0);
                         S.cond(Nid(p, "pin0"), Nid(p, "pin1"), 1 / (EM.constant("r_dark", 1e6) * std::pow(10.0, -EM.constant("decades", 3) * light / 100)));
+                    } else if (m == "utp1306") {
+                        const auto& dc = supplies.at(p.id);
+                        if (!dc.on || ps.B(1)) continue;
+                        int lo = Nid(p,"minus"), hi = Nid(p,"plus");
+                        if (ps.B(0)) S.cur(lo,hi,dc.limit);
+                        else S.vsrc(lo,hi,dc.v,.001);
+                        anySource = true;
+                    } else if (m == "sdg1032x") {
+                        for (int k=0;k<2;++k) {
+                            auto& ch = generators.at(p.id)[k];
+                            if (!ch.enabled) continue;
+                            S.vsrc(Nid(p,"gnd"), Nid(p,k ? "ch2" : "ch1"), ch.sample(t), 50);
+                            anySource = true;
+                        }
+                    } else if (m == "tbs1052b") {
+                        for (int k=0;k<2;++k) {
+                            int lo = Nid(p,"gnd"), hi = Nid(p,k ? "ch2" : "ch1");
+                            if (windows.at(p.id).coupling[k] == "GND") continue;
+                            S.cond(lo,hi,1e-6 + 20e-12/dt);
+                            S.cur(lo,hi,ps.D(k)*20e-12/dt);
+                        }
                     } else if (m == "battery") {
                         std::string style = EM.text("style", "9V");
                         double rint = style == "Coin cell" ? EM.constant("rint_coin", 15) : style == "AA pack" ? EM.constant("rint_aa", 0.3) : EM.constant("rint_9v", 1.5);
@@ -799,7 +897,13 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                         if (!slot && vd > vf + 1e-6) setB(slot, 1);
                         else if (slot && (vd - vf) / ron < -1e-9) setB(slot, 0);
                     };
-                    if (m == "led") junction(ps.B(0), Nid(p, "anode"), Nid(p, "cathode"), pv::electricalLedForwardVoltage(p.prop("color")), EM.constant("ron", 15));
+                    if (m == "utp1306") {
+                        const auto& dc = supplies.at(p.id);
+                        int hi = Nid(p,"plus"), lo = Nid(p,"minus");
+                        double delta = dc.v - (V(hi)-V(lo)) - dc.limit*.001;
+                        if (!dc.on || ps.B(1) || hi == FLOAT || lo == FLOAT) setB(ps.B(0),0);
+                        else if (std::abs(delta) > 1e-10) setB(ps.B(0),delta > 0);
+                    } else if (m == "led") junction(ps.B(0), Nid(p, "anode"), Nid(p, "cathode"), pv::electricalLedForwardVoltage(p.prop("color")), EM.constant("ron", 15));
                     else if (m == "diode") junction(ps.B(0), Nid(p, "anode"), Nid(p, "cathode"), EM.value("vf", 0.7), EM.constant("ron", 0.2));
                     else if (m == "npn" || m == "pnp") {
                         bool npn = m == "npn";
@@ -1064,7 +1168,23 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                 }
                 // Stamps read voltages from the previous iteration, so always re-check
                 // at least once against a fresh solution.
-                if (!changed && iter > 0) break;
+                if (!changed && iter > 0) {
+                    // Check the settled output. Intermediate CV iterations can
+                    // exceed both thresholds before the current limit engages.
+                    for (const auto& entry : supplies) {
+                        const auto& dc = entry.second;
+                        auto& ps = ST[entry.first];
+                        if (!dc.on || ps.B(1)) continue;
+                        const auto& p = *doc.part(entry.first);
+                        const int hi = Nid(p, "plus"), lo = Nid(p, "minus");
+                        const bool open = hi == FLOAT || lo == FLOAT;
+                        const double v = open ? dc.v : V(hi) - V(lo);
+                        const double i = open ? 0 : ps.B(0) ? dc.limit : (dc.v - v) / .001;
+                        if (v > dc.ovp + 1e-8) setB(ps.B(1), 1);
+                        else if (i > dc.ocp + 1e-7) setB(ps.B(1), 2);
+                    }
+                    if (!changed) break;  // a trip requires solving again without the supply
+                }
             }
             finalIters = iter;
             if (solveFailed) break;
@@ -1139,7 +1259,34 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
         for (auto* pp : parts) {
             const PartInst& p = *pp;
             auto& ps = ST[p.id];
-            if (p.def->sim == "capacitor") {
+            if (p.def->sim == "tbs1052b") {
+                auto& h = ps.history;
+                const auto& scope = windows.at(p.id);
+                double span = scope.span;
+                int lo = Nid(p,"gnd");
+                // Keep the input capacitor history separate from the displayed
+                // signal. Single-pole approximations for 10 Hz AC and 50 MHz BW.
+                ps.d.resize(6);
+                for (int k=0;k<2;++k) {
+                    int hi = Nid(p,k ? "ch2" : "ch1");
+                    double v = (hi==FLOAT || lo==FLOAT || scope.coupling[k]=="GND") ? 0 : V(hi)-V(lo);
+                    ps.D(k) = v;
+                    ps.D(k+2) += (v-ps.D(k+2)) * -std::expm1(-6.28318530718*10*dt);
+                    if (scope.coupling[k]=="AC") v -= ps.D(k+2);
+                    ps.D(k+4) += (v-ps.D(k+4)) * -std::expm1(-6.28318530718*50e6*dt);
+                }
+                if (ps.mode == Acquisition::Stop) continue;
+                if (ps.mode == Acquisition::Single && ps.triggerAt < 0 && !h.empty() &&
+                    t-h.front().t >= span/2 && (scope.source < 0 ||
+                    scope.crosses(h.back().v[scope.source],ps.D(scope.source+4)))) ps.triggerAt = t;
+                if (ps.triggerAt >= 0 && t >= ps.triggerAt + span/2) {
+                    if (ps.mode == Acquisition::Single) ps.mode = Acquisition::Stop;
+                    else if (t >= ps.triggerAt + span) ps.triggerAt = -1;
+                }
+                if (h.empty() || t-h.back().t >= span/1250 - 1e-15 || ps.mode == Acquisition::Stop)
+                    h.push_back({t,{(float)ps.D(4),(float)ps.D(5)}});
+                while (!h.empty() && (h.size()>2500 || t-h.front().t>2*span)) h.pop_front();
+            } else if (p.def->sim == "capacitor") {
                 int a = nodeOfPin(p, 0), b = nodeOfPin(p, 1);
                 ps.D(0) = (a == FLOAT || b == FLOAT) ? 0 : V(a) - V(b);
             }
@@ -1320,10 +1467,46 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                 res.damaged.insert(p.id);
                 res.warnings.push_back(trf("sim.overpower", {p.label, num(pw, 2), p.prop("power")}));
             }
+        } else if (m == "utp1306") {
+            const auto& dc = supplies.at(p.id);
+            int hi = Nid(p,"plus"), lo = Nid(p,"minus");
+            if (ps.B(1)) {
+                res.meterText[p.id] = ps.B(1) == 1 ? "-ER OVP-" : "-ER OCP-";
+                res.warnings.push_back(p.label + " " + res.meterText[p.id]);
+            } else if (dc.on && hi != FLOAT && lo != FLOAT) {
+                double v = V(hi)-V(lo);
+                double i = ps.B(0) ? dc.limit : (dc.v-v)/.001;
+                snprintf(buf,sizeof buf,"%s %.2fV %.3fA",ps.B(0) ? "CC" : "CV",v,i);
+                res.meterText[p.id] = buf;
+            }
+        } else if (m == "tbs1052b") {
+            auto& h = ps.history;
+            if (h.empty() || Nid(p,"gnd")==FLOAT) continue;
+            const auto& scope = windows.at(p.id);
+            double span = scope.span, start = h.back().t-span;
+            if (ps.triggerAt >= 0 && h.back().t >= ps.triggerAt+span/2) start = ps.triggerAt-span/2;
+            else if (scope.source >= 0 && (span<1. || ps.mode!=Acquisition::Run)) {
+                for (size_t j=h.size()-1;j>0;--j) {
+                    if (h[j].t > start+span/2 || h[j].t < h.front().t+span/2) continue;
+                    if (!scope.crosses(h[j-1].v[scope.source], h[j].v[scope.source])) continue;
+                    start = h[j].t-span/2;
+                    break;
+                }
+            }
+            for (const auto& point : h) {
+                if (point.t<start || point.t>start+span) continue;
+                res.scopeX[p.id].push_back((float)((point.t-start)/span));
+                for (int k=0;k<2;++k)
+                    if (Nid(p,k ? "ch2" : "ch1")!=FLOAT) res.scope[p.id][k].push_back(point.v[k]);
+            }
         } else if (m == "battery") {
+            // Stamp::vsrc skips a floating terminal. Treating its placeholder
+            // voltage as 0 V here would turn an open circuit into a short.
+            const int plus = Nid(p, "plus"), minus = Nid(p, "minus");
+            if (plus == FLOAT || minus == FLOAT) continue;
             std::string style = EM.text("style", "9V");
             double rint = style == "Coin cell" ? EM.constant("rint_coin", 15) : style == "AA pack" ? EM.constant("rint_aa", 0.3) : EM.constant("rint_9v", 1.5);
-            double i = (EM.value("voltage", 9) - (V(Nid(p, "plus")) - V(Nid(p, "minus")))) / rint;
+            double i = (EM.value("voltage", 9) - (V(plus) - V(minus))) / rint;
             if (i > 1.0 && style != "Coin cell") {
                 res.damaged.insert(p.id);
                 res.warnings.push_back(trf("sim.short", {p.label, num(i, 1)}));

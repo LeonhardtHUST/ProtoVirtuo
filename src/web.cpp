@@ -283,19 +283,20 @@ void App::drawEmbedBar() {
     float avail = rx - x;
     float tabW = 96 * s;
     const char** labels = full;
-    bool showTitle = avail >= 3 * tabW + 150 * s;
-    if (!showTitle && avail < 3 * tabW) { tabW = 60 * s; labels = mid; }
-    if (avail < 3 * tabW) { tabW = std::max(36 * s, avail / 3); labels = tiny; }
-    float tx = showTitle ? std::clamp(r.center().x - 1.5f * tabW, x + 150 * s, rx - 3 * tabW) : x;
+    const int tabs = doc.multiView ? NUM_VIEWS : 1;
+    bool showTitle = avail >= tabs * tabW + 150 * s;
+    if (!showTitle && avail < tabs * tabW) { tabW = 60 * s; labels = mid; }
+    if (avail < tabs * tabW) { tabW = std::max(36 * s, avail / tabs); labels = tiny; }
+    float tx = showTitle ? std::clamp(r.center().x - tabs * tabW / 2, x + 150 * s, rx - tabs * tabW) : x;
     if (showTitle) {
         std::string t = doc.title;
         float maxW = tx - x - 12 * s;
         t = g.ellipsize(t, 14 * s, maxW);
         g.text({x, r.center().y}, t, 14 * s, th.text, 0);
     }
-    Rect seg(tx, y, 3 * tabW, h);
+    Rect seg(tx, y, tabs * tabW, h);
     g.fillRoundRect(seg, 8 * s, th.border);
-    for (int v = 0; v < 3; v++) {
+    for (int v = 0; v < tabs; v++) {
         Rect b(tx + (float)v * tabW + 2 * s, y + 2 * s, tabW - 4 * s, h - 4 * s);
         if (ui.button(std::string("emb-v") + std::to_string(v), b, tr(labels[v]), BTN_TAB, view == v)) setView(v);
     }
@@ -343,7 +344,7 @@ void App::openEmbedSheet() {
         g.text({body.x, y + 15 * s}, tr("web.start_in"), 13 * s, th.textDim, 0);
         const char* names[] = {"view.breadboard", "view.schematic", "view.pcb"};
         float bx = body.x + 70 * s;
-        for (int v = 0; v < 3; v++) {
+        for (int v = 0; v < (doc.multiView ? NUM_VIEWS : 1); v++) {
             float bw = g.textWidth(tr(names[v]), 13 * s) + 24 * s;
             if (ui.button(std::string("emb-sv") + std::to_string(v), Rect(bx, y, bw, 30 * s), tr(names[v]), BTN_CHIP, embedView == v)) embedView = v;
             bx += bw + 6 * s;

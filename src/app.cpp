@@ -2,6 +2,7 @@
 #include "appdata.h"
 #include "colorcode.h"
 #include "i18n.h"
+#include "geometry/placement.h"
 #include "logo.h"
 #include "licenses.h"
 #include "partmodels.h"
@@ -18,8 +19,8 @@
 
 static void newProjectContents(Document& d) {
     d.clear();
-    // A new project is one HUST EIC lesson breadboard: nothing soldered on it yet.
-    d.addPart("breadboard", {{"size", "HUST EIC Lesson"}}, {0, 0});
+    // A new project is one SYB-500 breadboard: nothing soldered on it yet.
+    d.addPart("breadboard", {{"size", "SYB-500"}}, {0, 0});
     d.addPart("pcb_board", {}, {0, 0});
 }
 
@@ -252,8 +253,18 @@ void App::layout() {
 }
 
 void App::ensureConn() {
-    if (connRev == doc.revision) return;
-    conn.build(doc);
+    const bool modeChanged = connRev >= 0 && conn.breadboardOnly() != !doc.multiView;
+    if (connRev == doc.revision && !modeChanged) return;
+    if (modeChanged) {
+        if (!doc.multiView) {
+            setView(BB);
+            clearSelection();
+            drcIssues.clear();
+        }
+        if (simOn) restartSimulation();
+        ui.toast(tr(doc.multiView ? "toast.logical_sim" : "toast.physical_sim"));
+    }
+    conn.buildForProject(doc);
     connRev = doc.revision;
     // Net ids are assigned by the order nets are met, so an edit can shift them.
     // Follow the remembered pin instead of keeping a raw index.
@@ -323,6 +334,7 @@ void App::redo() {
 }
 
 void App::pruneSelection() {
+    if (!doc.multiView) setView(BB);
     for (auto it = selParts.begin(); it != selParts.end();) it = doc.part(*it) ? std::next(it) : selParts.erase(it);
     for (auto it = selWires.begin(); it != selWires.end();) it = doc.wire(*it) ? std::next(it) : selWires.erase(it);
     for (auto it = selNotes.begin(); it != selNotes.end();) it = doc.note(*it) ? std::next(it) : selNotes.erase(it);
@@ -451,6 +463,8 @@ void App::confirmDiscard(std::function<void()> then) {
 // A new/loaded design starts with nothing running: no simulation, no net selection,
 // no return-path overlay. Called from every path that replaces the document.
 void App::resetCircuitUiState() {
+    connRev = -1;
+    if (!doc.multiView) setView(BB);
     simOn = false;
     liveWiring = false;
     sim = SimResult();
@@ -1111,55 +1125,55 @@ static void snapPart(PartInst& p, int v, float grid) {
     p.place[v].pos += snapv(pin0, grid) - pin0;
 }
 
-void App::rotateSelection(int dir) {
-    if (selParts.empty()) return;
-    checkpoint();
-    for (int id : selParts) {
+static void transformSelection(App& app, int turns, bool flip) {
+    if (app.selParts.empty()) return;
+    app.checkpoint();
+    const int view = app.view;
+    auto& doc = app.doc;
+    // Bind the tips before transforming any host. A pin that moves underneath a
+    // different probe during the operation must not pick it up in the same pass.
+    std::map<int, WireEnd> clips;
+    if (view == BB) {
+        for (const auto& probe : doc.parts) {
+            if (probe.type != "test_probe" || probe.locked || !probe.inView(BB) || probe.def->pins.empty()) continue;
+            const Vec2 tip = probe.pinPos(0, BB);
+            for (int id : app.selParts) {
+                const auto* host = doc.part(id);
+                if (!host || !host->inView(BB) || host->locked || host->def->isBoard || host->type == "test_probe") continue;
+                for (int k = 0; k < (int)host->def->pins.size(); ++k) {
+                    if (host->raisedSocket(BB, k) || !pv::pinContacts(tip, host->pinPos(k, BB))) continue;
+                    clips[probe.id] = {id, k};
+                    break;
+                }
+                if (clips.count(probe.id)) break;
+            }
+        }
+    }
+    for (int id : app.selParts) {
         PartInst* p = doc.part(id);
         if (!p || !p->inView(view) || p->def->isBoard || p->locked) continue;
         Vec2 c = p->worldBounds(view).center();
-        p->place[view].rot = ((p->place[view].rot + dir) % 4 + 4) % 4;
-        p->place[view].pos += c - p->worldBounds(view).center();
-        if (snapToGrid) snapPart(*p, view, gridSize(view));
+        auto& xf = p->place[view];
+        if (flip) xf.flip = !xf.flip;
+        xf.rot = ((xf.rot + turns) % 4 + 4) % 4;
+        if (p->type == "test_probe") continue;  // local origin is the contact tip, even off grid
+        xf.pos += c - p->worldBounds(view).center();
+        if (app.snapToGrid) snapPart(*p, view, app.gridSize(view));
+    }
+    auto moved = app.selParts;
+    for (const auto& [id, host] : clips) {
+        doc.part(id)->place[BB].pos = doc.part(host.part)->pinPos(host.pin, BB);
+        moved.insert(id);
     }
     doc.syncWireEnds();
-    retidyAround(selParts);
-    changed();
+    app.retidyAround(moved);
+    app.changed();
 }
 
-void App::flipSelection() {
-    if (selParts.empty()) return;
-    checkpoint();
-    for (int id : selParts) {
-        PartInst* p = doc.part(id);
-        if (!p || !p->inView(view) || p->def->isBoard || p->locked) continue;
-        Vec2 c = p->worldBounds(view).center();
-        p->place[view].flip = !p->place[view].flip;
-        p->place[view].pos += c - p->worldBounds(view).center();
-        if (snapToGrid) snapPart(*p, view, gridSize(view));
-    }
-    doc.syncWireEnds();
-    retidyAround(selParts);
-    changed();
-}
-
+void App::rotateSelection(int dir) { transformSelection(*this, dir, false); }
+void App::flipSelection() { transformSelection(*this, 0, true); }
 // Vertical mirror: horizontal flip plus a half turn (V(x,y) = H(rot180(x,y))).
-void App::flipSelectionVertical() {
-    if (selParts.empty()) return;
-    checkpoint();
-    for (int id : selParts) {
-        PartInst* p = doc.part(id);
-        if (!p || !p->inView(view) || p->def->isBoard || p->locked) continue;
-        Vec2 c = p->worldBounds(view).center();
-        p->place[view].flip = !p->place[view].flip;
-        p->place[view].rot = (p->place[view].rot + 2) % 4;
-        p->place[view].pos += c - p->worldBounds(view).center();
-        if (snapToGrid) snapPart(*p, view, gridSize(view));
-    }
-    doc.syncWireEnds();
-    retidyAround(selParts);
-    changed();
-}
+void App::flipSelectionVertical() { transformSelection(*this, 2, true); }
 
 void App::copySelection(bool cut) {
     if (selParts.empty() && selWires.empty() && selNotes.empty() && selAnnos.empty()) return;
@@ -1281,6 +1295,7 @@ void App::addPart(const LibEntry& e, Vec2 world) {
     PartDefPtr def = getPartDef(e.type, e.props);
     if (!def) return;
     if (!def->inView(view)) {
+        if (!doc.multiView) { ui.toast(tr("toast.multi_view")); return; }
         for (int v = 0; v < NUM_VIEWS; v++)
             if (def->inView(v)) {
                 ui.toast(trf("toast.not_in_view", {partTitle(*def), viewLabel(v)}));
@@ -1467,6 +1482,10 @@ void App::setPartProp(int partId, const std::string& key, const std::string& val
 void App::setPartProps(int partId, const Props& values) {
     PartInst* p = doc.part(partId);
     if (!p) return;
+    if (wouldResizeConnectedBreadboard(doc,*p,values)) {
+        ui.toast(tr("bench.board_in_use"));
+        return;
+    }
     Props wanted = values;
     // "4k7" and "R47" are resistances, not "4 kilo" and "R47": store the canonical text
     // so the simulator, the BOM and the printed marking all read the same number.
@@ -1478,11 +1497,24 @@ void App::setPartProps(int partId, const Props& values) {
     bool differs = false;
     for (auto& kv : wanted) differs = differs || p->prop(kv.first) != kv.second;
     if (!differs) return;
+    PartInst edited = *p;
+    if (edited.definition && (edited.benchInstrument() || edited.type == "test_probe" || edited.def->isBreadboard)) {
+        // Only detach a snapshot that can be reproduced exactly. An imported
+        // definition may use a built-in name with completely different pins.
+        edited.props = p->effectiveProps();
+        edited.definition = {};
+        edited.refresh();
+        pv::ResourceSnapshot original;
+        if (!doc.freezePartResource(edited, original, nullptr) || !(original->ref() == p->definition->ref())) {
+            ui.toast(tr("bench.fixed_definition"));
+            return;
+        }
+    }
+    for (const auto& kv : wanted) edited.props[kv.first] = kv.second;
+    edited.refresh();
+    if (!edited.def) return;
     checkpoint();
-    Props before = p->props;
-    for (auto& kv : wanted) p->props[kv.first] = kv.second;
-    p->refresh();
-    if (!p->def) { p->props = before; p->refresh(); }
+    *p = std::move(edited);
     doc.syncWireEnds();
     changed();
 }
@@ -1639,6 +1671,7 @@ void App::refreshReturnPath() {
 }
 
 void App::setView(int v) {
+    if (v != BB && !doc.multiView) { ui.toast(tr("toast.multi_view")); return; }
     if (v == view) return;
     cancelAnnoTool();
     view = v;
@@ -1898,7 +1931,7 @@ SDL_AppResult App::iterate() {
         Uint64 now = SDL_GetTicks();
         double dtReal = lastSimTicks ? std::clamp((now - lastSimTicks) / 1000.0, 0.001, 0.06) : 0.016;
         lastSimTicks = now;
-        sim = simulator.step(doc, conn, simPressed, dtReal);
+        sim = simulator.step(doc, conn, simPressed, dtReal, true);
         for (auto& kv : sim.serial) {  // Serial Monitor
             std::string& log = serialLog[kv.first];
             log += kv.second;

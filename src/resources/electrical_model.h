@@ -391,6 +391,35 @@ inline std::vector<ElectricalModelSpec> buildTable() {
         b.constants["r"] = 170;
         t.push_back(std::move(b));
     }
+    {
+        t.push_back(model("utp1306", 1, false, {role("minus"),role("plus")}, {}, {},
+                          {choice("output","Off"), si("voltage","V",5,true,0,true,32),
+                           si("limit","A",.5,true,0,true,6),
+                           choice("ovpEnable","Off"),choice("ocpEnable","Off"),choice("panelLock","Off"),
+                           si("ovp","V",32,true,0,true,32),si("ocp","A",6,true,0,true,6),
+                           si("m1V","V",3.3,true,0,true,32),si("m1A","A",.1,true,0,true,6),
+                           si("m2V","V",5,true,0,true,32),si("m2A","A",.5,true,0,true,6),
+                           si("m3V","V",12,true,0,true,32),si("m3A","A",1,true,0,true,6)}, "Adjustable CV/CC bench supply."));
+        t.push_back(model("tbs1052b", 1, true, {role("gnd"),role("ch1"),role("ch2")}, {}, {},
+                          {si("timeDiv","s",.0002,true,5e-9,true,50),si("scale1","V",1,true,.002,true,5),
+                           si("scale2","V",1,true,.002,true,5),choice("trigger","CH1"), choice("slope","Rising"),
+                           choice("couple1","DC"),choice("couple2","DC"),choice("display1","On"),choice("display2","On"),
+                           si("pos1","div",0,true,-4,true,4),si("pos2","div",0,true,-4,true,4),
+                           si("level","V",0,true,-300,true,300)}, "Dual inputs, 1 Mohm in parallel with 20 pF."));
+        auto generator = model("sdg1032x", 1, true, {role("gnd"),role("ch1"),role("ch2")}, {}, {}, {},
+                               "Dual arbitrary waveform generator, high-Z amplitude, 50 ohm source.");
+        for (std::string i : {"1","2"}) {
+            generator.params.push_back(choice("enable"+i,"Off"));
+            generator.params.push_back(choice("wave"+i,"Sine"));
+            generator.params.push_back(si("hz"+i,"Hz",1000,true,1e-6,true,30e6));
+            generator.params.push_back(si("vpp"+i,"V",4,true,.002,true,20));
+            generator.params.push_back(si("offset"+i,"V",0,true,-10,true,10));
+            generator.params.push_back(si("phase"+i,"deg",0,true,-360,true,360));
+            generator.params.push_back(si("duty"+i,"%",50,true,.1,true,99.9));
+            generator.params.push_back(textParam("arb"+i,"0,1,0,-1"));
+        }
+        t.push_back(std::move(generator));
+    }
     {   // multimeter ----------------------------------------------------------
         auto m = model("multimeter", 1, false, {role("v"), role("com")}, {}, {},
                        {choice("mode", "Voltage", "Voltage = 10 MOhm, Current = 10 mOhm shunt.")},
@@ -1489,6 +1518,7 @@ inline ElectricalIslandPlan planElectricalIslands(const Document& doc, const Con
     pv::ConductiveGraphRules rules;
     rules.diagnostics = false;
     rules.visualDiagnostics = false;
+    rules.breadboardOnly = conn.breadboardOnly();
     const pv::ConductiveGraph graph = pv::extractConductiveGraph(doc, pv::GraphSemantics::Native, rules);
     const int components = graph.componentCount();
     std::vector<int> uf(static_cast<size_t>(components > 0 ? components : 1));
@@ -1608,17 +1638,17 @@ inline ElectricalIslandPlan planElectricalIslands(const Document& doc, const Con
         }
         if (island.referenceNet < 0) {
             for (const auto& part : doc.parts) {
-                if (!part.def || part.def->sim != "battery") continue;
+                if (!part.def || (part.def->sim != "battery" && part.def->sim != "utp1306" && part.def->sim != "sdg1032x")) continue;
                 auto islandOf = plan.partIsland.find(part.id);
                 if (islandOf == plan.partIsland.end() || islandOf->second != island.index) continue;
-                const int pin = part.def->pinIndex("minus");
+                const int pin = part.def->pinIndex(part.def->sim == "sdg1032x" ? "gnd" : "minus");
                 if (pin < 0) continue;
                 const int net = conn.netOf(part.id, pin);
                 if (byBattery < 0 && plan.netIsland.count(net) && plan.netIsland.at(net) == island.index) byBattery = net;
             }
             if (byBattery >= 0) {
                 island.referenceNet = byBattery;
-                island.referenceReason = "battery return pin";
+                island.referenceReason = "source return pin";
             }
         }
         if (island.referenceNet < 0) {
@@ -1646,7 +1676,7 @@ inline ElectricalIslandPlan planElectricalIslands(const Document& doc, const Con
     // Primary reference for legacy single-ground consumers: first battery, then
     // first board/mcu, then the first island.
     for (const auto& part : doc.parts) {
-        if (plan.primaryReference >= 0 || !part.def || part.def->sim != "battery") continue;
+        if (plan.primaryReference >= 0 || !part.def || (part.def->sim != "battery" && part.def->sim != "utp1306" && part.def->sim != "sdg1032x")) continue;
         auto it = plan.partIsland.find(part.id);
         if (it == plan.partIsland.end()) continue;
         plan.primaryReference = plan.islands[static_cast<size_t>(it->second)].referenceNet;

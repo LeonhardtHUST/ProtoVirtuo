@@ -1,4 +1,5 @@
 #include "partlib.h"
+#include "bench.h"
 #include "partlib_internal.h"
 #include "packages.h"
 
@@ -994,6 +995,100 @@ void makeMotor(PartDef& d, const Props& p) {
     silkRect(pc, -100, -90, 300, 180);
 }
 
+void makeTestProbe(PartDef& d, const Props& p) {
+    d.title = "Test Probe";
+    d.description = "Place TIP on a pin, then drag a wire from the LEAD socket. Rotate around the tip with R.";
+    d.labelPrefix = "TP";
+    d.views = 1u << BB;
+    d.propDefs = {{"color", "Color", {"Red", "Black", "Blue", "Yellow"}}};
+    addPin(d, "tip", "TIP", {0, 0}, {}, {});
+    addPin(d, "lead", "LEAD", {0, -650}, {}, {});
+    d.buses = {{0, 1}};
+    const auto color = prop(p, "color");
+    const auto sleeve = color == "Blue" ? rgba(32, 108, 198) : color == "Black" ? rgba(47, 53, 60) :
+                        color == "Yellow" ? rgba(239, 182, 35) : rgba(203, 47, 51);
+    G g{d.gfx[BB]};
+    g.poly({{0, 0}, {-13, -50}, {-13, -205}, {13, -205}, {13, -50}}, rgba(188, 196, 203), INK, 5);
+    g.circle(0, 0, 15, rgba(252, 196, 71), INK, 5);
+    g.rect(-33, -265, 66, 96, INK, 0, 0, 15);
+    g.rect(-55, -655, 110, 400, sleeve, INK, 6, 24);
+    g.rect(-82, -283, 164, 46, sleeve, INK, 6, 16);
+    for (int y = -340; y >= -540; y -= 40) g.line(-45, y, 45, y, 12, rgba(0, 0, 0, 75));
+    g.line(-35, -580, -35, -304, 9, rgba(255, 255, 255, 90));
+    g.circle(0, -650, 58, INK);
+    g.circle(0, -650, 37, rgba(54, 58, 67), rgba(255, 210, 102), 15);
+}
+
+void makeBench(PartDef& d, const Props& p) {
+    bool scope = d.type == "tbs1052b", dc = d.type == "utp1306";
+    d.sim = d.type;
+    d.labelPrefix = scope ? "OSC" : dc ? "PS" : "AWG";
+    d.views = (1u << BB) | (1u << SCH);
+    G b{d.gfx[BB]};
+    constexpr auto yellow = rgba(255,212,69), cyan = rgba(71,218,246);
+    auto socket = [&](const char* id, const char* name, float x, uint32_t color) {
+        addPin(d, id, name, {x,0}, {}, {});
+        b.text(x,-175,name,79,INK);
+        b.circle(x,0,100,color,INK,9);
+        b.circle(x,0,52,INK,SILK,10);
+    };
+    b.rect(-1150,-2250,2300,2420,rgba(219,225,229),rgba(64,77,91),24,100);
+    b.text(-990,-2090,scope ? "Tektronix   TBS1052B" : dc ? "UNI-T   UTP1306" : "SIGLENT   SDG1032X",110,INK,0);
+    b.rect(-1050,-1960,2100,1530,rgba(16,29,40),INK,15,32);
+    if (dc) {
+        d.description = "Adjustable DC supply with current limiting. Set voltage and current, then enable output.";
+        d.propDefs = {{"output","Output",{"Off","On"}},{"voltage","Voltage",{}},{"limit","Limit (A)",{}},
+                      {"ovpEnable","OVP",{"Off","On"}},{"ovp","OVP (V)",{}},
+                      {"ocpEnable","OCP",{"Off","On"}},{"ocp","OCP (A)",{}},
+                      {"panelLock","Panel lock",{"Off","On"}}};
+        for (int i=1; i<=3; ++i) {
+            const auto n = std::to_string(i);
+            d.propDefs.push_back({"m"+n+"V","M"+n+" (V)",{}});
+            d.propDefs.push_back({"m"+n+"A","M"+n+" (A)",{}});
+        }
+        socket("minus","COM",-500,INK);
+        socket("plus","+",500,rgba(204,46,48));
+        schBox(d,"UTP1306",{0},{1});
+        b.text(0,-1630,formatSI(bench::volts(p),"V")+"   /   "+formatSI(bench::amps(p),"A"),145,cyan);
+        b.text(0,-1170,"OFF",154,rgba(102,237,153)).tag = 2;
+        b.text(0,-730,prop(p,"output") == "On" ? "OUT ON" : "OUT OFF",110,SILK);
+        return;
+    }
+    socket("gnd","GND",0,INK);
+    socket("ch1","CH1",-700,yellow);
+    socket("ch2","CH2",700,cyan);
+    schBox(d,scope ? "TBS1052B" : "SDG1032X",{0},{1,2});
+    if (scope) {
+        d.description = "Dual-channel oscilloscope. Connect GND and CH1 or CH2. Start simulation to acquire.";
+        d.propDefs = {{"timeDiv","Time/div",{}},{"scale1","CH1 V/div",{}},{"scale2","CH2 V/div",{}},
+                      {"couple1","CH1",{"DC","AC","GND"}},{"couple2","CH2",{"DC","AC","GND"}},
+                      {"trigger","Trigger",{"CH1","CH2","Free"}},{"slope","Slope",{"Rising","Falling"}},{"level","Level (V)",{}}};
+        for (int i=-5; i<=5; ++i) b.line(190*i,-1780,190*i,-660,6,rgba(62,82,97));
+        for (int i=-4; i<=4; ++i) b.line(-950,-1220+i*140,950,-1220+i*140,6,rgba(62,82,97));
+        b.text(0,-550,formatSI(bench::timeDiv(p),"s")+"/div",80,SILK);
+        for (int i=0;i<2;++i)
+            b.text(i ? 480 : -480,-1860,(i ? "2  " : "1  ")+formatSI(bench::voltsDiv(p,i),"V")+"/div",78,i ? cyan : yellow);
+        return;
+    }
+    d.description = "Dual 50 ohm outputs. Vpp assumes high impedance. Arb takes comma-separated samples in [-1,1].";
+    for (int i=0;i<2;++i) {
+        std::string n = std::to_string(i+1);
+        d.propDefs.insert(d.propDefs.end(), {
+            {"enable"+n,"Output "+n,{"Off","On"}},
+            {"wave"+n,"CH"+n,{"Sine","Square","Triangle","Arb"}},
+            {"hz"+n,"Hz",{}},{"vpp"+n,"Vpp",{}},{"offset"+n,"Offset (V)",{}},
+            {"phase"+n,"Phase (°)",{}},{"duty"+n,"Duty (%)",{}},{"arb"+n,"Arb",{}}
+        });
+        bench::Channel ch(p,i);
+        float y = -1690 + i*700;
+        b.text(-910,y,"CH"+n+"   "+ch.wave,115,i ? cyan : yellow,0);
+        if (ch.enabled)
+            b.text(-910,y+280,formatSI(ch.hz,"Hz")+"   "+formatSI(ch.peak*2,"Vpp"),105,SILK,0);
+        else if (p.at("enable"+n) == "Off") b.text(0,y+280,"OUT OFF",90,SILK);
+        else if (ch.wave == "Arb") b.text(0,y+280,"INVALID SAMPLE DATA",90,yellow);
+    }
+}
+
 void makeMultimeter(PartDef& d, const Props& p) {
     d.title = "Multimeter";
     d.description = "Measures voltage (V+ vs COM) or current through it while the simulator is running.";
@@ -1284,8 +1379,108 @@ void makeHustBreadboard(PartDef& d) {
     bb.text(6700, 390, "LESSON", 46, rgba(190, 214, 200));
 }
 
+// SYB-500, terminal blocks up. All socket positions use 1j1 as the origin.
+// See docs/SYB-500.md for the electrical variant and the photo measurements.
+void makeSyb500(PartDef& d) {
+    d.title = "SYB-500";
+    d.labelPrefix = "BB";
+    d.isBreadboard = true;
+    d.views = 1u << BB;
+    d.defaults["size"] = d.title;
+    d.description = "SYB-500. Four vertical tiles, each with 60 pairs of five-hole strips. "
+                    "The two side rails of each tile are split into 15, 20 and 15 contacts. "
+                    "The top strip has four independent 25-hole buses. Wire the four clamps manually.";
+    d.propDefs = {{"size", "Size", {"half+", "full+", "mini", "SYB-500"}}};
+
+    G bb{d.gfx[BB]};
+    constexpr auto white = rgba(246, 246, 243), edge = rgba(193, 197, 199);
+    constexpr auto ink = rgba(87, 94, 99), socket = rgba(60, 64, 69);
+    bb.rect(-700, -2500, 7900, 9200, rgba(24, 163, 147), rgba(16, 128, 112), 12, 86);
+    bb.text(3250, -1740, "SYB-500", 130, rgba(232, 255, 248));
+    auto screw = [&](float x, float y) {
+        bb.circle(x, y, 102, rgba(223, 224, 223), edge, 8);
+        bb.circle(x, y, 68, rgba(177, 178, 177), ink, 6);
+        bb.line(x - 38, y - 38, x + 38, y + 38, 16, ink);
+        bb.line(x + 38, y - 38, x - 38, y + 38, 16, ink);
+    };
+    auto hole = [&](const std::string& id, float x, float y) {
+        Vec2 pos{x, y};
+        addPin(d, id, id, pos, pos, pos);
+        bb.rect(x - 20, y - 20, 40, 40, socket, edge, 6, 3);
+        return int(d.pins.size()) - 1;
+    };
+    for (int tile = 0; tile < 4; ++tile) {
+        const float x = 1800.f * tile;
+        const auto prefix = std::to_string(tile + 1);
+        bb.rect(x - 350, -500, 1800, 6900, white, edge, 12, 26);
+        bb.rect(x + 481, -58, 138, 6016, rgba(218, 221, 225), edge, 6, 16);
+        bb.rect(x + 525, -58, 50, 6016, rgba(195, 198, 204));
+        for (float y : {-270.f, 6170.f}) {
+            screw(x - 70, y);
+            screw(x + 1170, y);
+            bb.text(x + 550, y, "T" + prefix, 90, ink);
+        }
+        for (int row = 0; row < 60; ++row) {
+            const float y = 100.f * row;
+            const auto number = std::to_string(row + 1);
+            if (row == 0 || (row + 1) % 5 == 0) bb.text(x + 550, y, number, 62, ink);
+            for (int side = 0; side < 2; ++side) {
+                std::vector<int> strip;
+                for (int col = 0; col < 5; ++col) {
+                    const char letter = "jihgfedcba"[5 * side + col];
+                    const float xx = x + 700 * side + 100 * col;
+                    if (!row) bb.text(xx, -99, std::string(1, letter), 65, ink);
+                    strip.push_back(hole(prefix + letter + number, xx, y));
+                }
+                d.buses.push_back(std::move(strip));
+            }
+        }
+        // A missing socket after every five contacts, including within a bus.
+        for (int side = 0; side < 2; ++side) {
+            const float xx = x + (side ? 1300 : -200);
+            const auto rail = prefix + (side ? "l" : "u");
+            for (int i = 0; i < 50; ++i) {
+                const float y = 100.f * (i + i / 5);
+                if (i == 0 || i == 15 || i == 35) {
+                    d.buses.emplace_back();
+                    bb.rect(xx - 55, y - 58, 110, i == 15 ? 2316 : 1716, rgba(229, 232, 232), 0, 0, 25);
+                }
+                d.buses.back().push_back(hole(rail + std::to_string(i + 1), xx, y));
+            }
+        }
+    }
+    bb.rect(-50, -1000, 6600, 500, white, edge, 10, 42);
+    for (int bus = 0; bus < 4; ++bus) {
+        const float x = 300 + (bus % 2) * 3100;
+        const float y = -800 + (bus / 2) * 100;
+        d.buses.emplace_back();
+        for (int i = 0; i < 25; ++i) {
+            auto id = "P" + std::to_string(bus + 1) + "_" + std::to_string(i + 1);
+            d.buses.back().push_back(hole(id, x + 100 * (i + i / 5), y));
+        }
+    }
+    // Spring clips have no factory jumper to the distribution strip.
+    for (float x : {1700.f, 4800.f}) {
+        bb.rect(x - 740, -2100, 1480, 770, rgba(33, 40, 45), ink, 16, 85);
+        for (int side = 0; side < 2; ++side) {
+            const float xx = x + (side ? 200 : -200);
+            screw(x + (side ? 580 : -580), -1700);
+            bb.rect(xx - 174, -2160, 348, 376, side ? rgba(23, 22, 25) : rgba(206, 37, 42), ink, 12, 36);
+            bb.circle(xx, -1600, 124, rgba(12, 16, 21), ink, 18);
+            bb.circle(xx, -1600, 68, rgba(8, 9, 10), rgba(185, 173, 140), 13);
+            const auto id = std::string(x == 1700 ? "J1" : "J2") + (side ? "B" : "R");
+            Vec2 pos{xx, -1600};
+            addPin(d, id, id, pos, pos, pos);
+        }
+    }
+}
+
 void makeBreadboard(PartDef& d, const Props& p) {
     std::string size = prop(p, "size", "half+");
+    if (size == "SYB-500") {
+        makeSyb500(d);
+        return;
+    }
     if (size == "HUST EIC Lesson") {
         makeHustBreadboard(d);
         return;
@@ -1475,6 +1670,15 @@ const std::map<std::string, Gen>& generators() {
         {"pcb_board", {"PCB", "PCB", {{"width", "80"}, {"height", "50"}, {"layers", "two layers (double-sided)"}}, makeBoard}},
         {"via", {"Via", "PCB", {}, makeVia}},
         {"hole", {"Mounting Hole", "PCB", {{"diameter", "3.2mm"}}, makeHole}},
+        {"test_probe", {"Test Probe", "Tools", {{"color", "Red"}}, makeTestProbe}},
+        {"tbs1052b", {"Tektronix TBS1052B", "Tools", {{"timeDiv","200us"},{"scale1","1V"},{"scale2","1V"},{"trigger","CH1"},{"slope","Rising"},{"level","0V"},
+                        {"couple1","DC"},{"couple2","DC"},{"display1","On"},{"display2","On"},{"pos1","0"},{"pos2","0"}}, makeBench}},
+        {"utp1306", {"UNI-T UTP1306", "Tools", {{"output","Off"},{"voltage","5V"},{"limit","500mA"},
+            {"ovpEnable","Off"},{"ovp","32V"},{"ocpEnable","Off"},{"ocp","6A"},{"panelLock","Off"},
+            {"m1V","3.3V"},{"m1A","100mA"},{"m2V","5V"},{"m2A","500mA"},{"m3V","12V"},{"m3A","1A"}}, makeBench}},
+        {"sdg1032x", {"SIGLENT SDG1032X", "Tools", {
+            {"enable1","Off"},{"enable2","Off"},{"wave1","Sine"},{"hz1","1kHz"},{"vpp1","4V"},{"offset1","0V"},{"phase1","0"},{"duty1","50"},{"arb1","0,1,0,-1"},
+            {"wave2","Sine"},{"hz2","1kHz"},{"vpp2","4V"},{"offset2","0V"},{"phase2","0"},{"duty2","50"},{"arb2","0,1,0,-1"}}, makeBench}},
         {"multimeter", {"Multimeter", "Tools", {{"mode", "Voltage (V)"}}, makeMultimeter}},
     };
     static bool catalogAdded = [] { addCatalogGenerators(g); addDataGenerators(g); return true; }();
@@ -1502,9 +1706,22 @@ static std::string lookupOr(const std::string& key, const std::string& fallback)
     return i18n::exists(key.c_str()) ? tr(key) : fallback;
 }
 
-std::string partTitle(const PartDef& d) { return lookupOr("part." + d.type + ".title", d.title); }
+const std::vector<std::string>& selectableOptions(const PartDef& d, const PropDef& pd) {
+    static const std::vector<std::string> current{"half+", "full+", "mini", "SYB-500"};
+    if (d.type == "breadboard" && pd.key == "size" && pd.options.size() == 4 &&
+        pd.options.back() == "HUST EIC Lesson") return current;
+    return pd.options;
+}
 
-std::string partDesc(const PartDef& d) { return lookupOr("part." + d.type + ".desc", d.description); }
+std::string partTitle(const PartDef& d) {
+    if (d.isBreadboard && d.title == "SYB-500") return d.title;
+    return lookupOr("part." + d.type + ".title", d.title);
+}
+
+std::string partDesc(const PartDef& d) {
+    if (d.isBreadboard && d.title == "SYB-500") return lookupOr("entry.syb_500.desc", d.description);
+    return lookupOr("part." + d.type + ".desc", d.description);
+}
 
 std::string partCategory(const PartDef& d) { return lookupOr("cat." + slugify(d.category), d.category); }
 
@@ -1602,7 +1819,7 @@ const std::vector<LibEntry>& partLibrary() {
         add("breadboard", "Half+ Breadboard", {{"size", "half+"}});
         add("breadboard", "Full+ Breadboard", {{"size", "full+"}});
         add("breadboard", "Mini Breadboard", {{"size", "mini"}});
-        add("breadboard", "HUST EIC Lesson", {{"size", "HUST EIC Lesson"}});
+        add("breadboard", "SYB-500", {{"size", "SYB-500"}});
         add("header_male", "Pin Header");
         add("header_female", "Female Header");
         add("connector", "2×5 Header (odd/even)");
@@ -1614,7 +1831,11 @@ const std::vector<LibEntry>& partLibrary() {
         add("pcb_board", "PCB (Rectangle)");
         add("via", "Via");
         add("hole", "Mounting Hole");
+        add("test_probe", "Test Probe");
         add("multimeter", "Multimeter");
+        add("tbs1052b", "Tektronix TBS1052B");
+        add("utp1306", "UNI-T UTP1306");
+        add("sdg1032x", "SIGLENT SDG1032X");
         for (auto& e : catalogEntries()) if (!isDataType(e.type)) v.push_back(e);  // data parts replace catalog ones
         for (auto& e : dataEntries()) v.push_back(e);
         return v;

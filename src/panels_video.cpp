@@ -44,6 +44,7 @@ struct App::VideoJob {
 App::~App() { stopAgentBridge(); }
 
 void App::openVideoSheet() {
+    if (!doc.multiView) videoView = BB;
     videoTitle = doc.title;
     ui.openSheet("video", tr("video.title"), 680, 620, [this](Rect body) {
         float s = ui.s;
@@ -93,7 +94,7 @@ void App::openVideoSheet() {
         heading(tr("video.show"));
         const char* views[] = {"view.breadboard", "view.schematic", "view.pcb", "video.view.tour"};
         x = body.x;
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < (doc.multiView ? 4 : 1); i++) {
             float w = g.textWidth(tr(views[i]), 13 * s) + 26 * s;
             if (ui.button("vid-v" + std::to_string(i), Rect(x, y, w, 32 * s), tr(views[i]), BTN_CHIP, videoView == i)) videoView = i;
             x += w + 6 * s;

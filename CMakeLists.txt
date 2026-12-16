@@ -52,6 +52,9 @@ set(DE_SOURCES
   src/canvas.cpp
   src/canvas_anno.cpp
   src/panels.cpp
+  src/bench_scope.cpp
+  src/bench_supply.cpp
+  src/bench_generator.cpp
   src/ui.cpp
   src/gfx.cpp
   src/json.cpp
@@ -141,7 +144,7 @@ set(DE_TEMPLATE_DATA
   "${DE_TEMPLATE_DIR}/mini.pvtemplate"
   "${DE_TEMPLATE_DIR}/half-plus.pvtemplate"
   "${DE_TEMPLATE_DIR}/full-plus.pvtemplate"
-  "${DE_TEMPLATE_DIR}/hust-eic-lesson.pvtemplate")
+  "${DE_TEMPLATE_DIR}/syb-500.pvtemplate")
 set(DE_TEMPLATE_BLOB "${CMAKE_CURRENT_BINARY_DIR}/template_blob.c")
 add_custom_command(
   OUTPUT ${DE_TEMPLATE_BLOB}

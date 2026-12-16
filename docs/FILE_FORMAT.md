@@ -12,6 +12,15 @@ install, offline, even one that has never seen those parts.
 Units: all coordinates and sizes are **mils** (1/1000 inch, 0.0254 mm). The
 y axis points down. Breadboard holes are 100 mil apart.
 
+## Simulation and views
+
+Native ProtoVirtuo files can store a top-level boolean `multi_view`. If absent
+or false, the editor opens in breadboard mode. Simulation uses breadboard
+contacts, buses, junctions and wires. Labels name pins without joining them.
+The View menu's **Enable Schematic and PCB** option stores `multi_view: true`
+and restores the shared netlist, including named nets and all three views.
+Switching modes preserves the other views' placements, wires and annotations.
+
 ## Top level
 
 ```jsonc
@@ -353,9 +362,9 @@ Built-in passive models (`resistor`, `capacitor`, `inductor`, `potentiometer`,
 `photocell`, `led`, `diode`, `battery`, `switch`, `pushbutton`, `motor`,
 `buzzer`, `multimeter`) use fixed pin ids — see the built-in parts.
 
-The simulator runs in real time with 1 ms steps: capacitors charge, 555s and
-RC oscillators oscillate, and counters and shift registers clock. Parts with no
-model are listed as "Not simulated (pinout only)".
+Bench instruments use fixed pin IDs. The UTP1306 uses `minus` and `plus`. The TBS1052B and SDG1032X each have `gnd`, `ch1` and `ch2`. A `test_probe` joins `tip` and `lead` internally. Only the tip makes physical contact with the pin under it. Settings are project properties, while acquisition buffers and latched trips belong to the running simulator.
+
+The live simulator uses adaptive substeps. Short scope time bases, high generator frequencies and long arbitrary waveforms can slow simulated time to keep the frame within 600 substeps. Batch simulation respects the requested duration and reports limited sampling in the result notes. Hardware sampling rates and analog tolerances are outside this model. These three instruments are modeled in the built-in transient solver only.
 
 ## Compatibility
 

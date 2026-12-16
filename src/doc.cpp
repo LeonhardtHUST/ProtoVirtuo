@@ -126,7 +126,8 @@ std::string PartInst::pinAddress(int index) const {
     if (!def || index < 0 || index >= (int)def->pins.size()) return label + ".?";
     const PinDef& pin = def->pins[(size_t)index];
     if (def->isBreadboard) {
-        bool tiled = prop("size") == "HUST EIC Lesson" || def->title == "HUST EIC Lesson";
+        bool tiled = prop("size") == "SYB-500" || def->title == "SYB-500" ||
+                     prop("size") == "HUST EIC Lesson" || def->title == "HUST EIC Lesson";
         if (tiled && pin.id.size() >= 3 && pin.id[0] >= '1' && pin.id[0] <= '4' &&
             std::string("abcdefghijul").find(pin.id[1]) != std::string::npos) {
             bool numbered = true;
@@ -665,6 +666,7 @@ const char* legacyBoardId(const std::string& size) {
     if (size == "half+") return "breadboard-half-plus";
     if (size == "full+") return "breadboard-full-plus";
     if (size == "mini") return "breadboard-mini";
+    if (size == "SYB-500") return "breadboard-syb-500";
     if (size == "HUST EIC Lesson") return "breadboard-hust-eic-lesson";
     return nullptr;
 }
@@ -683,9 +685,12 @@ bool normalizeDocumentTemplate(Json& j, pv::ResourceIssues& issues, const std::s
         if (!integer(rot, 0, 270) || rot.i() % 90 || !rotations.insert(rot.i()).second) return fail();
     std::set<std::string> connected, isolated;
     for (const auto& bus : part["buses"].items()) for (const auto& id : bus.items()) connected.insert(id.str());
-    if (j.has("isolated_pins")) {
-        if (!j["isolated_pins"].isArray()) return fail();
-        for (const auto& id : j["isolated_pins"].items())
+    // Current templates declare isolated sockets in part. Keep the old document spelling readable.
+    if (part.has("isolated_pins") && j.has("isolated_pins")) return fail();
+    const auto& socketsOwner = part.has("isolated_pins") ? part : j;
+    if (socketsOwner.has("isolated_pins")) {
+        if (!socketsOwner["isolated_pins"].isArray()) return fail();
+        for (const auto& id : socketsOwner["isolated_pins"].items())
             if (!id.isString() || connected.count(id.str()) || !isolated.insert(id.str()).second) return fail();
     }
     for (const auto& pin : part["pins"].items())
@@ -881,6 +886,11 @@ pv::ResourceSnapshot freezeClassic(const PartInst& part, Vec2& anchor, pv::Resou
     grid.set("anchor_pin", socket.id); grid.set("unit", "mil"); grid.set("pitch_mil", 100);
     for (int angle : {0, 90, 180, 270}) rotations.push(angle);
     grid.set("rotations", rotations); grid.set("mirror", true); doc.set("grid", grid);
+    if (part.prop("size") == "SYB-500") {
+        Json clamps = Json::array();
+        for (auto name : {"J1R", "J1B", "J2R", "J2B"}) clamps.push(name);
+        raw.set("isolated_pins", std::move(clamps));
+    }
     freezeGeometryProperties(doc, raw, part);
     doc.set("part", std::move(raw));
     return pv::validateResource(doc, issues, documentOptions(), path).root;
@@ -909,6 +919,7 @@ Json Document::encode(bool legacyV3, bool timestamp) const {
     j.set("app", std::string(legacyV3 ? "designElectronics " : "ProtoVirtuo ") + kAppVersion);
     if (!uid.empty()) j.set("uid", uid);
     j.set("title", title);
+    if (multiView && !legacyV3) j.set("multi_view", true);
     if (!author.empty()) j.set("author", author);
     if (!notesText.empty()) j.set(legacyV3 ? "notes" : "project_notes", notesText);
     if (timestamp) {
@@ -1242,7 +1253,7 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
     if (native) {
         if (!fields(j, "", Json::String, {"title", "author", "project_notes", "app", "saved", "autosaveOf"}) ||
             !fields(j, "", Json::Object, {"rules", "github"}) ||
-            !fields(j, "", Json::Bool, {"autosaveDirty"}) ||
+            !fields(j, "", Json::Bool, {"autosaveDirty", "multi_view"}) ||
             !fields(j["github"], "/github", Json::String, {"repo", "path", "branch"})) return false;
     }
     auto validUid = [](const Json& uid) {
@@ -1258,6 +1269,7 @@ bool Document::fromJson(const Json& j, std::string* err, pv::ValidationReport* r
     d.git.path = j["github"]["path"].str();
     d.git.branch = j["github"]["branch"].str();
     d.title = j["title"].str("Untitled");
+    d.multiView = native && j["multi_view"].boolean();
     d.author = j["author"].str();
     d.notesText = j[native ? "project_notes" : "notes"].str();
     const Json& rj = j["rules"];
@@ -1816,7 +1828,8 @@ int Connectivity::node(int partId, int pin) const {
 }
 
 void Connectivity::build(const Document& doc, Semantics semantics) {
-    const bool native = semantics == Semantics::Native;
+    breadboardOnly_ = semantics == Semantics::Breadboard;
+    const bool native = semantics == Semantics::Native || breadboardOnly_;
     const bool old = semantics == Semantics::Legacy087;
     // One extraction, one source of truth. The shared graph owns the historical node
     // numbering, the spatial contact/proximity rules, the per-view and global
@@ -1833,6 +1846,7 @@ void Connectivity::build(const Document& doc, Semantics semantics) {
     // skipping them keeps every connectivity rebuild cheap. Export, assembly boundary
     // analysis and tests request them explicitly through the extractor.
     graphRules.diagnostics = false;
+    graphRules.breadboardOnly = breadboardOnly_;
     const pv::ConductiveGraph graph = pv::extractConductiveGraph(doc, graphSemantics, graphRules);
 
     partNodes_.clear();
@@ -1866,6 +1880,7 @@ void Connectivity::build(const Document& doc, Semantics semantics) {
         }
     }
     for (auto& w : doc.wires) {
+        if (breadboardOnly_ && w.view != BB) continue;
         int wn = wireNode_[w.id];
         const int root = globalRoot_[(size_t)wn];
         auto it = rootToNet.find(root);

@@ -388,6 +388,10 @@ public:
     void toggleSim();
     void restartSimulation();
     void openSimulationDetails();
+    void openInstrument(int pid);
+    void openSupply(int pid);
+    void openGenerator(int pid);
+    void openScope(int pid);
     void setView(int v);
     void setLanguage(const std::string& code);
     void handleShortcuts();

@@ -67,6 +67,10 @@ struct PartInst {
     std::string pinAddress(int pin) const;
     std::string schematicLabel() const;
     bool inView(int v) const { return def && def->inView(v); }
+    // The rear socket sits above the circuit. Only the tip can touch a pin
+    // below it. Both ends accept explicitly attached wires.
+    bool benchInstrument() const { return type == "utp1306" || type == "tbs1052b" || type == "sdg1032x"; }
+    bool raisedSocket(int v, int pin) const { return v == BB && pin == 1 && type == "test_probe"; }
     Vec2 pinPos(int pin, int view) const { return place[view].apply(def->pins[pin].pos[view]); }
     Rect worldBounds(int view) const { return place[view].applyRect(def->bounds[view]); }
 };
@@ -162,6 +166,9 @@ public:
     std::string title = "Untitled";
     std::string author;
     std::string notesText;   // free-form project notes
+    // Opt in to the shared logical netlist and schematic/PCB editors per project.
+    // The default keeps all stored views but uses only breadboard conductors.
+    bool multiView = false;
     int nextId = 1;
     std::vector<PartInst> parts;
     std::vector<Wire> wires;
@@ -309,7 +316,10 @@ struct RoutingStatus {
 
 class Connectivity {
 public:
-    enum class Semantics { Native, Legacy090, Legacy087 };
+    enum class Semantics { Native, Legacy090, Legacy087, Breadboard };
+    // Routing and format migration explicitly use the full logical graph via build().
+    void buildForProject(const Document& doc) { build(doc, doc.multiView ? Semantics::Native : Semantics::Breadboard); }
+    bool breadboardOnly() const { return breadboardOnly_; }
     void build(const Document& doc, Semantics semantics = Semantics::Native);
     // Compare canonical roots including pure-wire conductors in every view.
     bool samePartition(const Connectivity& other) const;
@@ -345,6 +355,7 @@ public:
     std::vector<RatLine> ratsnest(const Document& doc, int view, RoutingStatus* status = nullptr) const;
 
 private:
+    bool breadboardOnly_ = false;
     int numNets_ = 0;
     std::unordered_map<int, std::pair<int, int>> partNodes_; // part id -> (first node index, pin count)
     std::unordered_map<int, int> wireNode_;       // wire id -> node index
@@ -359,6 +370,7 @@ private:
     int node(int partId, int pin) const;
 };
 
+bool wouldResizeConnectedBreadboard(const Document& doc, const PartInst& part, const Props& changes);
 std::string readTextFile(const std::string& path, bool* ok = nullptr);
 bool writeTextFile(const std::string& path, const std::string& data);
 std::string fileBaseName(const std::string& path);

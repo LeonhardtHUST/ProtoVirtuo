@@ -14,7 +14,7 @@ constexpr std::array<Row, 4> trusted{{
     {"mini", "mini.pvtemplate", "mini"},
     {"half-plus", "half-plus.pvtemplate", "half+"},
     {"full-plus", "full-plus.pvtemplate", "full+"},
-    {"hust-eic-lesson", "hust-eic-lesson.pvtemplate", "HUST EIC Lesson"},
+    {"syb-500", "syb-500.pvtemplate", "SYB-500"},
 }};
 
 bool parse(std::string_view bytes, Json& doc, ResourceIssues& issues, const std::string& path) {

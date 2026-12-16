@@ -231,6 +231,22 @@ void piLed(Document& d) {
                        "Select the Pi and edit \"Pin outputs\" (e.g. GPIO17=HIGH or GPIO18=PWM:20), then press Simulate. Pi GPIO pins are 3.3 V only."});
 }
 
+void benchDemo(Document& d) {
+    d.title = "Instrument bench";
+    d.notesText = "CH1 measures a 1 kHz sine. CH2 measures the 2 V supply through a test probe.";
+    place(d,"sdg1032x",{{"enable1","On"},{"wave1","Sine"},{"vpp1","4V"}},{0,0},{0,0},{});
+    place(d,"tbs1052b",{}, {2800,0},{2500,0},{});
+    place(d,"utp1306",{{"output","On"},{"voltage","2V"}},{5600,0},{5000,0},{});
+    place(d,"resistor",{{"resistance","1kΩ"}},{5400,1400},{5000,900},{});
+    place(d,"test_probe",{}, {5800,1400},{},{});
+    wire(d, BB, {{-700,0},{-700,900},{2100,900},{2100,0}}, YELLOW);
+    wire(d, BB, {{0,0},{0,500},{2800,500},{2800,0}}, BLACK);
+    wire(d, BB, {{2800,0},{2800,500},{5100,500},{5100,0}}, BLACK);
+    wire(d, BB, {{5100,0},{5100,1400},{5400,1400}}, BLACK);
+    wire(d, BB, {{6100,0},{6100,1400},{5800,1400}}, RED);
+    wire(d, BB, {{3500,0},{3500,750},{5800,750}}, rgba(21,157,192));
+}
+
 }  // namespace
 
 const std::vector<Example>& examples() {
@@ -242,6 +258,7 @@ const std::vector<Example>& examples() {
         {"555 LED blinker", blinker555},
         {"ESP32 blink", esp32Blink},
         {"Raspberry Pi LED", piLed},
+        {"Instrument bench", benchDemo},
     };
     return ex;
 }

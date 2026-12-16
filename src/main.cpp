@@ -118,21 +118,21 @@ void partDataTests(int& failures) {
     auto problems = checkPartData();
     for (size_t i = 0; i < problems.size() && i < 40; i++) printf("    %s\n", problems[i].c_str());
     check(problems.empty(), "every data part fits its packages, with no overlapping pads", failures);
-    {   // the lesson breadboard's holes sit on the 0.1" grid, so a part dropped on the
+    {   // SYB-500 holes sit on the 0.1" grid, so a part dropped on the
         // grid always lands in a hole (a half-pitch offset here breaks every IC)
-        PartDefPtr bb = getPartDef("breadboard", {{"size", "HUST EIC Lesson"}});
+        PartDefPtr bb = getPartDef("breadboard", {{"size", "SYB-500"}});
         PartDefPtr ic = getPartDef("74hc00", {});
         int offGrid = 0, inHole = 0;
         for (auto& pin : bb->pins) {
             float gx = pin.pos[BB].x / 100.f, gy = pin.pos[BB].y / 100.f;
             if (std::fabs(gx - std::round(gx)) > 1e-3f || std::fabs(gy - std::round(gy)) > 1e-3f) offGrid++;
         }
-        for (auto& pin : ic->pins) {  // DIP dropped at (300, 700) straddles the channel
-            Vec2 at{300 + pin.pos[BB].x, 700 + pin.pos[BB].y};
+        for (auto& pin : ic->pins) {  // DIP rotated 90 degrees straddles the vertical channel
+            Vec2 at{700 - pin.pos[BB].y, 300 + pin.pos[BB].x};
             for (auto& hole : bb->pins)
                 if (dist(hole.pos[BB], at) < 1) { inHole++; break; }
         }
-        printf("  lesson breadboard: %d holes off grid, %d/%d IC legs in holes\n", offGrid, inHole, (int)ic->pins.size());
+        printf("  SYB-500: %d holes off grid, %d/%d IC legs in holes\n", offGrid, inHole, (int)ic->pins.size());
         check(offGrid == 0 && inHole == (int)ic->pins.size(), "IC legs land in the breadboard holes", failures);
         std::set<std::string> names;
         bool completeNames = true;
@@ -141,9 +141,9 @@ void partDataTests(int& failures) {
             completeNames = completeNames && hole.name == hole.id;
         }
         check(completeNames && names.size() == bb->pins.size(),
-              "lesson breadboard hole labels include unique tile prefixes", failures);
+              "SYB-500 hole labels include unique tile prefixes", failures);
         TB isolated;
-        int breadboard = isolated.add("breadboard", {{"size", "HUST EIC Lesson"}});
+        int breadboard = isolated.add("breadboard", {{"size", "SYB-500"}});
         Connectivity conn;
         conn.build(isolated.d);
         std::set<int> fieldNets, railNets;
@@ -161,6 +161,27 @@ void partDataTests(int& failures) {
         }
         check(topology && fieldNets.size() == 4 && railNets.size() == 4,
               "tile-prefixed holes retain isolated tiles, five-hole columns and segmented rails", failures);
+        auto aligned = [&](const std::string& id, float x, float y) {
+            const int index = bb->pinIndex(id);
+            return index >= 0 && dist(bb->pins[index].pos[BB], {x, y}) < .01f;
+        };
+        check(aligned("1u1", -200, 0) && aligned("1j1", 0, 0) && aligned("1f1", 400, 0) &&
+              aligned("1e1", 700, 0) && aligned("1l1", 1300, 0) && aligned("2j1", 1800, 0) &&
+              aligned("1u5", -200, 400) && aligned("1u6", -200, 600) &&
+              aligned("4l50", 6700, 5800) && aligned("4a60", 6500, 5900),
+              "SYB-500 side rails align at row 1 and skip each sixth row", failures);
+        std::set<int> terminals;
+        bool separate = true;
+        for (int i = 1; i <= 4; ++i) {
+            const auto prefix = "P" + std::to_string(i) + "_";
+            const auto first = isolated.net(conn, breadboard, prefix + "1");
+            separate = separate && first == isolated.net(conn, breadboard, prefix + "25");
+            terminals.insert(first);
+        }
+        for (auto clamp : {"J1R", "J1B", "J2R", "J2B"}) terminals.insert(isolated.net(conn, breadboard, clamp));
+        check(separate && terminals.size() == 8 && !terminals.count(-1) && conn.numNets() == 512 &&
+              bb->pins.size() == 2904 && bb->buses.size() == 508,
+              "SYB-500 distribution strip has four 25-hole buses and no prewired clamps", failures);
         const PartInst* tiled = isolated.d.part(breadboard);
         // `serialize()` stamps the current second into "saved"; comparing two full dumps across a
         // second boundary would fail for reasons unrelated to the display-only pin addresses.
@@ -176,6 +197,11 @@ void partDataTests(int& failures) {
             return text;
         };
         std::string stored = stableText(isolated.d);
+        Document blankReload;
+        check(blankReload.deserialize(isolated.d.serialize(true), nullptr) && blankReload.part(breadboard) &&
+              blankReload.part(breadboard)->def->pins.size() == bb->pins.size() &&
+              blankReload.part(breadboard)->def->buses == bb->buses,
+              "SYB-500 connections survive project save and reload", failures);
         bool addresses = true;
         std::set<std::string> displayed;
         for (size_t index = 0; index < bb->pins.size(); ++index) displayed.insert(tiled->pinAddress((int)index));
@@ -1468,6 +1494,7 @@ void schematicWorkflowTests(int& failures) {
     printf("Schematic keyboard workflow\n");
     App app;
     app.scratchSession = true;
+    app.doc.multiView = true;
     app.view = SCH;
     app.binds = defaultBindings();
     app.ui.g = &app.g;
@@ -1782,7 +1809,7 @@ static double spiceSI(std::string s) {
 static int spiceCli(int argc, char** argv, int at) {
     if(at+1>=argc) { std::fprintf(stderr,"--spice-run requires a project file (.pvt or .dez)\\n"); return 2; }
     Document d; std::string err; if(!d.deserialize(readTextFile(argv[at+1]),&err)){ std::fprintf(stderr,"cannot read %s: %s\\n",argv[at+1],err.c_str()); return 2; }
-    Connectivity c; c.build(d); SpiceOptions o; std::string outPath;
+    Connectivity c; c.buildForProject(d); SpiceOptions o; std::string outPath;
     for(int i=at+2;i<argc;i++){ std::string a=argv[i]; if(a=="--tran"&&i+2<argc){o.analysis=SpiceOptions::TRAN;o.tstep=spiceSI(argv[++i]);o.tstop=spiceSI(argv[++i]);} else if(a=="--ac"&&i+3<argc){o.analysis=SpiceOptions::AC;o.fstart=spiceSI(argv[++i]);o.fstop=spiceSI(argv[++i]);o.pointsPerDecade=std::atoi(argv[++i]); if(o.pointsPerDecade<1){std::fprintf(stderr,"--ac pointsPerDecade must be positive\n");return 2;}} else if(a=="--source"&&i+1<argc)o.dcSource=argv[++i]; else if(a=="--dc"&&i+4<argc){o.analysis=SpiceOptions::DC;o.dcSource=argv[++i];o.dcStart=spiceSI(argv[++i]);o.dcStop=spiceSI(argv[++i]);o.dcStep=spiceSI(argv[++i]);} else if(a=="--out"&&i+1<argc) outPath=argv[++i]; else {std::fprintf(stderr,"unknown or incomplete SPICE option: %s\n",a.c_str());return 2;} }
     std::string why; if(!ngspiceAvailable(&why)){ std::fprintf(stderr,"SPICE unavailable: %s\\nInstall ngspice or set DE_NGSPICE_LIB.\\n",why.c_str()); return 3; }
     AnalysisResult r; if(!runSpiceAnalysis(d,c,o,r)){ std::fprintf(stderr,"SPICE failed: %s\\n%s",r.error.c_str(),r.log.c_str()); return 4; }
@@ -2089,7 +2116,17 @@ int selftest() {
         const char* tmp = SDL_GetPrefPath("ProtoVirtuo", "selftest");
         std::string zip = std::string(tmp ? tmp : "") + "gerber_test.zip";
         std::string msg;
-        check(exportGerberZip(d, c, zip, &msg), "Gerber zip export", failures);
+        if (d.title == "Instrument bench") {
+            App app;
+            app.doc = d2;
+            app.setPartProp(3, "voltage", "3V");
+            app.setPartProp(1, "wave1", "Square");
+            Document edited;
+            bool saved = edited.deserialize(app.doc.serialize(true), &err);
+            check(saved && edited.part(3) && edited.part(3)->prop("voltage") == "3V" &&
+                  edited.part(1) && edited.part(1)->prop("wave1") == "Square",
+                  "instrument controls survive loading, editing and saving again", failures);
+        } else check(exportGerberZip(d, c, zip, &msg), "Gerber zip export", failures);
     }
     // Features keep their tests next to the code (nets.cpp, bbrouter.cpp, returnpath.cpp).
     {
@@ -2587,6 +2624,7 @@ void inlineAnnoTests(int& failures) {
     app.ui.g = &app.g;
     app.ui.in = &app.in;
     app.ui.s = 1;
+    app.doc.multiView = true;
     app.view = SCH;
     app.cam[SCH].zoom = 1;
     app.cam[SCH].pan = {0, 0};
@@ -2839,8 +2877,75 @@ void textModeTests(int& failures) {
           "a text box never shrinks below its minimum size", failures);
 }
 
+void testProbeTests(int& failures) {
+    App app;
+    app.view = BB;
+    app.ui.s = app.cam[BB].zoom = 1;
+    app.cam[BB].valid = true;
+    app.autoTidy = false;
+    const int battery = app.doc.addPart("battery", {}, {1125, 1325}).id;
+    const int meter = app.doc.addPart("multimeter", {}, {4000, 3000}).id;
+    const Vec2 positive = app.doc.part(battery)->pinPos(1, BB);
+    auto menu = app.contextMenu(app.hitTest(app.toScreen(positive)));
+    auto attach = std::find_if(menu.begin(), menu.end(), [](const MenuItem& i) { return i.label == tr("ctx.attach_probe"); });
+    if (!check(attach != menu.end(), "pin menu offers a test probe", failures)) return;
+    attach->action();
+    if (!check(app.doc.parts.back().type == "test_probe", "pin menu creates a probe", failures)) return;
+    const int probe = app.doc.parts.back().id;
+    app.rotateSelection(1);
+    check(dist(app.doc.part(probe)->pinPos(0, BB), positive) < .01f, "probe pivots about its off-grid tip", failures);
+    app.pressHit = app.hitTest(app.toScreen(app.doc.part(probe)->pinPos(1, BB)));
+    app.in.mouse = app.toScreen(app.doc.part(meter)->pinPos(1, BB));
+    app.startDrag();
+    if (!check(app.drag == DRAG_WIRE_NEW && app.doc.wires.back().ends[0].part == probe &&
+               app.doc.wires.back().ends[0].pin == 1, "a wire starts at LEAD", failures)) return;
+    app.wireTargetPart = meter;
+    app.wireTargetPin = 1;
+    app.finishPointer();
+    app.undo();
+    check(app.doc.wires.empty() && app.doc.part(probe), "undo lead wire preserves the test probe", failures);
+    app.redo();
+    app.selParts = {battery};
+    auto attached = [&]() {
+        const auto* tp = app.doc.part(probe);
+        return tp && !app.doc.wires.empty() &&
+               dist(tp->pinPos(0, BB), app.doc.part(battery)->pinPos(1, BB)) < .01f &&
+               dist(tp->pinPos(1, BB), app.doc.wires.front().pts.front()) < .01f;
+    };
+    app.rotateSelection(1);
+    check(attached(), "rotating the host carries the probe and its wire", failures);
+    app.flipSelection();
+    check(attached(), "flipping the host carries the probe and its wire", failures);
+    app.flipSelectionVertical();
+    check(attached(), "vertical host flip preserves the probe attachment", failures);
+    const Vec2 socket = app.doc.part(probe)->pinPos(1, BB);
+    Wire ground;
+    ground.id = app.doc.newId();
+    ground.ends[0] = {meter, 0};
+    ground.ends[1] = {battery, 0};
+    ground.pts.resize(2);
+    app.doc.wires.push_back(ground);
+    app.doc.syncWireEnds();
+    const int underneath = app.doc.addPart("header_male", {}, socket).id;
+    Document saved;
+    std::string err;
+    if (!check(saved.deserialize(app.doc.serialize(), &err), "test probe survives save and reload", failures)) return;
+    Connectivity c;
+    c.buildForProject(saved);
+    const int supply = c.netOf(battery, 1);
+    check(supply >= 0 && supply == c.netOf(meter, 1) && supply != c.netOf(underneath, 0),
+          "probe tip and lead conduct without shorting the pin under the socket", failures);
+    auto sim = simulate(saved, c, {}, .05);
+    check(std::fabs(std::atof(sim.meterText[meter].c_str()) - 9) < .05, "meter measures 9 V via the probe", failures);
+    saved.part(probe)->place[BB].pos += Vec2(0, 200);
+    saved.syncWireEnds();
+    c.buildForProject(saved);
+    check(c.netOf(battery, 1) != c.netOf(meter, 1), "lifting the probe opens the circuit", failures);
+}
+
 // ---- pointer hit priority, left/middle button semantics, the red "unconnected" dot ----
 void hitTests(int& failures) {
+    testProbeTests(failures);
     printf("Pointer hit priority\n");
     App app;
     app.ui.s = 1.f;
@@ -4045,6 +4150,8 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
     if (g_loadExample >= 0 && g_loadExample < (int)examples().size()) {
         g_app->doc.clear();
         examples()[(size_t)g_loadExample].build(g_app->doc);
+        g_app->startScreen = false;
+        for (auto& c : g_app->cam) c.valid = false;
         g_app->doc.syncWireEnds();
         g_app->doc.touch();
         g_app->savedRevision = g_app->doc.revision;
@@ -4056,7 +4163,10 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
 #endif
     // start view / simulation (web links: #view=pcb&sim=1)
     if (g_shot.out.empty()) {
-        if (g_shot.view >= 0) g_app->view = g_shot.view;
+        if (g_shot.view >= 0) {
+            if (g_shot.view != BB) g_app->doc.multiView = true;  // explicit --view / deep link
+            g_app->view = g_shot.view;
+        }
         if (g_shot.sim) g_app->simOn = true;
     }
     if (!g_shot.out.empty()) {
@@ -4071,11 +4181,17 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
             g_app->savedRevision = g_app->doc.revision;
             for (auto& c : g_app->cam) c.valid = false;
         }
-        if (g_shot.view >= 0) g_app->view = g_shot.view;
+        if (g_shot.view >= 0) {
+            if (g_shot.view != BB) g_app->doc.multiView = true;  // explicit --view / deep link
+            g_app->view = g_shot.view;
+        }
         if (g_shot.route) { g_app->ensureConn(); autoroute(g_app->doc, g_app->conn, true); g_app->doc.touch(); }
         if (g_shot.tidy) { for (int v = 0; v < NUM_VIEWS; v++) tidyWires(g_app->doc, v); g_app->doc.syncWireEnds(); g_app->doc.touch(); }
         if (g_shot.sim) g_app->simOn = true;
-        if (g_shot.select >= 0 && g_shot.select < (int)g_app->doc.parts.size()) g_app->selParts = {g_app->doc.parts[(size_t)g_shot.select].id};
+        if (g_shot.select >= 0 && g_shot.select < (int)g_app->doc.parts.size()) {
+            g_app->selParts = {g_app->doc.parts[(size_t)g_shot.select].id};
+            if (g_shot.sheet == "instrument") g_app->openInstrument(*g_app->selParts.begin());
+        }
         // Screenshot hooks for the net management and return-path features.
         if (g_shot.rightTab >= 0) g_app->rightTab = g_shot.rightTab;
         if (g_shot.bbRoute) g_app->runBreadboardAutoroute();

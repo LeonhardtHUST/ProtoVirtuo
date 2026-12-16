@@ -48,6 +48,9 @@ struct SimResult {
     std::map<int, float> brightness;          // LED part id -> 0..1 (above 1 = overdriven)
     std::map<int, uint32_t> glow;             // RGB LED part id -> mixed colour
     std::map<int, std::vector<float>> segments;  // 7-segment / RGB part id -> per-LED brightness
+    // DC-coupled scope samples in volts and horizontal position (0..1 of the screen).
+    std::map<int, std::array<std::vector<float>,2>> scope;
+    std::map<int, std::vector<float>> scopeX;
     std::map<int, std::string> meterText;     // multimeter display
     std::map<int, float> activity;            // motor/buzzer/relay part id -> 0..1
     std::set<int> damaged;                    // parts beyond their ratings (smoke!)
@@ -79,9 +82,13 @@ public:
     Simulator(const Simulator&) = delete;
     Simulator& operator=(const Simulator&) = delete;
     void reset();
+    enum class Acquisition { Run, Stop, Single };
+    void acquire(int partId, Acquisition mode);
+    Acquisition acquisition(int partId) const;
+    void forceTrigger(int partId);
     void serialInput(int partId, const std::string& text);  // type into a board's Serial port
     // Advance the circuit by `seconds` of simulated time (1 ms steps, capped per call).
-    SimResult step(const Document& doc, const Connectivity& conn, const std::set<int>& pressedButtons, double seconds);
+    SimResult step(const Document& doc, const Connectivity& conn, const std::set<int>& pressedButtons, double seconds, bool live = false);
     double time = 0;
 
 private:

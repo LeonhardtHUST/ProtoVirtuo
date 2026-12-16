@@ -116,7 +116,7 @@ void App::drawAIPanel(Rect r) {
         if (doc.revision != specRev && specDueAt == 0) specDueAt = now + 350;  // settle after an edit
         if (specDueAt && now >= specDueAt) {
             Connectivity conn;
-            conn.build(doc);
+            conn.buildForProject(doc);
             specRes = checkSpecs(doc, conn);
             specRev = doc.revision;
             specDueAt = 0;

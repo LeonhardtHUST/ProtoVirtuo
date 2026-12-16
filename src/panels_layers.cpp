@@ -591,7 +591,7 @@ void App::drawLayers(Rect r) {
         }
         if (unrouted.count(p->id)) badge(rgba(235, 140, 30), trf("layers.unrouted", {viewLabel(view)}));
         if (p->def->sim.empty() && !p->def->isBreadboard && !p->def->isBoard && p->def->netProp.empty() && p->type != "via" && p->type != "hole" &&
-            p->type.rfind("header", 0) != 0)
+            p->type.rfind("header", 0) != 0 && p->type != "test_probe")
             badge(th.textDim, tr("layers.not_simulated"), true);
         // label + value, clipped to the space left
         float tw = bx - tx;

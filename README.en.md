@@ -8,7 +8,8 @@
 
 > The product display name, repository path and GitHub Pages URL are now **ProtoVirtuo** (`https://LeonhardtHUST.github.io/ProtoVirtuo/`). Release assets use the **ProtoVirtuo-*** filenames; older `designElectronics-*` releases remain as history and the code keeps legacy `.dez`/format compatibility. See [docs/BRAND_RENAME.md](docs/BRAND_RENAME.md) for the migration record.
 
-- **Breadboard → schematic → PCB.** All three views stay linked, and you can export Gerber files ready for any PCB fab.
+- **Physical wiring by default.** New projects start on the SYB-500. Enable schematic and PCB views from the View menu to share connections across views.
+- **Instrument bench.** Open File → Examples → Instrument bench and start simulation. Double-click the TBS1052B, SDG1032X or UTP1306 to operate its front panel. Right-click a pin to attach a probe and wire its LEAD socket to an input.
 - **Live simulation.** 555s blink, LEDs glow and meters read volts. Arduino and ESP32 sketches run line by line.
 - **Free, offline, no account.** A design is one `.dez` file you can share anywhere. MIT licensed.
 
@@ -124,7 +125,7 @@ Built in C++17 with **SDL3** and SDL3_ttf. No other dependencies.
 | Area | What you get |
 | --- | --- |
 | **Three linked views** | Breadboard, Schematic and PCB. Each part has a position in every view; a connection made in any view shows up in the others as a dashed *ratsnest* line until you wire it there too. |
-| **Breadboard** | Half+, full+ and mini breadboards with real bus strips and power rails, plus the **HUST EIC Lesson** carrier: four SYB-120 style 700-point tiles on one plate, each with a 60×10 field split by the central channel and a 3-4-3 segmented power row along both long edges. Part legs snap into holes; holes in use light up green. Moving a breadboard carries the parts plugged into it. |
+| **Breadboard** | Half+, full+ and mini breadboards with real bus strips and power rails, plus the [**SYB-500**](docs/SYB-500.md) with four vertical tiles, 15/20/15 side rails, four independent 25-hole distribution buses and four spring clips. Part legs snap into holes; holes in use light up green. Moving a breadboard carries the parts plugged into it. |
 | **Wiring** | Drag from any pin or hole to draw a wire. Drag a wire to bend it; double-click a bend point to remove it. Wire ends show green (connected) or red (loose). Wire colours on the breadboard; junction dots in the schematic. Click a ratsnest line to turn it into a wire or trace. New wires are laid out as **tidy right-angle runs** around the parts, and re-route when you move a part; **Routing ▸ Tidy Wires** (T) tidies a whole design. |
 | **PCB** | Board outline with size in mm, single or double-sided, two copper layers, vias and mounting holes. A grid A* **autorouter** with right-angle traces, clearances and vias. **DRC** checks clearance, parts off the board and overlapping footprints. |
 | **Simulator** | Real-time transient simulation (1 ms steps). Capacitors charge, 555 timers blink LEDs, logic gates, flip-flops, counters (4017, 74HC393) and shift registers (74HC595) clock, op-amps amplify, comparators switch, regulators regulate, relays click, 7-segment displays light up. Multimeters read volts/amps, pushbuttons respond to presses. Overloaded parts *smoke*, with an explanation. Dev boards (Raspberry Pi, ESP32, Pico, Arduino…) supply their power rails and run the Arduino sketch you give them (see *Program boards*) or drive pins you configure (`GPIO2=BLINK:500`, `D9=PWM:30`). Raspberry Pi Linux/Python programs aren't simulated yet. |

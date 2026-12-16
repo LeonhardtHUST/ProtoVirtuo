@@ -173,7 +173,7 @@ Navigation shared by every scenario:
 | Action | Point |
 | --- | --- |
 | Top bar **View** menu | `(199, 25)` |
-| View menu → **Settings…** (last item) | `(276, 511)` |
+| View menu → **Settings…** (last item) | `(276, 545)` |
 | Settings sheet → **Resources & assemblies…** | `(640, 151)` |
 | Canvas centre (fitted example part) → selects the part | `(475, 390)` |
 
@@ -298,7 +298,7 @@ suite's lease.
 All of it is real XTEST input plus the product's own lines and files; nothing is
 asserted from a file the test wrote itself.
 
-1. Boot → **View** `(199,25)` → **Settings…** `(276,511)` → **Resources &
+1. Boot → **View** `(199,25)` → **Settings…** `(276,545)` → **Resources &
    assemblies…** `(640,151)`; wait for `session ready=1 builtins=4`.
 2. The kind selector opens on **Templates**; click the first row `(250,218)`
    (the builtin `full-plus`) and wait for `select ref=template:full-plus@…`.

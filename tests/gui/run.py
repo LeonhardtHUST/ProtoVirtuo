@@ -131,7 +131,7 @@ ISOLATED_DIRS = {
 # evidence viewport with a real X resize, then all interaction coordinates are
 # window points in that viewport (UI scale s = 1 at 96 dpi, default font size).
 VIEW_MENU = (199, 25)          # top bar "View" button
-SETTINGS_ITEM = (276, 511)     # View -> "Settings…" (last item of that menu)
+SETTINGS_ITEM = (276, 545)     # View -> "Settings…" (last item of that menu)
 RESOURCES_ENTRY = (640, 151)   # Settings sheet -> "Resources & assemblies…"
 SETTINGS_FONT_COMBO = (763, 224)   # Settings sheet -> "Interface font size" combo
 SETTINGS_FONT_18 = (753, 371)      # the "18" row of that combo (12/14/16/18/20)

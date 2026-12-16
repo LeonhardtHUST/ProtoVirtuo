@@ -96,7 +96,7 @@ struct TB {
         const PartInst* p = doc.part(part);
         return p && p->def ? pv::electricalPinIndex(*p->def, token) : -1;
     }
-    void wire(int a, const std::string& pa, int b, const std::string& pb) {
+    void wire(int a, const std::string& pa, int b, const std::string& pb, int view = SCH) {
         const PartInst* pa_inst = doc.part(a);
         const PartInst* pb_inst = doc.part(b);
         const int ia = pin(a, pa), ib = pin(b, pb);
@@ -108,10 +108,10 @@ struct TB {
         }
         Wire w;
         w.id = doc.newId();
-        w.view = SCH;
+        w.view = view;
         w.ends[0] = {a, ia};
         w.ends[1] = {b, ib};
-        w.pts = {pa_inst->pinPos(ia, SCH), pb_inst->pinPos(ib, SCH)};
+        w.pts = {pa_inst->pinPos(ia, view), pb_inst->pinPos(ib, view)};
         doc.wires.push_back(w);
     }
     int net(const Connectivity& conn, int part, const std::string& token) const {
@@ -1102,6 +1102,164 @@ void multiIslandExport() {
 }
 
 // ---------------------------------------------------------------------------
+// Bench instruments in a physical project
+// ---------------------------------------------------------------------------
+void benchInstruments() {
+    section("UTP1306 current limiting and voltage regulation");
+    for (int ohms : {10, 100}) {
+        TB t;
+        const int supply = t.add("utp1306", {{"output", "On"}, {"voltage", "5V"}, {"limit", "100mA"}});
+        const int load = t.add("resistor", {{"resistance", std::to_string(ohms) + "Ω"}, {"power", "1W"}});
+        t.wire(supply, "plus", load, "pin0", BB);
+        t.wire(supply, "minus", load, "pin1", BB);
+        Connectivity c;
+        c.buildForProject(t.doc);
+        const int plus = t.net(c, load, "pin0"), minus = t.net(c, load, "pin1");
+        CHECK(plus >= 0 && minus >= 0 && plus != minus);
+        if (plus < 0 || minus < 0) continue;
+        const auto result = simulate(t.doc, c, {}, .002);
+        const double volts = result.netVoltage.at(plus) - result.netVoltage.at(minus);
+        std::printf("  %d ohm load: %.4f V, %.2f mA\n", ohms, volts, 1000 * volts / ohms);
+        CHECK(result.meterText.count(supply) && result.meterText.at(supply).rfind(ohms == 10 ? "CC" : "CV", 0) == 0);
+        if (ohms == 10) CHECK(std::fabs(volts / ohms - .100) < .001);
+        else CHECK(std::fabs(volts - 5) < .02);
+        t.doc.part(supply)->props["output"] = "Off";
+        t.doc.part(supply)->refresh();
+        const auto off = simulate(t.doc, c, {}, .002);
+        CHECK(off.meterText.count(supply) && off.meterText.at(supply) == "OFF");
+        CHECK(std::fabs(off.netVoltage.at(plus) - off.netVoltage.at(minus)) < .001);
+    }
+
+    section("UTP1306 protection monitors the regulated load and latches until OFF");
+    for (const bool overCurrent : {false,true}) {
+        TB t;
+        const int id = t.add("utp1306", {{"output","On"},{"voltage","5V"},{"limit","100mA"},
+            {"ovpEnable","On"},{"ovp","2V"},{"ocpEnable","On"},{"ocp","100mA"}});
+        const int r = t.add("resistor", {{"resistance","10Ω"}});
+        t.wire(id,"plus",r,"pin0",BB);
+        t.wire(id,"minus",r,"pin1",BB);
+        Connectivity c;
+        c.buildForProject(t.doc);
+        Simulator sim;
+        auto step = [&]() { return sim.step(t.doc,c,{},.002); };
+        // The voltage setpoint exceeds OVP, but the loaded output is 1 V.
+        // OCP equal to the current limit must not trip on numerical noise.
+        CHECK(step().meterText.at(id).rfind("CC",0) == 0);
+        auto set = [&](const std::string& key, const std::string& value) {
+            t.doc.part(id)->props[key] = value;
+            t.doc.part(id)->refresh();
+            t.doc.touch();
+        };
+        set(overCurrent ? "ocp" : "ovp",overCurrent ? "90mA" : "0.9V");
+        const auto trip = step();
+        const std::string code = overCurrent ? "-ER OCP-" : "-ER OVP-";
+        CHECK(trip.meterText.at(id) == code);
+        CHECK(!trip.warnings.empty());
+        CHECK(std::abs(trip.netVoltage.at(t.net(c,r,"pin0")) - trip.netVoltage.at(t.net(c,r,"pin1"))) < .001);
+        set(overCurrent ? "ocpEnable" : "ovpEnable","Off");
+        CHECK(step().meterText.at(id) == code);
+        set("output","Off");
+        CHECK(step().meterText.at(id) == "OFF");
+        set("output","On");
+        CHECK(step().meterText.at(id).rfind("CC",0) == 0);
+    }
+    {
+        TB t;
+        const int id = t.add("utp1306",{{"output","On"},{"voltage","5V"},{"ovpEnable","On"},{"ovp","4V"}});
+        Connectivity c;
+        c.buildForProject(t.doc);
+        CHECK(simulate(t.doc,c,{},.002).meterText.at(id) == "-ER OVP-");
+    }
+
+    section("SDG1032X output impedance and independent TBS1052B traces");
+    TB t;
+    const int generator = t.add("sdg1032x", {{"enable1","On"},{"enable2","On"},{"wave1", "Sine"}, {"hz1", "1kHz"}, {"vpp1", "2V"}, {"phase1", "0"},
+                                             {"wave2", "Square"}, {"hz2", "1kHz"}, {"vpp2", "2V"}, {"phase2", "0"}});
+    const int scope = t.add("tbs1052b");
+    const int load = t.add("resistor", {{"resistance", "50Ω"}});
+    for (const char* pin : {"gnd", "ch1", "ch2"}) t.wire(generator, pin, scope, pin, BB);
+    t.wire(generator, "ch1", load, "pin0", BB);
+    t.wire(generator, "gnd", load, "pin1", BB);
+    Document back;
+    std::string error;
+    CHECK(back.deserialize(t.doc.serialize(), &error));
+    if (!error.empty()) {
+        std::printf("  instrument reload: %s\n", error.c_str());
+        return;
+    }
+    Connectivity c;
+    c.buildForProject(back);
+    const auto result = simulate(back, c, {}, .002);
+    CHECK(result.scope.count(scope) == 1);
+    if (!result.scope.count(scope)) return;
+    const auto& sine = result.scope.at(scope)[0];
+    const auto& square = result.scope.at(scope)[1];
+    CHECK(sine.size() == square.size() && sine.size() >= 16);
+    if (sine.empty() || square.empty()) return;
+    const auto s = std::minmax_element(sine.begin(), sine.end());
+    const auto q = std::minmax_element(square.begin(), square.end());
+    std::printf("  %zu samples: CH1 %.4f to %.4f V, CH2 %.4f to %.4f V\n",
+                sine.size(), *s.first, *s.second, *q.first, *q.second);
+    // Only CH1 has a matched 50 ohm termination. CH2 sees the scope alone.
+    CHECK(std::fabs(*s.first + .5) < .03 && std::fabs(*s.second - .5) < .03);
+    CHECK(std::fabs(*q.first + 1) < .03 && std::fabs(*q.second - 1) < .03);
+    CHECK(std::count_if(sine.begin(), sine.end(), [](float v) { return std::fabs(v) < .35f; }) > (int)sine.size() / 4);
+    CHECK(std::count_if(square.begin(), square.end(), [](float v) { return std::fabs(v) < .7f; }) < (int)square.size() / 8);
+
+    // Arm a new acquisition, then ensure Stop freezes the screen without
+    // pausing the circuit. A level outside the input range must keep waiting.
+    Simulator sampler;
+    using Mode = Simulator::Acquisition;
+    auto* display = t.doc.part(scope);
+    display->props["level"] = "2V";
+    display->refresh();
+    sampler.acquire(scope, Mode::Single);
+    sampler.step(t.doc, c, {}, .003);
+    CHECK(sampler.acquisition(scope) == Mode::Single);
+    display->props["level"] = "0V";
+    display->props["slope"] = "Falling";
+    display->refresh();
+    auto captured = sampler.step(t.doc, c, {}, .003);
+    CHECK(sampler.acquisition(scope) == Mode::Stop);
+    auto frozen = sampler.step(t.doc, c, {}, .002);
+    CHECK(captured.time < frozen.time && captured.scope == frozen.scope);
+    CHECK(captured.scope.count(scope) && !captured.scope.at(scope)[0].empty());
+    if (captured.scope.count(scope)) {
+        const auto& y = captured.scope.at(scope)[0];
+        if (y.size()>12) CHECK(y[y.size()/2-5]>0 && y[y.size()/2+5]<0);
+    }
+    display->props["couple2"] = "GND";
+    display->refresh();
+    sampler.acquire(scope, Mode::Run);
+    auto grounded = sampler.step(t.doc, c, {}, .002);
+    CHECK(grounded.scope.count(scope) &&
+          std::all_of(grounded.scope.at(scope)[1].begin(),grounded.scope.at(scope)[1].end(),
+                      [](float value) { return value == 0; }));
+    display->props["couple2"] = "DC";
+    display->refresh();
+
+    // A custom waveform on CH2 only, then reject an out-of-range sample.
+    auto* source = t.doc.part(generator);
+    source->props["enable1"] = "Off";
+    source->props["wave2"] = "Arb";
+    source->props["arb2"] = "0,1,0,-0.25";
+    source->refresh();
+    c.buildForProject(t.doc);
+    const auto arb = simulate(t.doc, c, {}, .002);
+    CHECK(arb.scope.count(scope) && !arb.scope.at(scope)[1].empty());
+    if (arb.scope.count(scope) && !arb.scope.at(scope)[1].empty()) {
+        const auto& samples = arb.scope.at(scope)[1];
+        const auto range = std::minmax_element(samples.begin(), samples.end());
+        CHECK(std::fabs(*range.first + .25) < .03 && std::fabs(*range.second - 1) < .03);
+    }
+    source->props["arb2"] = "0,2,0";
+    source->refresh();
+    const auto invalid = simulate(t.doc, c, {}, .002);
+    CHECK(std::any_of(invalid.warnings.begin(), invalid.warnings.end(),
+                      [](const std::string& line) { return describe(line, "Arb"); }));
+}
+
+// ---------------------------------------------------------------------------
 // Existing behaviour that must not change
 // ---------------------------------------------------------------------------
 void legacyExportCompatibility() {
@@ -1169,6 +1327,7 @@ int main(int argc, char** argv) {
     fixedVariantExport();
     islandScoping();
     twoIslandSimulation();
+    benchInstruments();
     logicTruthTable();
     isolatedDynamics();
     rcParameterConsistency(scratch);

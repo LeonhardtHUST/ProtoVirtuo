@@ -9,6 +9,15 @@
 #include "logo.h"
 #include "partmodels.h"
 
+
+void App::openInstrument(int pid) {
+    const auto* p = doc.part(pid);
+    if (!p || readOnly) return;
+    if (p->type == "utp1306") openSupply(pid);
+    if (p->type == "sdg1032x") openGenerator(pid);
+    if (p->type == "tbs1052b") openScope(pid);
+}
+
 namespace {
 MenuItem item(const std::string& l, std::function<void()> a, const std::string& sc = "", bool enabled = true, bool checked = false) {
     MenuItem m;
@@ -19,10 +28,11 @@ MenuItem item(const std::string& l, std::function<void()> a, const std::string& 
     m.checked = checked;
     return m;
 }
-MenuItem sub(const std::string& l, std::vector<MenuItem> children) {
+MenuItem sub(const std::string& l, std::vector<MenuItem> children, bool enabled = true) {
     MenuItem m;
     m.label = l;
     m.children = std::move(children);
+    m.enabled = enabled;
     return m;
 }
 std::string lower(std::string s) {
@@ -70,7 +80,7 @@ std::vector<MenuItem> App::fileMenu() {
     std::vector<MenuItem> exp = {
         item(tr("export.video"), [this]() { videoView = view; openVideoSheet(); }),
         MenuItem::sep(),
-        item(tr("export.gerber"), [this]() { exportFile("gerber"); }),
+        item(tr("export.gerber"), [this]() { exportFile("gerber"); }, "", doc.multiView),
         item(tr("export.svg"), [this]() { exportFile("svg"); }),
         item(tr("export.png"), [this]() { exportFile("png"); }),
         MenuItem::sep(),
@@ -162,8 +172,14 @@ std::vector<MenuItem> App::viewMenu() {
     }
     return {
         item(tr("menu.view.breadboard"), [this]() { setView(BB); }, sc("1"), true, view == BB),
-        item(tr("menu.view.schematic"), [this]() { setView(SCH); }, sc("2"), true, view == SCH),
-        item(tr("menu.view.pcb"), [this]() { setView(PCB); }, sc("3"), true, view == PCB),
+        item(tr("menu.view.schematic"), [this]() { setView(SCH); }, sc("2"), doc.multiView, view == SCH),
+        item(tr("menu.view.pcb"), [this]() { setView(PCB); }, sc("3"), doc.multiView, view == PCB),
+        item(tr("menu.view.multi_view"), [this]() {
+            checkpoint();
+            doc.multiView = !doc.multiView;
+            changed();
+            ensureConn();
+        }, "", !readOnly, doc.multiView),
         MenuItem::sep(),
         item(tr("menu.view.zoom_in"), [this]() { zoomAt(1.25f, rCanvas.center()); }, "+"),
         item(tr("menu.view.zoom_out"), [this]() { zoomAt(0.8f, rCanvas.center()); }, "−"),
@@ -195,18 +211,18 @@ std::vector<MenuItem> App::routingMenu() {
         item(tr("menu.routing.tidy"), [this]() { tidyCommand(); }, "T"),
         item(tr("menu.routing.tidy_auto"), [this]() { autoTidy = !autoTidy; }, "", true, autoTidy),
         MenuItem::sep(),
-        item(tr("menu.routing.autoroute"), [this]() { setView(PCB); runAutoroute(); }),
+        item(tr("menu.routing.autoroute"), [this]() { setView(PCB); runAutoroute(); }, "", doc.multiView),
         item(tr("menu.routing.autowire_bb"), [this]() { runBreadboardAutoroute(); }, "", true, view == BB),
         item(tr("menu.routing.clear"), [this]() {
             checkpoint();
             doc.wires.erase(std::remove_if(doc.wires.begin(), doc.wires.end(), [](const Wire& w) { return w.view == PCB && w.autorouted; }), doc.wires.end());
             changed();
-        }),
-        item(tr("menu.routing.drc"), [this]() { setView(PCB); runDrc(); }),
+        }, "", doc.multiView),
+        item(tr("menu.routing.drc"), [this]() { setView(PCB); runDrc(); }, "", doc.multiView),
         MenuItem::sep(),
         sub(tr("menu.routing.active_layer"), {item(tr("menu.routing.layer.top"), [this]() { activeLayer = TOP; }, "", true, activeLayer == TOP),
-                                              item(tr("menu.routing.layer.bottom"), [this]() { activeLayer = BOTTOM; }, "", true, activeLayer == BOTTOM)}),
-        sub(tr("menu.routing.trace_width"), widths),
+                                              item(tr("menu.routing.layer.bottom"), [this]() { activeLayer = BOTTOM; }, "", true, activeLayer == BOTTOM)}, doc.multiView),
+        sub(tr("menu.routing.trace_width"), widths, doc.multiView),
     };
 }
 
@@ -265,13 +281,15 @@ void App::drawTopBar() {
     const char* shortKeys[] = {"tab.bread", "tab.schem", "view.pcb"};
     float rightW = compact ? 2 * h + 8 * s : 2 * h + 230 * s;
     float avail = r.r() - rightW - x - 8 * s;
-    float tabW = std::min(130 * s, avail / 3);
+    const int tabs = doc.multiView ? NUM_VIEWS : 1;
+    float tabW = std::min(130 * s, avail / tabs);
     bool useShort = tabW < 98 * s;
-    float tx = compact ? x + std::max(0.f, (avail - tabW * 3) / 2) : std::max(x + 12 * s, r.center().x - tabW * 1.5f);
-    if (!compact && tx + tabW * 3 > r.r() - rightW) tx = x + 12 * s;
-    Rect seg(tx - 3 * s, y - 2 * s, tabW * 3 + 6 * s, h + 4 * s);
+    float tx = compact ? x + std::max(0.f, (avail - tabW * tabs) / 2) : std::max(x + 12 * s, r.center().x - tabW * tabs / 2);
+    if (!compact && tx + tabW * tabs > r.r() - rightW) tx = x + 12 * s;
+    Rect seg(tx - 3 * s, y - 2 * s, tabW * tabs + 6 * s, h + 4 * s);
     g.fillRoundRect(seg, 9 * s, rgba(214, 214, 218));
-    for (int v = 0; v < 3; v++) {
+    if (!doc.multiView) ui.tooltip(seg, tr("toast.multi_view"));
+    for (int v = 0; v < tabs; v++) {
         Rect b(tx + tabW * v, y + 1 * s, tabW, h - 2 * s);
         bool selected = view == v;
         if (selected) g.fillRoundRect(b, 7 * s, rgba(255, 255, 255));
@@ -477,6 +495,11 @@ void App::drawInspector(Rect r) {
             g.text({x + 84 * s, y + 18 * s}, partTitle(*p->def), 16 * s, ui.th.text, 0);
             g.text({x + 84 * s, y + 42 * s}, p->label + "  ·  " + partCategory(*p->def), 12.5f * s, ui.th.textDim, 0);
             y += 82 * s;
+            if (p->benchInstrument() && !readOnly) {
+                if (ui.button("instrument-panel", Rect(x,y,w,rowH), tr("bench.panel"), BTN_PRIMARY))
+                    openInstrument(pid);
+                y += rowH + 6*s;
+            }
             float dh = ui.wrappedText(Rect(x, y, w, 0), partDesc(*p->def), ui.th.textDim, 12.5f * s);
             y += dh + 6 * s;
 
@@ -489,9 +512,10 @@ void App::drawInspector(Rect r) {
                 changed();
             }
             y += rowH + 2 * s;
-            Props merged = mergedProps(p->type, p->props);
+            Props merged = p->effectiveProps();
             PartDefPtr def = p->def;  // keep alive while editing
             for (auto& pd : def->propDefs) {
+                if (p->type=="utp1306" && p->prop("panelLock")=="On" && pd.key!="output" && pd.key!="panelLock") continue;
   // A resistor's value, band count, tolerance and temperature coefficient are
          // edited together in the colour code calculator below.
   if (p->type == "resistor" && (pd.key == "resistance" || pd.key == "bands" || pd.key == "tolerance" || pd.key == "tempco")) {
@@ -503,7 +527,7 @@ void App::drawInspector(Rect r) {
          }
                 label(propLabel(pd));
                 std::string val = merged[pd.key];
-                if (ui.comboField("prop" + std::to_string(pid) + pd.key, Rect(x + lw, y, w - lw, rowH - 4 * s), val, pd.options, editableProp(pd),
+                if (ui.comboField("prop" + std::to_string(pid) + pd.key, Rect(x + lw, y, w - lw, rowH - 4 * s), val, selectableOptions(*def, pd), editableProp(pd),
                                   [&pd](const std::string& v) { return optionLabel(pd, v); }))
                     setPartProp(pid, pd.key, val);
                 y += rowH + 2 * s;
@@ -1152,7 +1176,7 @@ void App::drawToolbar() {
                 std::vector<MenuItem> m = {
                     item(tr("tb.share.save_project"), [this]() { saveAs(); }),
                     MenuItem::sep(),
-                    item(tr("export.gerber"), [this]() { exportFile("gerber"); }),
+                    item(tr("export.gerber"), [this]() { exportFile("gerber"); }, "", doc.multiView),
                     item(tr("export.svg"), [this]() { exportFile("svg"); }),
                     item(tr("export.png"), [this]() { exportFile("png"); }),
                     item(tr("export.bom"), [this]() { exportFile("bom"); }),

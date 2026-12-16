@@ -124,6 +124,7 @@ void App::openVersionCopy(const std::string& text, const std::string& label) {
         std::string err;
         if (!d.deserialize(text, &err)) { ui.dialog(tr("dlg.version_open_failed"), {err}, {}); return; }
         doc = std::move(d);
+        resetCircuitUiState();
         doc.uid.clear();          // a copy is a new design with its own history
         doc.git = GitLink();
         doc.title += " (" + label + ")";

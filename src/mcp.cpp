@@ -290,7 +290,12 @@ private:
         }
         failIssue("PART_NOT_FOUND", "", "no part " + ref.dump() + " in the design (use get_design to list parts)");
     }
-    // Tiled carrier breadboards (the HUST EIC Lesson board) name their holes
+    static constexpr const char* sybPins =
+        "Tiles 1-4 from left to right. Rows 1-60 from top to bottom, e.g. 1j1. "
+        "Each row connects j-f and e-a separately. Side rails u (left) and l (right) "
+        "split at 1-15, 16-35 and 36-50. Top buses P1_1 to P4_25, upper left first, "
+        "then upper right, lower left and lower right. J1R, J1B, J2R and J2B are isolated clamps.";
+    // Tiled carrier breadboards name their holes
     // <tile><row><column>, e.g. 3j14, and their power rows 3u1 / 3l50.
     struct TiledHoles { int tiles = 0, cols = 0, rowPins = 0; };
     static TiledHoles tiledHoles(const std::vector<PinDef>& pins) {
@@ -327,6 +332,7 @@ private:
                 if (pin.id[0] == 'a') cols = std::max(cols, std::atoi(pin.id.c_str() + 1));
                 if (pin.id.rfind("tp", 0) == 0) rail = std::max(rail, std::atoi(pin.id.c_str() + 2));
             }
+            if (p.def->title == "SYB-500") failIssue("PIN_NOT_FOUND", "", sybPins);
             TiledHoles t = tiledHoles(pins);
             if (t.tiles)
                 failIssue("PIN_NOT_FOUND", "", "breadboard " + p.label + " has no hole '" + tok + "'. Hole ids are <tile><row><column>: 1a1…" +
@@ -341,6 +347,12 @@ private:
         std::string list;
         for (size_t i = 0; i < pins.size() && i < 60; i++) list += (i ? ", " : "") + pins[i].id;
         failIssue("PIN_NOT_FOUND", "", "part " + p.label + " has no pin '" + tok + "'. Pins: " + list + (pins.size() > 60 ? ", …" : ""));
+    }
+
+    Connectivity projectConn() const {
+        Connectivity c;
+        c.buildForProject(doc_);
+        return c;
     }
 
     Connectivity conn() const {
@@ -369,7 +381,7 @@ private:
     }
     // The specs checked against one simulation run: pass/FAIL, measured value, waveform.
     Json specsCheckedJson() const {
-        Connectivity c = conn();
+        Connectivity c = projectConn();
         const auto res = checkSpecs(doc_, c);
         Json arr = Json::array();
         int pass = 0;
@@ -738,14 +750,15 @@ Json Server::callImpl(const std::string& name, const Json& a) {
             x.set("key", pd.key);
             x.set("label", pd.label);
             Json o = Json::array();
-            for (auto& s : pd.options) o.push(s);
+            for (auto& s : selectableOptions(*d, pd)) o.push(s);
             if (o.size()) x.set("options", o);
             defs.push(x);
         }
         j.set("propertyDefinitions", defs);
         if (d->isBreadboard) {
             TiledHoles t = tiledHoles(d->pins);
-            if (t.tiles)
+            if (d->title == "SYB-500") j.set("pins", sybPins);
+            else if (t.tiles)
                 j.set("pins", "Hole ids are <tile><row><column>: 1a1…" + std::to_string(t.tiles) + "j" + std::to_string(t.cols) +
                                   " (a column's 5 holes above the channel and 5 below it are one net each, the two fields are separate); "
                                   "the segmented power rows are 1u1…" + std::to_string(t.tiles) + "u" + std::to_string(t.rowPins) +
@@ -1022,6 +1035,8 @@ Json Server::callImpl(const std::string& name, const Json& a) {
             wires.push(x);
         }
         j.set("wires", wires);
+        // The design and routing report includes stored logical connections
+        // even when simulation is scoped to the breadboard.
         j.set("nets", netsJson(c, false));
         Json st = Json::object();
         for (int v = 0; v < NUM_VIEWS; v++) {
@@ -1071,7 +1086,7 @@ Json Server::callImpl(const std::string& name, const Json& a) {
         const PartInst& p = *doc_.part(newId);
         Json j = partSummary(p);
         if (!p.def->isBreadboard) j.set("pins", pinList(*p.def));
-        if (p.def->sim.empty() && !p.def->isBreadboard && !p.def->isBoard)
+        if (p.def->sim.empty() && !p.def->isBreadboard && !p.def->isBoard && p.type != "test_probe")
             j.set("note", "No simulation model: pinout only.");
         return j;
     }
@@ -1085,6 +1100,8 @@ Json Server::callImpl(const std::string& name, const Json& a) {
         if (a.has("hidden_in"))
             for (const auto& v : a["hidden_in"].items()) hiddenViews.push_back(viewFromName(v.str()));
         const Props newProps = propsFromJson(a["properties"]);
+        if (wouldResizeConnectedBreadboard(doc_,p,newProps))
+            fail("Cannot resize a breadboard in use. Disconnect its wires, components, net labels and ports first.");
         const bool propsChanged = !newProps.empty();
         const bool hideChanged = a.has("hidden_in");
         const bool relabel = a.has("label");
@@ -1159,7 +1176,7 @@ Json Server::callImpl(const std::string& name, const Json& a) {
         // report where every pin landed and what it now connects to, so shorts are visible
         const PartInst& placed = *doc_.part(partId);
         const PartInst& board = *doc_.part(boardId);
-        Connectivity c = conn();
+        Connectivity c = projectConn();
         Json landed = Json::object();
         Json warnings = Json::array();
         for (size_t i = 0; i < pinCount; i++) {
@@ -1183,7 +1200,9 @@ Json Server::callImpl(const std::string& name, const Json& a) {
             }
             if (others.size()) x.set("connectedTo", others);
             landed.set(placed.def->pins[i].id, x);
-            if (where.size() > 2 && (where[0] == 't' || where[0] == 'b') && (where[1] == 'p' || where[1] == 'n'))
+            if (where.size() > 2 && (((where[0] == 't' || where[0] == 'b') && (where[1] == 'p' || where[1] == 'n')) ||
+                (where[0] >= '1' && where[0] <= '4' && (where[1] == 'u' || where[1] == 'l')) ||
+                (board.def->title == "SYB-500" && where[0] == 'P')))
                 warnings.push(partLabel + "." + placed.def->pins[i].id + " is on a power rail (" + where + ")");
             if (where == "not in a hole") warnings.push(partLabel + "." + placed.def->pins[i].id + " is off the breadboard");
         }
@@ -1210,7 +1229,8 @@ Json Server::callImpl(const std::string& name, const Json& a) {
         if (a["views"].isArray()) {
             for (auto& v : a["views"].items()) views.push_back(viewFromName(v.str()));
         } else {
-            views = {SCH, BB};
+            if (doc_.multiView) views.push_back(SCH);
+            views.push_back(BB);
         }
         const int paId = pa.id, pbId = pb.id;
         std::vector<int> wiredViews;
@@ -1221,7 +1241,7 @@ Json Server::callImpl(const std::string& name, const Json& a) {
         stage(pv::CommandKind::Connect, [&](Document& d) {
             for (int v : wiredViews) addWire(d, v, *d.part(paId), ia, *d.part(pbId), ib, color);
         });
-        Connectivity c = conn();
+        Connectivity c = std::find(wiredViews.begin(), wiredViews.end(), BB) != wiredViews.end() ? projectConn() : conn();
         const PartInst* A = doc_.part(paId);
         Json j = Json::object();
         j.set("connected", pinRefName({paId, ia}) + " ↔ " + pinRefName({pbId, ib}));
@@ -1237,7 +1257,7 @@ Json Server::callImpl(const std::string& name, const Json& a) {
         return j;
     }
     if (name == "simulate") {
-        Connectivity c = conn();
+        Connectivity c = projectConn();
         std::set<int> pressed;
         for (auto& b : a["pressed"].items()) pressed.insert(findPart(b).id);
         double secs = std::clamp(a["seconds"].num(0.5), 0.001, 30.0);
@@ -1280,6 +1300,29 @@ Json Server::callImpl(const std::string& name, const Json& a) {
         Json meters = Json::object();
         for (auto& kv : r.meterText) meters.set(label(kv.first), kv.second);
         if (meters.size()) j.set("meters", meters);
+        if (!r.scope.empty()) {
+            Json scopes = Json::object();
+            for (const auto& trace : r.scope) {
+                Json channels = Json::object();
+                for (int k=0;k<2;++k) {
+                    const auto& values = trace.second[k];
+                    if (values.empty()) continue;
+                    auto range = std::minmax_element(values.begin(), values.end());
+                    Json reading = Json::object();
+                    reading.set("minV", *range.first);
+                    reading.set("maxV", *range.second);
+                    reading.set("samples", (int)values.size());
+                    channels.set(k ? "CH2" : "CH1", reading);
+                }
+                scopes.set(label(trace.first), channels);
+            }
+            j.set("scopes", scopes);
+        }
+        if (!r.notes.empty()) {
+            Json notes = Json::array();
+            for (auto& note : r.notes) notes.push(note);
+            j.set("notes", notes);
+        }
         Json act = Json::object();
         for (auto& kv : r.activity) act.set(label(kv.first), std::round(kv.second * 100) / 100);
         if (act.size()) j.set("activity", act);
@@ -1319,7 +1362,7 @@ Json Server::callImpl(const std::string& name, const Json& a) {
     if (name == "measure") {
         // Over time, not one snapshot: this is what tells an agent whether an LED
         // blinks and how fast (ported from upstream's probes, see probe.h).
-        Connectivity c = conn();
+        Connectivity c = projectConn();
         std::vector<std::string> refs;
         for (auto& s : a["signals"].items()) {
             std::string err;
@@ -1373,7 +1416,7 @@ Json Server::callImpl(const std::string& name, const Json& a) {
         if (sp.signal.empty()) fail("give the signal to check, e.g. \"LED1\" or \"U1.OUT\"");
         if (sp.check != "no_damage") {
             std::string err;
-            Connectivity c = conn();
+            Connectivity c = projectConn();
             if (!probeResolve(doc_, c, sp.signal, &err)) fail(err);
         }
         sp.lo = a["min"].num(0);
@@ -1434,7 +1477,7 @@ Json Server::callImpl(const std::string& name, const Json& a) {
     }
     if (name == "export") {
         std::string fmt = lower(a["format"].str()), p = a["path"].str();
-        Connectivity c = conn();
+        Connectivity c = fmt == "spice" ? projectConn() : conn();
         std::string out;
         if (fmt == "gerber") {
             if (p.empty()) fail("gerber export needs a path (a .zip file)");
@@ -1522,7 +1565,7 @@ Json Server::handle(const Json& msg, bool& reply) {
                                                "server's own design. get_design says which design you are looking at; it attaches to the "
                                                "app automatically if the user opens it before the first change. "
                                             : "") +
-                  "Design electronics: breadboard, schematic and PCB views that share one netlist. Find parts with list_parts, add them "
+                  "Simulation uses physical breadboard connections by default. Multi-view projects also use schematic, PCB and named nets. Find parts with list_parts, add them "
                   "with add_part, wire pins with connect (or plug parts into a breadboard with place_on_breadboard), check behaviour with "
                   "simulate, then for a PCB add a pcb_board, autoroute, run_drc and export gerber. Save with save_design to a .pvt file "
                   "(the 1.0 default; .dez paths from 0.x are still accepted) the user can open in the ProtoVirtuo app.");

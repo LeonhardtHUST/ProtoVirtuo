@@ -12,8 +12,8 @@ int main() {
         return 1;
     }
     std::vector<pv::RegistryEntry> rows;
-    constexpr std::string_view legacy[] = {"mini", "half+", "full+", "HUST EIC Lesson"};
-    constexpr std::size_t counts[] = {170, 396, 834, 2800};
+    constexpr std::string_view legacy[] = {"mini", "half+", "full+", "SYB-500"};
+    constexpr std::size_t counts[] = {170, 396, 834, 2904};
     for (std::size_t i = 0; i < templates->size(); ++i) {
         const auto mapped = pv::builtinBreadboardId(legacy[i]);
         const auto& def = (*templates)[i];
@@ -28,5 +28,5 @@ int main() {
         const auto active = registry.active(pv::logicalResource(ref));
         if (!active || !(*active == ref) || registry.exact(ref) != row.snapshot) return 4;
     }
-    std::cout << "PASS four embedded and normalized builtin templates, exact registry and HUST mapping\n";
+    std::cout << "PASS four embedded and normalized builtin templates, exact registry and SYB-500 mapping\n";
 }

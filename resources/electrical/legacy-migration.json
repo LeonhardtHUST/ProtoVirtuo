@@ -35,6 +35,21 @@
       "note": "Ideal source behind a style-dependent internal resistance."
     },
     {
+      "sim": "utp1306",
+      "model": "utp1306",
+      "note": "Adjustable DC bench supply with switchable output and current limiting."
+    },
+    {
+      "sim": "sdg1032x",
+      "model": "sdg1032x",
+      "note": "Two waveform sources with a shared reference and 50 ohm series resistance per output."
+    },
+    {
+      "sim": "tbs1052b",
+      "model": "tbs1052b",
+      "note": "Two oscilloscope inputs referenced to a common ground."
+    },
+    {
       "sim": "switch",
       "model": "switch",
       "note": "SPDT switch; only the closed contact conducts."

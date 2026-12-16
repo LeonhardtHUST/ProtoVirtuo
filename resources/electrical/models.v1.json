@@ -181,7 +181,7 @@
           "unit": "H",
           "property": true,
           "fallback": "0.0001",
-          "min": 1e-09,
+          "min": 1e-9,
           "max": 1000
         }
       ],
@@ -368,6 +368,429 @@
         "r": 170
       },
       "notes": "Piezo buzzer as a 170 Ohm load."
+    },
+    {
+      "model": "utp1306",
+      "model_version": 1,
+      "dynamic": false,
+      "simulates": true,
+      "legacy_alias": false,
+      "roles": [
+        {
+          "role": "minus",
+          "required": true
+        },
+        {
+          "role": "plus",
+          "required": true
+        }
+      ],
+      "pin_param_keys": [],
+      "item_kinds": [],
+      "params": [
+        {
+          "key": "output",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Off"
+        },
+        {
+          "key": "voltage",
+          "kind": "si_number",
+          "unit": "V",
+          "property": true,
+          "fallback": "5",
+          "min": 0,
+          "max": 32
+        },
+        {
+          "key": "limit",
+          "kind": "si_number",
+          "unit": "A",
+          "property": true,
+          "fallback": "0.5",
+          "min": 0,
+          "max": 6
+        },
+        {
+          "key": "ovpEnable",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Off"
+        },
+        {
+          "key": "ocpEnable",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Off"
+        },
+        {
+          "key": "panelLock",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Off"
+        },
+        {
+          "key": "ovp",
+          "kind": "si_number",
+          "unit": "V",
+          "property": true,
+          "fallback": "32",
+          "min": 0,
+          "max": 32
+        },
+        {
+          "key": "ocp",
+          "kind": "si_number",
+          "unit": "A",
+          "property": true,
+          "fallback": "6",
+          "min": 0,
+          "max": 6
+        },
+        {
+          "key": "m1V",
+          "kind": "si_number",
+          "unit": "V",
+          "property": true,
+          "fallback": "3.3",
+          "min": 0,
+          "max": 32
+        },
+        {
+          "key": "m1A",
+          "kind": "si_number",
+          "unit": "A",
+          "property": true,
+          "fallback": "0.1",
+          "min": 0,
+          "max": 6
+        },
+        {
+          "key": "m2V",
+          "kind": "si_number",
+          "unit": "V",
+          "property": true,
+          "fallback": "5",
+          "min": 0,
+          "max": 32
+        },
+        {
+          "key": "m2A",
+          "kind": "si_number",
+          "unit": "A",
+          "property": true,
+          "fallback": "0.5",
+          "min": 0,
+          "max": 6
+        },
+        {
+          "key": "m3V",
+          "kind": "si_number",
+          "unit": "V",
+          "property": true,
+          "fallback": "12",
+          "min": 0,
+          "max": 32
+        },
+        {
+          "key": "m3A",
+          "kind": "si_number",
+          "unit": "A",
+          "property": true,
+          "fallback": "1",
+          "min": 0,
+          "max": 6
+        }
+      ],
+      "constants": {},
+      "notes": "Adjustable CV/CC bench supply."
+    },
+    {
+      "model": "tbs1052b",
+      "model_version": 1,
+      "dynamic": true,
+      "simulates": true,
+      "legacy_alias": false,
+      "roles": [
+        {
+          "role": "gnd",
+          "required": true
+        },
+        {
+          "role": "ch1",
+          "required": true
+        },
+        {
+          "role": "ch2",
+          "required": true
+        }
+      ],
+      "pin_param_keys": [],
+      "item_kinds": [],
+      "params": [
+        {
+          "key": "timeDiv",
+          "kind": "si_number",
+          "unit": "s",
+          "property": true,
+          "fallback": "0.0002",
+          "min": 5e-9,
+          "max": 50
+        },
+        {
+          "key": "scale1",
+          "kind": "si_number",
+          "unit": "V",
+          "property": true,
+          "fallback": "1",
+          "min": 0.002,
+          "max": 5
+        },
+        {
+          "key": "scale2",
+          "kind": "si_number",
+          "unit": "V",
+          "property": true,
+          "fallback": "1",
+          "min": 0.002,
+          "max": 5
+        },
+        {
+          "key": "trigger",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "CH1"
+        },
+        {
+          "key": "slope",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Rising"
+        },
+        {
+          "key": "couple1",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "DC"
+        },
+        {
+          "key": "couple2",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "DC"
+        },
+        {
+          "key": "display1",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "On"
+        },
+        {
+          "key": "display2",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "On"
+        },
+        {
+          "key": "pos1",
+          "kind": "si_number",
+          "unit": "div",
+          "property": true,
+          "fallback": "0",
+          "min": -4,
+          "max": 4
+        },
+        {
+          "key": "pos2",
+          "kind": "si_number",
+          "unit": "div",
+          "property": true,
+          "fallback": "0",
+          "min": -4,
+          "max": 4
+        },
+        {
+          "key": "level",
+          "kind": "si_number",
+          "unit": "V",
+          "property": true,
+          "fallback": "0",
+          "min": -300,
+          "max": 300
+        }
+      ],
+      "constants": {},
+      "notes": "Dual inputs, 1 Mohm in parallel with 20 pF."
+    },
+    {
+      "model": "sdg1032x",
+      "model_version": 1,
+      "dynamic": true,
+      "simulates": true,
+      "legacy_alias": false,
+      "roles": [
+        {
+          "role": "gnd",
+          "required": true
+        },
+        {
+          "role": "ch1",
+          "required": true
+        },
+        {
+          "role": "ch2",
+          "required": true
+        }
+      ],
+      "pin_param_keys": [],
+      "item_kinds": [],
+      "params": [
+        {
+          "key": "enable1",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Off"
+        },
+        {
+          "key": "wave1",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Sine"
+        },
+        {
+          "key": "hz1",
+          "kind": "si_number",
+          "unit": "Hz",
+          "property": true,
+          "fallback": "1000",
+          "min": 0.000001,
+          "max": 30000000
+        },
+        {
+          "key": "vpp1",
+          "kind": "si_number",
+          "unit": "V",
+          "property": true,
+          "fallback": "4",
+          "min": 0.002,
+          "max": 20
+        },
+        {
+          "key": "offset1",
+          "kind": "si_number",
+          "unit": "V",
+          "property": true,
+          "fallback": "0",
+          "min": -10,
+          "max": 10
+        },
+        {
+          "key": "phase1",
+          "kind": "si_number",
+          "unit": "deg",
+          "property": true,
+          "fallback": "0",
+          "min": -360,
+          "max": 360
+        },
+        {
+          "key": "duty1",
+          "kind": "si_number",
+          "unit": "%",
+          "property": true,
+          "fallback": "50",
+          "min": 0.1,
+          "max": 99.9
+        },
+        {
+          "key": "arb1",
+          "kind": "text",
+          "unit": "",
+          "property": true,
+          "fallback": "0,1,0,-1"
+        },
+        {
+          "key": "enable2",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Off"
+        },
+        {
+          "key": "wave2",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Sine"
+        },
+        {
+          "key": "hz2",
+          "kind": "si_number",
+          "unit": "Hz",
+          "property": true,
+          "fallback": "1000",
+          "min": 0.000001,
+          "max": 30000000
+        },
+        {
+          "key": "vpp2",
+          "kind": "si_number",
+          "unit": "V",
+          "property": true,
+          "fallback": "4",
+          "min": 0.002,
+          "max": 20
+        },
+        {
+          "key": "offset2",
+          "kind": "si_number",
+          "unit": "V",
+          "property": true,
+          "fallback": "0",
+          "min": -10,
+          "max": 10
+        },
+        {
+          "key": "phase2",
+          "kind": "si_number",
+          "unit": "deg",
+          "property": true,
+          "fallback": "0",
+          "min": -360,
+          "max": 360
+        },
+        {
+          "key": "duty2",
+          "kind": "si_number",
+          "unit": "%",
+          "property": true,
+          "fallback": "50",
+          "min": 0.1,
+          "max": 99.9
+        },
+        {
+          "key": "arb2",
+          "kind": "text",
+          "unit": "",
+          "property": true,
+          "fallback": "0,1,0,-1"
+        }
+      ],
+      "constants": {},
+      "notes": "Dual arbitrary waveform generator, high-Z amplitude, 50 ohm source."
     },
     {
       "model": "multimeter",
@@ -961,7 +1384,7 @@
           "unit": "A",
           "property": false,
           "fallback": "0.04",
-          "min": 1e-06,
+          "min": 0.000001,
           "max": 10
         }
       ],

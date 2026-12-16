@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "app.h"
+#include "bench.h"
 #include "i18n.h"
 
 namespace {
@@ -239,7 +240,7 @@ void App::collectHits(Vec2 s, std::vector<HitCand>& out) {
             bool onPin = dist(p->pinPos(pin, view), w) <= std::max(pinRadius(*p, pin, view), hitRadius(view, 0));
             // On touch the enlarged pin radius covers most of a small part, so a drag
             // there would always start a wire: inside the body, the part is meant.
-            if (in.touch && !p->def->isBreadboard && !p->def->isBoard && p->worldBounds(view).contains(w) &&
+            if (in.touch && p->type != "test_probe" && !p->def->isBreadboard && !p->def->isBoard && p->worldBounds(view).contains(w) &&
                 (selParts.count(p->id) || !onPin)) {
                 Hit h;
                 h.kind = Hit::PART;
@@ -263,6 +264,12 @@ void App::collectHits(Vec2 s, std::vector<HitCand>& out) {
         Hit h;
         h.kind = Hit::PART;
         h.part = p.id;
+        // A raised handle covers the rows below it. Leave the ends available for wiring.
+        if (p.type == "test_probe" && p.def->pins.size() == 2 &&
+            dist(w, p.pinPos(0, view)) > 95 && dist(w, p.pinPos(1, view)) > 95) {
+            push(h, 4, 0.f, levelRank[p.id]);
+            continue;
+        }
         push(h, 5, 0.f, levelRank.count(p.id) ? levelRank[p.id] : 0);
     }
 
@@ -530,9 +537,24 @@ void App::startDrag() {
                     if (!bb || !bb->def->isBreadboard) continue;
                     for (auto& p : doc.parts) {
                         if (moving.count(p.id) || !p.inView(BB) || p.def->isBreadboard) continue;
-                        for (size_t k = 0; k < p.def->pins.size() && !moving.count(p.id); k++)
+                        for (size_t k = 0; k < p.def->pins.size() && !moving.count(p.id); k++) {
+                            if (p.raisedSocket(BB, (int)k)) continue;
                             for (size_t hidx = 0; hidx < bb->def->pins.size(); hidx++)
                                 if (dist(p.pinPos((int)k, BB), bb->pinPos((int)hidx, BB)) < 15) { moving.insert(p.id); break; }
+                        }
+                    }
+                }
+                // A probe clipped to a pin follows its host during a drag. Moving
+                // the probe alone lifts it without moving the host.
+                for (const auto& probe : doc.parts) {
+                    if (probe.type != "test_probe" || !probe.inView(BB) || probe.def->pins.empty() || moving.count(probe.id)) continue;
+                    const Vec2 tip = probe.pinPos(0, BB);
+                    for (int id : moving) {
+                        const auto* host = doc.part(id);
+                        if (!host || host->locked || host->type == "test_probe" || host->def->isBreadboard) continue;
+                        for (int k = 0; k < (int)host->def->pins.size(); k++)
+                            if (dist(tip, host->pinPos(k, BB)) <= 15) { moving.insert(probe.id); break; }
+                        if (moving.count(probe.id)) break;
                     }
                 }
             }
@@ -599,7 +621,8 @@ void App::finishPointer() {
             if (h.kind == Hit::PART || h.kind == Hit::PIN) {
                 if (add) { if (!selParts.erase(h.part)) selParts.insert(h.part); }
                 else { selParts = {h.part}; selWires.clear(); selNotes.clear(); selAnnos.clear(); }
-                if (in.doubleClick && compact) drawerInspector = true;
+                if (in.doubleClick && h.kind == Hit::PART && doc.part(h.part)->benchInstrument()) openInstrument(h.part);
+                else if (in.doubleClick && compact) drawerInspector = true;
             } else if (h.kind == Hit::WIRE_SEG || h.kind == Hit::WIRE_END || h.kind == Hit::WIRE_BEND) {
                 Wire* wr = doc.wire(h.wire);
                 if (in.doubleClick && wr && h.kind == Hit::WIRE_BEND) {
@@ -947,7 +970,11 @@ void App::canvasInput() {
                         Xform x = a->place[view];
                         x.pos = it->second;
                         Vec2 pin0 = x.apply(a->def->pins[0].pos[view]);
-                        d = snapv(pin0 + d, gs) - pin0;
+                        int host, pin;
+                        if (a->type == "test_probe" && moveStart.size() == 1 &&
+                            pinAt(toScreen(pin0 + d), host, pin, a->id, 0) && doc.part(host)->type != "test_probe")
+                            d = doc.part(host)->pinPos(pin, view) - pin0;
+                        else d = snapv(pin0 + d, gs) - pin0;
                     } else if (a && it != moveStart.end()) {
                         d = snapv(it->second + d, gs) - it->second;
                     } else {
@@ -1049,6 +1076,31 @@ void App::canvasInput() {
 std::vector<MenuItem> App::contextMenu(const Hit& h) {
     std::vector<MenuItem> m;
     auto item = [](const std::string& l, std::function<void()> a, const std::string& sc = "") { MenuItem i; i.label = l; i.action = a; i.shortcut = sc; return i; };
+    if (view == BB && !readOnly) {
+        WireEnd target;
+        if (h.kind == Hit::PIN) target = {h.part, h.pin};
+        // A connected wire can win hit testing over the pin at its end.
+        if (h.kind == Hit::WIRE_END || h.kind == Hit::WIRE_SEG) {
+            if (const Wire* wire = doc.wire(h.wire)) {
+                const Vec2 at = toWorld(in.mouse);
+                for (int i = 0; i < 2; ++i)
+                    if (wire->ends[i].attached() && dist(at, i ? wire->pts.back() : wire->pts.front()) <= hitRadius(BB, 35))
+                        target = wire->ends[i];
+            }
+        }
+        const auto* host = doc.part(target.part);
+        if (host && host->type != "test_probe") {
+            m.push_back(item(tr("ctx.attach_probe"), [this, target]() {
+                const auto* p = doc.part(target.part);
+                if (!p || !p->inView(BB) || target.pin < 0 || target.pin >= (int)p->def->pins.size()) return;
+                const Vec2 tip = p->pinPos(target.pin, BB);
+                checkpoint();
+                clearSelection();
+                selParts.insert(doc.addPart("test_probe", {}, tip).id);
+                changed();
+            }));
+        }
+    }
     if (h.kind == Hit::PART || h.kind == Hit::PIN) {
         m.push_back(item(tr("menu.part.rotate_cw"), [this]() { rotateSelection(1); }, "R"));
         m.push_back(item(tr("menu.part.rotate_ccw"), [this]() { rotateSelection(-1); }, "⇧R"));
@@ -1271,6 +1323,22 @@ void App::drawPrims(const PartInst& p, int v, const Camera& c, bool forIcon) {
          FontFace face = (pr.tag == 2 || v != SCH) ? FONT_MONO : FONT_UI;
                 g.text(S(pr.a), text, px, fill, align, face, ang);
                 break;
+            }
+        }
+    }
+    if (simOn && !forIcon && v == BB && p.def->sim == "tbs1052b") {
+        auto traces = sim.scope.find(p.id);
+        if (traces != sim.scope.end()) {
+            const auto& xs = sim.scopeX.at(p.id);
+            auto props = p.effectiveProps();
+            for (int k=0;k<2;++k) {
+                if (props[k?"display2":"display1"]=="Off") continue;
+                const auto& values = traces->second[k];
+                float scale = (float)bench::voltsDiv(props,k), shift = (float)bench::position(props,k);
+                std::vector<Vec2> line;
+                for (size_t j=0;j<values.size();++j)
+                    line.push_back(S({-950 + 1900*xs[j], -1220 - 140*std::clamp(values[j]/scale+shift,-4.f,4.f)}));
+                if (line.size()>1) g.polyline(line,std::max(1.5f,10*z),k ? rgba(71,218,246) : rgba(255,212,69),false);
             }
         }
     }

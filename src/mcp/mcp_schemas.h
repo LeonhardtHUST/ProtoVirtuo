@@ -400,7 +400,7 @@ inline const std::vector<ToolSpec>& toolSpecs() {
 
         add("connect",
             "Connect two pins with a wire. Connections made in any view count in all views; views without a wire show ratsnest "
-            "lines. Default views: schematic and breadboard (use autoroute for PCB traces).",
+            "lines. Defaults to breadboard, plus schematic in multi-view projects (use autoroute for PCB traces).",
             objectSchema({{"from_part", partRef}, {"from_pin", pinRef}, {"to_part", partRef}, {"to_pin", pinRef},
                           {"views", uniqueStringArray("Any of breadboard, schematic, pcb")},
                           {"color", prop("string", "Breadboard wire colour, e.g. #dc3232")}},

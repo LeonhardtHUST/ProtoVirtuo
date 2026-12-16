@@ -200,6 +200,9 @@ struct ConductiveGraphRules {
     // that need locatable T/junction findings pass a rules object with them on.
     bool diagnostics = true;
     bool visualDiagnostics = true;
+    // Physical simulation uses breadboard contacts and wires. Labels remain
+    // available for display and reference selection, but cannot bridge a gap.
+    bool breadboardOnly = false;
 };
 
 // ---------------------------------------------------------------------------
@@ -443,6 +446,7 @@ private:
 
         // 3. Per-view physical edges.
         for (int v = 0; v < NUM_VIEWS; ++v) {
+            if (rules_.breadboardOnly && v != BB) continue;
             // 3a. Declared internal buses.
             SpatialHash pinGrid;
             pinGrid.cell = 100;
@@ -460,7 +464,8 @@ private:
                         addEdge(base + first, base + other, ConductiveEdgeReason::InternalBus, v, 0);
                     }
                 }
-                for (int i = 0; i < count; ++i) pinGrid.add(part.pinPos(i, v), base + i);
+                for (int i = 0; i < count; ++i)
+                    if (!native || !part.raisedSocket(v, i)) pinGrid.add(part.pinPos(i, v), base + i);
             }
             // 3b. Pins of different parts physically touching (headers, breadboards).
             for (const auto& part : doc.parts) {
@@ -468,10 +473,18 @@ private:
                 const int base = pinBase(part.id);
                 const int count = pinCount(part.id);
                 for (int i = 0; i < count; ++i) {
+                    if (native && part.raisedSocket(v, i)) continue;
                     const int me = base + i;
                     const Vec2 p = part.pinPos(i, v);
                     pinGrid.query(p, rules_.pinContact, [&](int other) {
                         if (other >= base && other < base + count) return;
+                        // Front-panel jacks sit above the board. A probe may clip
+                        // to one, but a coincident board hole isn't a patch cord.
+                        if (native && v == BB) {
+                            const auto* peer = doc.part(nodes_[other].part);
+                            if ((part.benchInstrument() && peer->type != "test_probe") ||
+                                (peer->benchInstrument() && part.type != "test_probe")) return;
+                        }
                         if (!haveCommonLayer(v, other, pinLayers[static_cast<size_t>(me)])) return;
                         addEdge(me, other, ConductiveEdgeReason::PinContact, v, 3u);
                     });
@@ -613,6 +626,7 @@ private:
     // exactly like the historical build loop.
     void addNamedEdge(std::map<NamedKey, int>& representatives, const NamedKey& key, int node, int view,
                       const std::string& spelling, bool explicitLabel) {
+        if (rules_.breadboardOnly) return;
         const int keyIndex = namedKeyIndex(key, spelling, explicitLabel);
         auto keyNode = namedKeyNodes_.find(static_cast<size_t>(keyIndex));
         if (keyNode == namedKeyNodes_.end() || node < keyNode->second)

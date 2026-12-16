@@ -40,6 +40,21 @@ bool interestingNet(const Document& doc, const Connectivity& conn, int net, int 
 
 }  // namespace
 
+// Breadboard variants do not share pin indices or contact positions. For
+// example, pin 1 is 1e1 on HUST EIC and 1i1 on SYB-500. Retaining its index
+// could silently short two previously independent strips.
+bool wouldResizeConnectedBreadboard(const Document& doc, const PartInst& part, const Props& changes) {
+    const auto size = changes.find("size");
+    if (!part.def || !part.def->isBreadboard || size == changes.end() || size->second == part.prop("size")) return false;
+    for (const auto& label : doc.netLabels) if (label.part == part.id) return true;
+    for (const auto& port : doc.ports) if (port.pin.part == part.id) return true;
+    Connectivity physical;
+    physical.build(doc, Connectivity::Semantics::Breadboard);
+    for (int i = 0; i < (int)part.def->pins.size(); ++i)
+        if (physical.pinConnectedInView(BB, part.id, i)) return true;
+    return false;
+}
+
 // ---------------------------------------------------------------------------
 // Net picking: the user clicks pins on the canvas (or "Add to new net" in the
 // context menu) and confirms a name in the Nets panel.
@@ -113,7 +128,7 @@ void App::openJoinNetMenu() {
             ensureConn();
             netSel = conn.netByName(name);
             rememberNetAnchor();
-            ui.toast(trf("toast.net_joined", {name}));
+            ui.toast(trf(doc.multiView ? "toast.net_joined" : "toast.pin_label", {name}));
         };
         menu.push_back(it);
     }
@@ -359,7 +374,7 @@ void App::drawNetManager(Rect r) {
 
     // ---- hint + "show net names" ----
     float hintW = r.w - 2 * pad - 30 * s;
-    float hintH = ui.wrappedText(Rect(r.x + pad, y, hintW, 0), tr("nets.hint"), th.textDim, 12.5f * s);
+    float hintH = ui.wrappedText(Rect(r.x + pad, y, hintW, 0), tr(doc.multiView ? "nets.hint" : "nets.physical_hint"), th.textDim, 12.5f * s);
     Rect eye(r.r() - pad - 24 * s, y - 2 * s, 24 * s, 24 * s);
     if (ui.iconButton("netnames", eye, showNetNames ? "eye" : "eyeoff", "", showNetNames, true, tr("nets.show_names")))
         showNetNames = !showNetNames;
@@ -506,6 +521,84 @@ void App::drawNetManager(Rect r) {
 
 void runNetTests(const TestFn& check) {
     printf("Nets\n");
+    {
+        App bench;
+        bench.scratchSession = true;
+        auto& project = bench.doc;
+        auto& board = project.addPart("breadboard", {{"size","HUST EIC Lesson"}}, {0,0});
+        const int id = board.id;
+        Wire wire;
+        wire.id = project.newId();
+        wire.ends[0] = {id,1};
+        wire.pts = {board.pinPos(1,BB), {-1000,0}};
+        project.wires.push_back(wire);
+        const Props target{{"size","SYB-500"}};
+        const int before = project.revision;
+        bench.setPartProps(id,target);
+        check(before == project.revision && board.def->pins[1].id == "1e1" &&
+              project.wires[0].pts.front() == board.pinPos(1,BB),
+              "a wired HUST board cannot silently move its 1e1 lead to SYB-500 1i1");
+        project.wires[0].ends[0] = {};
+        check(wouldResizeConnectedBreadboard(project,board,target), "a free wire end in a socket also protects the breadboard");
+        project.wires.clear();
+        project.setNetLabel(id,1,"VCC");
+        check(wouldResizeConnectedBreadboard(project,board,target), "named breadboard pins retain their identities");
+        project.setNetLabel(id,1,"");
+        bench.setPartProps(id,target);
+        check(board.prop("size") == "SYB-500", "an unused HUST board can be replaced with SYB-500");
+        const Vec2 socket = board.pinPos(0,BB);
+        auto& resistor = project.addPart("resistor", {}, socket);
+        resistor.place[BB].pos += socket - resistor.pinPos(0,BB);
+        check(wouldResizeConnectedBreadboard(project,*project.part(id),{{"size","mini"}}),
+              "directly plugged-in components protect the board without explicit wires");
+    }
+    {
+        App bench;
+        bench.scratchSession = true;
+        Document& project = bench.doc;
+        examples()[0].build(project);  // battery, resistor and LED, wired in both views
+        int led = -1;
+        for (const auto& part : project.parts) if (part.type == "led") led = part.id;
+        auto lit = [&]() {
+            bench.ensureConn();
+            return led >= 0 && simulate(project, bench.conn, {}, .05).brightness[led] > .1f;
+        };
+        bench.setView(SCH);
+        bench.setView(PCB);
+        check(!project.multiView && bench.view == BB && lit(), "breadboard mode starts with a working physical LED circuit");
+        project.wires.erase(std::remove_if(project.wires.begin(), project.wires.end(),
+                                         [](const Wire& w) { return w.view == BB; }), project.wires.end());
+        project.touch();
+        check(!lit(), "removing physical jumpers opens the circuit despite the schematic");
+        check(simulate(project, bench.conn, {}, .05).damaged.empty(), "a floating battery is not a short circuit");
+        const auto menu = bench.viewMenu();
+        auto toggle = std::find_if(menu.begin(), menu.end(), [](const MenuItem& item) {
+            return item.label == tr("menu.view.multi_view");
+        });
+        if (toggle != menu.end() && toggle->action) toggle->action();
+        bench.setView(SCH);
+        check(project.multiView && bench.view == SCH && lit(), "enabling schematic and PCB restores the shared netlist");
+        Document copy;
+        std::string error;
+        check(copy.deserialize(project.serialize(), &error) && copy.multiView, "multi-view opt-in survives a native save");
+        bench.undo();
+        check(!project.multiView && bench.view == BB && !lit(), "undo restores breadboard mode and electrical isolation");
+        bench.redo();
+        check(project.multiView && lit(), "redo restores shared connections");
+    }
+    {
+        Document shorted;
+        const PartInst& battery = shorted.addPart("battery", {{"voltage", "9V"}}, {0, 0});
+        Wire jumper;
+        jumper.id = shorted.newId();
+        jumper.ends[0] = {battery.id, 0};
+        jumper.ends[1] = {battery.id, 1};
+        jumper.pts = {battery.pinPos(0, BB), battery.pinPos(1, BB)};
+        shorted.wires.push_back(jumper);
+        Connectivity c;
+        c.buildForProject(shorted);
+        check(simulate(shorted, c, {}, .05).damaged.count(battery.id), "a direct jumper across a battery still reports overload");
+    }
     // Two pins that carry the same name are one net without a wire.
     Document d;
     int r1 = d.addPart("resistor", {}, {0, 0}).id;
@@ -517,6 +610,13 @@ void runNetTests(const TestFn& check) {
     d.labelPins({{r1, 0, "VBUS"}, {r2, 0, "VBUS"}}, "VBUS");
     Connectivity c;
     c.build(d);
+    Connectivity physical;
+    physical.buildForProject(d);
+    check(physical.netOf(r1, 0) != physical.netOf(r2, 0), "identical labels do not act as physical jumpers");
+    d.part(r1)->place[PCB] = d.part(r2)->place[PCB];
+    physical.buildForProject(d);
+    check(physical.netOf(r1, 1) != physical.netOf(r2, 1), "PCB pad overlaps cannot short the breadboard");
+    d.part(r1)->place[PCB] = d.part(r1)->place[BB];
     int vbus = c.netOf(r1, 0);
     check(c.numNets() == netsBefore - 1, "two pins named the same are one net");
     check(c.netOf(r1, 0) == c.netOf(r2, 0), "named pins share their net");
@@ -556,6 +656,7 @@ void runNetTests(const TestFn& check) {
     App app;
     app.scratchSession = true;
     app.doc = w;
+    app.doc.multiView = true;  // this fixture tests logical naming on a schematic wire
     app.ensureConn();
     int appNet = app.conn.netOf(a, 0);
     check(app.setNetName(appNet, "OUT"), "naming a wired net succeeds");

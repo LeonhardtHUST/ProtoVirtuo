@@ -6,7 +6,7 @@
 
 > Forked from [rORrEtboLt/designElectronics](https://github.com/rORrEtboLt/designElectronics) by Nesara Hippla. Licensed under MIT. 详见 [CREDITS.md](CREDITS.md) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
-- **面包板 → 原理图 → PCB**：三视图联动，可导出 Gerber。
+- **实物接线仿真** 默认使用 [SYB-500](docs/SYB-500.md)，可在“视图”菜单启用原理图与 PCB。
 - **实时仿真**：555、LED、逻辑器件、仪表以及 Arduino / ESP32 草图。
 - **免费、离线、无需账号**：项目保存为可分享的 `.dez` 文件。
 
@@ -61,7 +61,17 @@ Claude Code、Codex、Gemini CLI、Cursor 等客户端可通过 MCP 搜索元件
 
 ## 使用与功能
 
-1. 在面包板视图拖放元件并连接引脚；点击“仿真”运行电路。
+新建工程默认只显示实物面包板。仿真按实际插孔、接触的引脚和面包板导线计算。若要联动其他视图，在 **视图 ▸ 启用原理图和 PCB** 打开工程开关。关闭开关会保留另外两个视图的内容。
+
+**文件 ▸ 示例 ▸ 仪器实验台** 提供已接线的示例。点击“仿真”，示波器 CH1 显示 1 kHz、4 Vpp 正弦波，CH2 通过探针测量 2 V 直流。双击仪器或在检查器中点击“打开仪器面板”。右击引脚选择“连接探针”，再从探针的 LEAD 插孔拖出导线。测量电压时还要连接仪器的 GND。
+
+- [Tektronix TBS1052B](docs/TBS1052B.md) 支持双通道测量、量程和时基调节、边沿触发、单次采集和波形保持。
+- [UNI-T UTP1306](docs/UTP1306.md) 支持恒压、恒流、过压和过流保护，可保存三组预设。
+- [SIGLENT SDG1032X](docs/SDG1032X.md) 可分别设置两路输出，支持正弦、方波、三角波和自定义采样点。
+
+使用多视图时，可按以下步骤制作 PCB。
+
+1. 在面包板视图拖放元件并连接引脚，点击“仿真”运行电路。
 2. 在原理图视图整理符号，把飞线转换为导线。
 3. 在 PCB 视图设置板框、摆放封装、自动布线并运行 DRC。
 4. 通过“文件 ▸ 导出”输出 Gerber、BOM、网表、SPICE、SVG、PNG 或视频/GIF。
