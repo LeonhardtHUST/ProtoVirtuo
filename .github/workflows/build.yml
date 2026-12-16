@@ -151,6 +151,11 @@ jobs:
         shell: bash
         run: python3 -B tests/mcp_contract/discovery.py "${{ steps.bin.outputs.exe }}"
 
+      - name: MCP context size budget
+        if: runner.os == 'Linux'
+        shell: bash
+        run: python3 -B tests/mcp_contract/token_budget.py "${{ steps.bin.outputs.exe }}"
+
       - name: AI agent bridge test
         if: runner.os != 'Windows'
         shell: bash

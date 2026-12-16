@@ -88,6 +88,18 @@ replacement or a fresh session. The first text block and `structuredContent`
 retain the machine-readable payload. Keep image blocks when displaying `look`.
 Set `PV_MCP_HINTS=0` on the server to suppress the additional text blocks.
 
+To identify a project, call `get_design {"summary":true}` for the target,
+part identities, wire count and spec count. Use `get_design {}` directly when
+you need properties, code, wiring, nets or routing. Successful JSON text now
+uses compact formatting. Parse it or use `structuredContent` once.
+
+The default catalog includes output schemas. If your client only needs input
+schemas, set `PV_MCP_CATALOG=inputs` in the server environment and restart
+the server. This omits only the optional `outputSchema` field from `tools/list`.
+Tool names, descriptions, input schemas, annotations and execution stay intact.
+Leave the variable unset for output validation. Clients that already discard
+output schemas may see no model context savings from this switch.
+
 For a complete workflow, use `prompts/list` and `prompts/get`. The eight
 [skill files](../skills/) ship inside the binary. Each accepts an optional
 string argument named `task`. Requesting a template has no design side effects.

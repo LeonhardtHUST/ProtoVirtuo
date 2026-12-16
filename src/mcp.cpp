@@ -454,11 +454,12 @@ private:
         }
         return a;
     }
-    static Json partSummary(const PartInst& p) {
+    static Json partSummary(const PartInst& p, bool identityOnly = false) {
         Json j = Json::object();
         j.set("id", p.id);
         j.set("label", p.label);
         j.set("type", p.type);
+        if (identityOnly) return j;
         j.set("title", p.def ? p.def->title : p.type);
         Json props = Json::object();
         for (auto& kv : mergedProps(p.type, p.props)) props.set(kv.first, kv.second);
@@ -614,11 +615,14 @@ private:
         d.touch();
     }
 
-    static std::string text(const Json& j) { return j.dump(1); }
+    static std::string text(const Json& j) { return j.dump(); }
 };
 
 const Json& Server::tools() {
-    static const Json t = pv::mcp::toolDescriptors();
+    static const Json t = [] {
+        const char* mode = std::getenv("PV_MCP_CATALOG");
+        return pv::mcp::toolDescriptors(!mode || std::string_view(mode) != "inputs");
+    }();
     return t;
 }
 
@@ -1074,22 +1078,29 @@ Json Server::callImpl(const std::string& name, const Json& a) {
         return r;
     }
     if (name == "get_design") {
-        Connectivity c = conn();
         Json j = Json::object();
         j.set("title", doc_.title);
         if (!live_) {
             // Say which design this is: assistants otherwise report the server's
             // own empty design as "the document the user has open".
             j.set("standalone", true);
-            j.set("note", "Not attached to a ProtoVirtuo window: this is this MCP server's own design. "
-                          "If the user expects the design they see in the app, open the app before the MCP client starts this server.");
+            j.set("note", "Private design. For GUI access, open the app and reconnect with --attach.");
         }
-        if (!doc_.notesText.empty()) j.set("notes", doc_.notesText);
         if (!path_.empty()) j.set("path", path_);
-        if (!doc_.specs.empty()) j.set("specs", specsStoredJson());
+        const bool summary = a["summary"].boolean();
         Json parts = Json::array();
-        for (auto& p : doc_.parts) parts.push(partSummary(p));
+        for (auto& p : doc_.parts) parts.push(partSummary(p, summary));
         j.set("parts", parts);
+        if (summary) {
+            Json counts = Json::object();
+            counts.set("wires", (int)doc_.wires.size());
+            counts.set("specs", (int)doc_.specs.size());
+            j.set("summary", counts);
+            return j;
+        }
+        Connectivity c = conn();
+        if (!doc_.notesText.empty()) j.set("notes", doc_.notesText);
+        if (!doc_.specs.empty()) j.set("specs", specsStoredJson());
         Json wires = Json::array();
         for (auto& w : doc_.wires) {
             Json x = Json::object();
@@ -1628,14 +1639,10 @@ Json Server::handle(const Json& msg, bool& reply) {
             r.set("serverInfo", info);
             bool live = connected && connected();
             r.set("instructions",
-                  std::string(live ? "You are connected to the ProtoVirtuo app the user has open: every change appears live on "
-                                     "their screen. "
-                                   : forward ? "Not attached to a ProtoVirtuo window yet: until one answers, tools work on this "
-                                               "server's own design. get_design says which design you are looking at; it attaches to the "
-                                               "app automatically if the user opens it before the first change. "
-                                            : "Standalone session with its own in-memory design. ") +
-                  pv::mcp::workflow +
-                  " Optional workflow templates are available through prompts/list.");
+                  std::string(live ? "Connected to the user’s window. Changes appear live on their screen. "
+                                   : forward ? "Private design until a GUI attaches before the first edit. "
+                                             : "Standalone design. ") +
+                  pv::mcp::workflow + " Templates: prompts/list.");
             res.set("result", r);
             return res;
         }
@@ -1831,7 +1838,7 @@ std::string McpSession::callTool(const std::string& name, const Json& args, bool
     try {
         Json out = s.call(name, args);
         isError = false;
-        return out.dump(1);
+        return out.dump();
     } catch (const ToolError& e) {
         isError = true;
         if (errorDetails) *errorDetails = errorContent(e);

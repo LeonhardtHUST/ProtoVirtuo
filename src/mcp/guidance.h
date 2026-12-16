@@ -11,14 +11,10 @@ namespace pv::mcp {
 
 // Also used by the desktop providers, including clients that ignore initialize.
 inline constexpr char workflow[] =
-    "Use ProtoVirtuo MCP for electronics design. Start with get_design to identify the live or standalone target. "
-    "Find components with list_parts and pins with get_part_info. Use add_part and connect for wiring. "
-    "Preview contacts with analyze_placement before place_on_breadboard. "
-    "Use simulate for a snapshot, measure for frequency or PWM, check_specs for stored requirements, "
-    "and look for a live view. Where available, bench_status inspects instruments and hole buses. "
-    "After PCB autoroute check run_drc and unrouted nets. "
-    "For imports start with library_plan_import or catalog_bundle_analyze. Preview subcircuits with assembly_bundle_insert. "
-    "Save (.pvt) or export only when asked. Report what you verified and what remains uncertain.";
+    "Identify target with get_design (summary:true for orientation). list_parts finds types. get_part_info lists pins. "
+    "Before placement use analyze_placement. Use simulate for snapshots, measure for timing/PWM, check_specs for requirements, look for live views. "
+    "Where available, bench_status inspects instruments. After autoroute verify run_drc and unrouted nets. Preview imports via library_plan_import or catalog_bundle_analyze. Preview subcircuits with assembly_bundle_insert. "
+    "Save/export only on request. Report evidence and uncertainty.";
 
 // Select one concrete suggestion from the actual result, including negative
 // results that still have isError=false. Never concatenate project text here.
@@ -36,17 +32,18 @@ inline std::string_view suggestion(const std::string& name, const Json& result, 
         return {};
     }
     if (name == "get_design" || name == "open_design" || (name == "load_example" && result.has("parts"))) {
-        if (result["specs"].size())
-            return "This project has living specs. check_specs reports measured values and pass/fail for each requirement.";
+        if (result["specs"].size() || result["summary"]["specs"].i() > 0)
+            return "check_specs measures stored requirements and reports pass/fail.";
         if (!result["parts"].size())
             return "For a new circuit, list_parts finds type IDs and get_part_info shows pins before add_part.";
+        if (result.has("summary")) return "Use full get_design for wiring, properties and routing.";
         bool pcb = false, programmed = false;
         for (const auto& part : result["parts"].items()) {
             pcb |= part["type"].str() == "pcb_board";
             programmed |= !part["code"].str().empty() || !part["properties"]["outputs"].str().empty();
         }
         if (programmed)
-            return "Use simulate for board outputs and available Serial text. For pin timing, blink frequency or duty, use measure.";
+            return "Use simulate for board outputs/Serial, measure for timing, blink or duty.";
         if (pcb && result["routing"]["pcb"]["unrouted"].size())
             return "For PCB work, inspect routing.pcb.unrouted separately from run_drc. A clean DRC alone cannot prove connectivity.";
         if (live) return "Use look with view breadboard, schematic or pcb to inspect the open design visually.";

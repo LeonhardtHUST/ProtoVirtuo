@@ -322,9 +322,10 @@ inline const std::vector<ToolSpec>& toolSpecs() {
             kFilesystemWrite);
 
         add("get_design",
-            "Start here to identify the live or standalone project, part IDs, nets, specs and per-view routing. Use check_specs for requirements and look for live images.",
-            objectSchema({}),
+            "Identify project and parts. Full view includes nets, wiring and routing. Use check_specs for requirements or look for live images.",
+            objectSchema({{"summary", prop("boolean", "Only target, part IDs/labels/types and counts (default false)")}}),
             outputSchema({{"title", prop("string", "Design title")},
+                          {"summary", prop("object", "Wire and spec counts in summary mode")},
                           {"notes", prop("string", "Project notes")},
                           {"path", prop("string", "Bound file, when saved")},
                           {"standalone", prop("boolean", "True for this server's own design")},
@@ -417,10 +418,8 @@ inline const std::vector<ToolSpec>& toolSpecs() {
             outputSchema({{"removed", prop("integer", "Removed wire id")}}), kDocumentWrite);
 
         add("simulate",
-            "Simulation snapshot. For blink rates, PWM or waveforms use measure. Returns LED brightness (0–1), multimeter readings, motor/buzzer activity, "
-            "damaged parts and warnings, and net voltages. Dev boards drive the pins listed in their 'outputs' property "
-            "(e.g. GPIO2=BLINK:500, D9=PWM:30), or run their program: set a board's Arduino sketch with set_part_properties "
-            "{\"part\": \"A1\", \"properties\": {\"code\": \"void setup(){…} void loop(){…}\"}}; Serial output and program errors are returned.",
+            "Snapshot of LEDs, meters, motors, buzzers, damage, warnings, voltages and Serial/errors. For blink, PWM or waveforms use measure. "
+            "Set board properties via set_part_properties: outputs (GPIO2=BLINK:500, D9=PWM:30) or code (Arduino sketch).",
             objectSchema({{"seconds", prop("number", "Simulated time (default 0.5 s)")},
                           {"pressed", arrayOf("string", "Labels of pushbuttons held down during the run")}}),
             outputSchema({{"status", prop("string", "Simulator status")},
@@ -1064,14 +1063,14 @@ inline Json toolAnnotations(const ToolSpec& spec) {
 }
 
 // Pure MCP descriptor list: exactly the fields the protocol defines.
-inline Json toolDescriptors() {
+inline Json toolDescriptors(bool includeOutput = true) {
     Json tools = Json::array();
     for (const auto& spec : allToolSpecs()) {
         Json j = Json::object();
         j.set("name", spec.name);
         j.set("description", spec.description);
         j.set("inputSchema", spec.inputSchema);
-        j.set("outputSchema", spec.outputSchema);
+        if (includeOutput) j.set("outputSchema", spec.outputSchema);
         j.set("annotations", toolAnnotations(spec));
         tools.push(j);
     }

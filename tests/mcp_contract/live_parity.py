@@ -131,6 +131,10 @@ def exercise(args, root):
                 time.sleep(0.1)
         attached = run(args.exe, client, "--attach", SCENARIO, target)
         before = success(attached[0])
+        brief = run(args.exe, client, "--attach", [("get_design", {"summary": True})])[0]
+        check(success(brief)["parts"] == [{k: p[k] for k in ("id", "label", "type")}
+                                          for p in success(attached[2])["parts"]], "live part identities")
+        check("summary" in success(brief) and "\n" not in brief["content"][0]["text"], "compact live summary")
         check(wait_target(app, env) == dict(target, revision=target["revision"] + 1),
               "expected one revision on the original document")
         image, invalid = run(args.exe, client, "--attach", [("look", {"view": "breadboard"}), ("look", {"view": "bad"})])

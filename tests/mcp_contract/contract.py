@@ -450,4 +450,5 @@ def main(executable):
 
 
 if __name__ == "__main__":
+    os.environ.pop("PV_MCP_CATALOG", None)  # Exercise the default full contract.
     sys.exit(main(str(Path(sys.argv[1]).resolve(strict=True))))

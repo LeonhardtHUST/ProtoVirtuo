@@ -48,7 +48,33 @@
 | Codex CLI、Gemini CLI | 工作流说明与用户原话组合成同一输入，分段标示 |
 | 自定义命令 | `{prompt}` 保留原始请求，`{mcp_config}` 指向配置文件。需要工作流说明时可额外使用 `{system_prompt}` |
 
-## 本轮验收记录
+## 上下文预算与优化方案
+
+先减少每次调用都会重复的文本，再按任务选择回读范围，最后让客户端按需精简工具目录。保留所有工具名、参数约束、操作标记和按结果触发的下一步建议。
+
+1. 默认返回紧凑的 JSON 文本。宿主可以选用首个文本块或 `structuredContent`，避免把同一结果传给模型两次。后续的建议和图片仍应保留。
+2. 只要确认目标和元件身份时，用 `get_design {"summary":true}`。它返回工程标识、元件 ID、标签、类型以及导线和规格数量，跳过连接图与路由计算。需要属性、代码或布线时直接用 `get_design {}`，省掉先读摘要的往返。
+3. 默认保留输出契约。若客户端无需输出 Schema，在 MCP 服务进程设置 `PV_MCP_CATALOG=inputs` 并重启，仅从 `tools/list` 省略 `outputSchema`。若宿主本来就过滤这个字段，模型端不会因此节省 token。
+
+在提交 `b6f1524` 的 47 个工具上对照优化前后的独立构建。下表采用 `o200k_base`，与下节含同期扩展的工作区记录分开统计。
+
+| 测量对象 | 优化前 | 优化后默认 | 按需精简 |
+| --- | ---: | ---: | ---: |
+| 工具目录 | 20,709 | 20,681 | 9,934 |
+| 独立会话初始化指引 | 164 | 111 | 同默认 |
+| Blink 四步返回文本 | 3,603 | 2,369 | 同默认 |
+| 其中一次完整工程回读 | 1,633 | 1,056 | 摘要 194 |
+
+[预算测试](../tests/mcp_contract/token_budget.py) 使用同一个 Arduino Blink 文件，依次调用 `open_design`、`get_design`、`simulate` 和 `measure`。目录按紧凑 JSON 计数，调用结果逐个文本块计数，含建议。摘要单独测量。工程路径会影响计数。实际计费还取决于宿主的工具选择、缓存和消息封装。
+
+CI 使用 UTF-8 字节数，要求精简目录小于默认目录的 65%，Blink 摘要小于完整回读的 50%，并核对目录差异和执行结果。以下第二条命令需另备 `tiktoken`、本地词表缓存和相同工具集合的旧二进制。
+
+```bash
+python3 -B tests/mcp_contract/token_budget.py ./build/ProtoVirtuo
+python3 -B tests/mcp_contract/token_budget.py ./build/ProtoVirtuo --tokens --baseline ./before/ProtoVirtuo
+```
+
+## 首轮工作区验收记录
 
 在 WSL2 Ubuntu 24.04 上使用同一工作区构建的原生程序进行验收。工具集合包含同期增加的接线、规格和台式仪器功能。
 
