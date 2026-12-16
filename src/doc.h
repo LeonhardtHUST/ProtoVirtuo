@@ -69,7 +69,8 @@ struct PartInst {
     bool inView(int v) const { return def && def->inView(v); }
     // The rear socket sits above the circuit. Only the tip can touch a pin
     // below it. Both ends accept explicitly attached wires.
-    bool benchInstrument() const { return type == "utp1306" || type == "tbs1052b" || type == "sdg1032x"; }
+    int scopeChannels() const { return type=="sds824xhd" ? 4 : type=="tbs1052b" ? 2 : 0; }
+    bool benchInstrument() const { return type == "utp1306" || scopeChannels() || type == "sdg1032x"; }
     bool raisedSocket(int v, int pin) const { return v == BB && pin == 1 && type == "test_probe"; }
     Vec2 pinPos(int pin, int view) const { return place[view].apply(def->pins[pin].pos[view]); }
     Rect worldBounds(int view) const { return place[view].applyRect(def->bounds[view]); }

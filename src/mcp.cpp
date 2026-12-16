@@ -1185,7 +1185,7 @@ Json Server::callImpl(const std::string& name, const Json& a) {
                     }
                     row.set("tipContacts",tip);
                 }
-                if (p.type=="tbs1052b") row.set("state",benchSession.state(doc_,p.id));
+                if (p.scopeChannels()) row.set("state",benchSession.state(doc_,p.id));
                 if (frame && frame->meterText.count(p.id)) row.set("display",frame->meterText.at(p.id));
             }
             parts.push(row);
@@ -1195,19 +1195,28 @@ Json Server::callImpl(const std::string& name, const Json& a) {
     }
     if (name == "read_scope" || name == "control_scope") {
         const PartInst& p = findPart(a["part"]);
-        if (p.type!="tbs1052b") failIssue("NOT_A_SCOPE","/arguments/part","Choose a TBS1052B oscilloscope.");
+        if (!p.scopeChannels()) failIssue("NOT_A_SCOPE","/arguments/part","Choose a TBS1052B or SDS824X HD oscilloscope.");
         if (name=="read_scope") {
             if ((a.has("offset") && (!isInt(a["offset"]) || a["offset"].num()<0)) ||
                 (a.has("limit") && (!isInt(a["limit"]) || a["limit"].num()<0 || a["limit"].num()>4096)))
                 failIssue("INVALID_ARGUMENTS","/arguments","Use offset >= 0 and limit between 0 and 4096.");
             auto op = a["analysis"].str();
-            bool cursors = op=="Time" || op=="Amplitude";
+            const auto source = a["source"].str();
+            const bool upper = source=="CH3" || source=="CH4";
+            const bool upperMath = !pv::mcp::secondPairMath(op).empty();
+            if (upper && p.scopeChannels()<4)
+                failIssue("INVALID_ARGUMENTS","/arguments/source","This scope has only CH1 and CH2.");
+            if (upperMath && p.scopeChannels()<4)
+                failIssue("INVALID_ARGUMENTS","/arguments/analysis","CH3 and CH4 require an SDS824X HD.");
+            if (upperMath && a.has("source") && !upper)
+                failIssue("INVALID_ARGUMENTS","/arguments/source","Omit source or select CH3 or CH4 for this operation.");
+            bool cursors = op=="Time" || op=="Amplitude" || op=="Measure";
             for (auto key : {"cursor1","cursor2"}) {
                 if (!a.has(key)) continue;
                 double v = a[key].num();
                 if (!cursors || !a[key].isNumber() || !std::isfinite(v) ||
-                    (op=="Time" && (v<0 || v>1)))
-                    failIssue("INVALID_ARGUMENTS","/arguments","Use cursors with Time (0..1) or Amplitude (volts).");
+                    (op!="Amplitude" && (v<0 || v>1)))
+                    failIssue("INVALID_ARGUMENTS","/arguments","Use cursors with Time/Measure (0..1) or Amplitude (volts).");
             }
             if (a.has("window") && op!="FFT")
                 failIssue("INVALID_ARGUMENTS","/arguments/window","Window requires FFT.");
@@ -1577,8 +1586,10 @@ Json Server::callImpl(const std::string& name, const Json& a) {
         if (!r.scope.empty()) {
             Json scopes = Json::object();
             for (const auto& trace : r.scope) {
+                const auto* scope = doc_.part(trace.first);
+                if (!scope) continue;
                 Json channels = Json::object();
-                for (int k=0;k<2;++k) {
+                for (int k=0;k<scope->scopeChannels();++k) {
                     const auto& values = trace.second[k];
                     if (values.empty()) continue;
                     auto range = std::minmax_element(values.begin(), values.end());
@@ -1586,7 +1597,7 @@ Json Server::callImpl(const std::string& name, const Json& a) {
                     reading.set("minV", *range.first);
                     reading.set("maxV", *range.second);
                     reading.set("samples", (int)values.size());
-                    channels.set(k ? "CH2" : "CH1", reading);
+                    channels.set("CH"+std::to_string(k+1), reading);
                 }
                 scopes.set(label(trace.first), channels);
             }

@@ -35,6 +35,8 @@ inline bool historicalInstrumentMatches(const PartInst& saved, const pv::Resourc
     };
     if (saved.type=="utp1306") return omit("mains") && (exact() || (omit("ripple") && exact()));
     if (saved.type=="tbs1052b") {
+        if (!omit("triggerCoupling") || !omit("holdoff")) return false;
+        if (exact()) return true;
         for (auto key : {"bw1","bw2","invert1","invert2","fine1","fine2"})
             if (!omit(key)) return false;
         if (exact()) return true;
@@ -59,6 +61,19 @@ inline bool historicalInstrumentMatches(const PartInst& saved, const pv::Resourc
         if (!omit("couple1") || !omit("couple2")) return false;
         for (auto key : {"display1","display2","pos1","pos2"}) if (!omit(key,false)) return false;
     } else {
+        if (!omit("mains")) return false;
+        for (auto ch : {"1","2"})
+            for (auto key : {"rise","fall","delay","stdev","mod","modShape","modFreq","modDepth","fmDev","pmDev","hop","pwmDev","burst","burstCycles","burstPeriod","burstPhase","burstDelay"})
+                if (!omit((std::string(key)+ch).c_str())) return false;
+        for (size_t i=0; i<defs->size(); ++i) {
+            auto* field = defs->findItem(i);
+            auto key = (*field)["key"].str();
+            if (key!="wave1" && key!="wave2") continue;
+            Json options = Json::array();
+            for (auto wave : {"Sine","Square","Triangle","Arb"}) options.push(wave);
+            field->set("options",std::move(options));
+        }
+        if (exact()) return true;
         for (auto ch : {"1","2"})
             for (auto key : {"sweep","sweepDir","sweepStart","sweepStop","sweepTime"})
                 if (!omit((std::string(key)+ch).c_str())) return false;

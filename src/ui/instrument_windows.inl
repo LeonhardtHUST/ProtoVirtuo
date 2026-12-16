@@ -36,11 +36,14 @@ void UI::openInstrumentWindow(int pid, const std::string& type, const std::strin
     activePanel_ = pid;
     for (auto& p : instruments_) if (p.pid==pid) {
         p.collapsed = false;
-        p.panel = {type,title,w,h,std::move(draw)};
+        if (p.panel.id==type) p.panel.title = title;
+        else p.panel = {type,title,w,h,std::move(draw)};
         fitPanel(p,false);
         raisePanel(pid);
         return;
     }
+    if (auto saved = closedInstruments_.extract(pid); saved && saved.mapped().id==type)
+        draw = std::move(saved.mapped().draw);
     InstrumentWindow p{pid,{type,title,w,h,std::move(draw)},{}};
     fitPanel(p,true);
     instruments_.push_back(std::move(p));
@@ -50,6 +53,7 @@ void UI::openInstrumentWindow(int pid, const std::string& type, const std::strin
 void UI::clearInstruments() {
     if (activePanel_>=0) clearFocus();
     instruments_.clear();
+    closedInstruments_.clear();
     activePanel_ = pointerPanel_ = capturePanel_ = -1;
     panelDrag_ = PanelDrag::None;
 }
@@ -59,6 +63,10 @@ void UI::routeInstrumentInput() {
     routed_ = false;
     pointerPanel_ = -1;
     if (instrumentExists) {
+        for (auto it=closedInstruments_.begin(); it!=closedInstruments_.end();) {
+            if (!instrumentExists(it->first,it->second.id)) it=closedInstruments_.erase(it);
+            else ++it;
+        }
         for (auto it = instruments_.begin(); it != instruments_.end();) {
             if (instrumentExists(it->pid, it->panel.id)) { ++it; continue; }
             if (activePanel_ == it->pid) { activePanel_ = -1; clearFocus(); }
@@ -181,6 +189,7 @@ void UI::drawInstruments() {
         if (closePanel_ || (escape && !escapeConsumed_)) {
             if (activePanel_==p.pid) { activePanel_=-1; clearFocus(); }
             if (capturePanel_==p.pid) capturePanel_=-1;
+            closedInstruments_.insert_or_assign(p.pid,std::move(p.panel));
             it = instruments_.erase(it);
         } else ++it;
     }

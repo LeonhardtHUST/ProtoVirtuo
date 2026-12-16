@@ -49,18 +49,19 @@ struct SimResult {
     std::map<int, uint32_t> glow;             // RGB LED part id -> mixed colour
     std::map<int, std::vector<float>> segments;  // 7-segment / RGB part id -> per-LED brightness
     // Displayed scope samples in volts and horizontal position (0..1 of the screen).
-    std::map<int, std::array<std::vector<float>,2>> scope;
+    std::map<int, std::array<std::vector<float>,4>> scope;
+    std::map<int, std::vector<float>> scopeTrigger; // Trigger View after trigger coupling
     std::map<int, std::vector<float>> scopeX; // decreases at the scan wrap
     struct ScopeReading {
         double low = 0, high = 0, mean = 0, hz = 0;
     };
-    std::map<int, std::array<ScopeReading,2>> scopeReadings;
+    std::map<int, std::array<ScopeReading,4>> scopeReadings;
     enum class TriggerState { Armed, Ready, Triggered, Auto, Scan, Stop, Complete };
     struct ScopeStatus {
         TriggerState trigger = TriggerState::Armed;
         bool peak = false;
         int averageCount = 0, averageTarget = 0;
-        std::array<double,2> noiseRms{};
+        std::array<double,4> noiseRms{};
         double noisePercent = 0; // RMS as a percentage of one vertical division
     };
     std::map<int, ScopeStatus> scopeStatus;

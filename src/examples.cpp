@@ -231,6 +231,25 @@ void piLed(Document& d) {
                        "Select the Pi and edit \"Pin outputs\" (e.g. GPIO17=HIGH or GPIO18=PWM:20), then press Simulate. Pi GPIO pins are 3.3 V only."});
 }
 
+void fourChannelBench(Document& d) {
+    d.title = "SDS824X HD";
+    d.notesText = "C1 sine, C2 square, C3 DC supply, C4 midpoint of a 1:1 divider.";
+    place(d,"sdg1032x",{{"enable1","On"},{"enable2","On"},{"wave2","Square"},{"hz2","2kHz"},{"vpp1","2V"},{"vpp2","1V"}},{0,0},{0,0},{});
+    place(d,"sds824xhd",{{"position1","2"},{"position2","0"},{"position3","-3"},{"position4","-3.5"}},{2800,0},{2500,0},{});
+    place(d,"utp1306",{{"output","On"},{"voltage","2V"}},{5600,0},{5000,0},{});
+    place(d,"resistor",{{"resistance","1kΩ"}},{5100,1400},{5000,900},{0,0});
+    place(d,"resistor",{{"resistance","1kΩ"}},{5700,1400},{5600,900},{750,0});
+    wire(d,BB,{{-700,0},{-700,900},{1900,900},{1900,0}},YELLOW);
+    wire(d,BB,{{700,0},{700,1100},{2350,1100},{2350,0}},rgba(201,70,125));
+    wire(d,BB,{{0,0},{0,500},{2800,500},{2800,0}},BLACK);
+    wire(d,BB,{{2800,0},{2800,500},{5100,500},{5100,0}},BLACK);
+    wire(d,BB,{{5100,0},{5100,1400}},BLACK);
+    wire(d,BB,{{6100,0},{6100,1400}},RED);
+    wire(d,BB,{{5500,1400},{5700,1400}},GREEN);
+    wire(d,BB,{{3250,0},{3250,800},{6100,800},{6100,0}},rgba(21,157,192));
+    wire(d,BB,{{3700,0},{3700,1150},{5700,1150},{5700,1400}},rgba(51,176,102));
+}
+
 void benchDemo(Document& d) {
     d.title = "Instrument bench";
     d.notesText = "CH1 measures a 1 kHz sine. CH2 measures the 2 V supply through a test probe.";
@@ -259,6 +278,7 @@ const std::vector<Example>& examples() {
         {"ESP32 blink", esp32Blink},
         {"Raspberry Pi LED", piLed},
         {"Instrument bench", benchDemo},
+        {"SDS824X HD", fourChannelBench},
     };
     return ex;
 }

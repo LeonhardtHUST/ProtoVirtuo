@@ -201,6 +201,7 @@ private:
         bool pinned = false, collapsed = false;
     };
     std::vector<InstrumentWindow> instruments_;  // back to front, pinned last
+    std::unordered_map<int,Sheet> closedInstruments_; // session memory, including virtual media
     int activePanel_ = -1, pointerPanel_ = -1, capturePanel_ = -1, drawingPanel_ = -1;
     bool closePanel_ = false, routed_ = false;
     enum class PanelDrag { None, Move, Resize } panelDrag_ = PanelDrag::None;

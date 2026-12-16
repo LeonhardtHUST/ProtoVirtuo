@@ -2116,7 +2116,16 @@ int selftest() {
         const char* tmp = SDL_GetPrefPath("ProtoVirtuo", "selftest");
         std::string zip = std::string(tmp ? tmp : "") + "gerber_test.zip";
         std::string msg;
-        if (d.title == "Instrument bench") {
+        if (d.title == "SDS824X HD") {
+            // Use the same substep budget and clock as a running bench.
+            Simulator bench;
+            SimResult frame;
+            for (int i=0;i<8;++i) frame=bench.step(d,c,{},.005,true);
+            const auto osc = frame.scopeReadings.find(2);
+            check(osc!=frame.scopeReadings.end() && std::abs(osc->second[0].hz-1000)<5 &&
+                  std::abs(osc->second[1].hz-2000)<10 && std::abs(osc->second[2].mean-2)<.01 &&
+                  std::abs(osc->second[3].mean-1)<.01, "SDS824X HD simultaneous inputs", failures);
+        } else if (d.title == "Instrument bench") {
             App app;
             app.doc = d2;
             app.setPartProp(3, "voltage", "3V");

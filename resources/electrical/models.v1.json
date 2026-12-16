@@ -518,6 +518,308 @@
       "notes": "Adjustable CV/CC bench supply."
     },
     {
+      "model": "sds824xhd",
+      "model_version": 1,
+      "dynamic": true,
+      "simulates": true,
+      "legacy_alias": false,
+      "roles": [
+        {
+          "role": "gnd",
+          "required": true
+        },
+        {
+          "role": "ch1",
+          "required": true
+        },
+        {
+          "role": "ch2",
+          "required": true
+        },
+        {
+          "role": "ch3",
+          "required": true
+        },
+        {
+          "role": "ch4",
+          "required": true
+        }
+      ],
+      "pin_param_keys": [],
+      "item_kinds": [],
+      "params": [
+        {
+          "key": "timeDiv",
+          "kind": "si_number",
+          "unit": "s",
+          "property": true,
+          "fallback": "0.0002",
+          "min": 1e-9,
+          "max": 1000
+        },
+        {
+          "key": "trigger",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "CH1"
+        },
+        {
+          "key": "slope",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Rising"
+        },
+        {
+          "key": "triggerCoupling",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "DC"
+        },
+        {
+          "key": "holdoff",
+          "kind": "si_number",
+          "unit": "s",
+          "property": true,
+          "fallback": "8e-09",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "key": "roll",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Off"
+        },
+        {
+          "key": "level",
+          "kind": "si_number",
+          "unit": "V",
+          "property": true,
+          "fallback": "0",
+          "min": -300,
+          "max": 300
+        },
+        {
+          "key": "scale1",
+          "kind": "si_number",
+          "unit": "V",
+          "property": true,
+          "fallback": "1",
+          "min": 0.0005,
+          "max": 10
+        },
+        {
+          "key": "position1",
+          "kind": "si_number",
+          "unit": "div",
+          "property": true,
+          "fallback": "0",
+          "min": -4,
+          "max": 4
+        },
+        {
+          "key": "show1",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "On"
+        },
+        {
+          "key": "couple1",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "DC"
+        },
+        {
+          "key": "bw1",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Full"
+        },
+        {
+          "key": "invert1",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Off"
+        },
+        {
+          "key": "fine1",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Coarse"
+        },
+        {
+          "key": "scale2",
+          "kind": "si_number",
+          "unit": "V",
+          "property": true,
+          "fallback": "1",
+          "min": 0.0005,
+          "max": 10
+        },
+        {
+          "key": "position2",
+          "kind": "si_number",
+          "unit": "div",
+          "property": true,
+          "fallback": "0",
+          "min": -4,
+          "max": 4
+        },
+        {
+          "key": "show2",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "On"
+        },
+        {
+          "key": "couple2",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "DC"
+        },
+        {
+          "key": "bw2",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Full"
+        },
+        {
+          "key": "invert2",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Off"
+        },
+        {
+          "key": "fine2",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Coarse"
+        },
+        {
+          "key": "scale3",
+          "kind": "si_number",
+          "unit": "V",
+          "property": true,
+          "fallback": "1",
+          "min": 0.0005,
+          "max": 10
+        },
+        {
+          "key": "position3",
+          "kind": "si_number",
+          "unit": "div",
+          "property": true,
+          "fallback": "0",
+          "min": -4,
+          "max": 4
+        },
+        {
+          "key": "show3",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "On"
+        },
+        {
+          "key": "couple3",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "DC"
+        },
+        {
+          "key": "bw3",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Full"
+        },
+        {
+          "key": "invert3",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Off"
+        },
+        {
+          "key": "fine3",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Coarse"
+        },
+        {
+          "key": "scale4",
+          "kind": "si_number",
+          "unit": "V",
+          "property": true,
+          "fallback": "1",
+          "min": 0.0005,
+          "max": 10
+        },
+        {
+          "key": "position4",
+          "kind": "si_number",
+          "unit": "div",
+          "property": true,
+          "fallback": "0",
+          "min": -4,
+          "max": 4
+        },
+        {
+          "key": "show4",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "On"
+        },
+        {
+          "key": "couple4",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "DC"
+        },
+        {
+          "key": "bw4",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Full"
+        },
+        {
+          "key": "invert4",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Off"
+        },
+        {
+          "key": "fine4",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Coarse"
+        }
+      ],
+      "constants": {},
+      "notes": "Four 12-bit inputs, 1 Mohm in parallel with 17 pF."
+    },
+    {
       "model": "tbs1052b",
       "model_version": 1,
       "dynamic": true,
@@ -580,6 +882,22 @@
           "unit": "",
           "property": true,
           "fallback": "Rising"
+        },
+        {
+          "key": "triggerCoupling",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "DC"
+        },
+        {
+          "key": "holdoff",
+          "kind": "si_number",
+          "unit": "s",
+          "property": true,
+          "fallback": "0",
+          "min": 0,
+          "max": 10
         },
         {
           "key": "bw1",
@@ -713,6 +1031,153 @@
           "fallback": "Off"
         },
         {
+          "key": "rise1",
+          "kind": "si_number",
+          "unit": "s",
+          "property": true,
+          "fallback": "1.68e-08",
+          "min": 1.68e-8,
+          "max": 1000000
+        },
+        {
+          "key": "fall1",
+          "kind": "si_number",
+          "unit": "s",
+          "property": true,
+          "fallback": "1.68e-08",
+          "min": 1.68e-8,
+          "max": 1000000
+        },
+        {
+          "key": "delay1",
+          "kind": "si_number",
+          "unit": "s",
+          "property": true,
+          "fallback": "0",
+          "min": 0,
+          "max": 1000000
+        },
+        {
+          "key": "stdev1",
+          "kind": "si_number",
+          "unit": "V",
+          "property": true,
+          "fallback": "0.3966",
+          "min": 0,
+          "max": 10
+        },
+        {
+          "key": "mod1",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Off"
+        },
+        {
+          "key": "modShape1",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Sine"
+        },
+        {
+          "key": "modFreq1",
+          "kind": "si_number",
+          "unit": "Hz",
+          "property": true,
+          "fallback": "100",
+          "min": 0.001,
+          "max": 50000
+        },
+        {
+          "key": "modDepth1",
+          "kind": "si_number",
+          "unit": "%",
+          "property": true,
+          "fallback": "100",
+          "min": 0,
+          "max": 120
+        },
+        {
+          "key": "fmDev1",
+          "kind": "si_number",
+          "unit": "Hz",
+          "property": true,
+          "fallback": "100",
+          "min": 0,
+          "max": 30000000
+        },
+        {
+          "key": "pmDev1",
+          "kind": "si_number",
+          "unit": "deg",
+          "property": true,
+          "fallback": "100",
+          "min": 0,
+          "max": 360
+        },
+        {
+          "key": "hop1",
+          "kind": "si_number",
+          "unit": "Hz",
+          "property": true,
+          "fallback": "1000000",
+          "min": 0.000001,
+          "max": 30000000
+        },
+        {
+          "key": "pwmDev1",
+          "kind": "si_number",
+          "unit": "s",
+          "property": true,
+          "fallback": "0.00019",
+          "min": 0,
+          "max": 1000000
+        },
+        {
+          "key": "burst1",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Off"
+        },
+        {
+          "key": "burstCycles1",
+          "kind": "si_number",
+          "unit": "",
+          "property": true,
+          "fallback": "1",
+          "min": 1,
+          "max": 1000000
+        },
+        {
+          "key": "burstPeriod1",
+          "kind": "si_number",
+          "unit": "s",
+          "property": true,
+          "fallback": "0.01",
+          "min": 0.000001,
+          "max": 1000
+        },
+        {
+          "key": "burstPhase1",
+          "kind": "si_number",
+          "unit": "deg",
+          "property": true,
+          "fallback": "0",
+          "min": 0,
+          "max": 360
+        },
+        {
+          "key": "burstDelay1",
+          "kind": "si_number",
+          "unit": "s",
+          "property": true,
+          "fallback": "5.21e-07",
+          "min": 0,
+          "max": 100
+        },
+        {
           "key": "sweep1",
           "kind": "choice",
           "unit": "",
@@ -820,6 +1285,153 @@
           "fallback": "Off"
         },
         {
+          "key": "rise2",
+          "kind": "si_number",
+          "unit": "s",
+          "property": true,
+          "fallback": "1.68e-08",
+          "min": 1.68e-8,
+          "max": 1000000
+        },
+        {
+          "key": "fall2",
+          "kind": "si_number",
+          "unit": "s",
+          "property": true,
+          "fallback": "1.68e-08",
+          "min": 1.68e-8,
+          "max": 1000000
+        },
+        {
+          "key": "delay2",
+          "kind": "si_number",
+          "unit": "s",
+          "property": true,
+          "fallback": "0",
+          "min": 0,
+          "max": 1000000
+        },
+        {
+          "key": "stdev2",
+          "kind": "si_number",
+          "unit": "V",
+          "property": true,
+          "fallback": "0.3966",
+          "min": 0,
+          "max": 10
+        },
+        {
+          "key": "mod2",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Off"
+        },
+        {
+          "key": "modShape2",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Sine"
+        },
+        {
+          "key": "modFreq2",
+          "kind": "si_number",
+          "unit": "Hz",
+          "property": true,
+          "fallback": "100",
+          "min": 0.001,
+          "max": 50000
+        },
+        {
+          "key": "modDepth2",
+          "kind": "si_number",
+          "unit": "%",
+          "property": true,
+          "fallback": "100",
+          "min": 0,
+          "max": 120
+        },
+        {
+          "key": "fmDev2",
+          "kind": "si_number",
+          "unit": "Hz",
+          "property": true,
+          "fallback": "100",
+          "min": 0,
+          "max": 30000000
+        },
+        {
+          "key": "pmDev2",
+          "kind": "si_number",
+          "unit": "deg",
+          "property": true,
+          "fallback": "100",
+          "min": 0,
+          "max": 360
+        },
+        {
+          "key": "hop2",
+          "kind": "si_number",
+          "unit": "Hz",
+          "property": true,
+          "fallback": "1000000",
+          "min": 0.000001,
+          "max": 30000000
+        },
+        {
+          "key": "pwmDev2",
+          "kind": "si_number",
+          "unit": "s",
+          "property": true,
+          "fallback": "0.00019",
+          "min": 0,
+          "max": 1000000
+        },
+        {
+          "key": "burst2",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Off"
+        },
+        {
+          "key": "burstCycles2",
+          "kind": "si_number",
+          "unit": "",
+          "property": true,
+          "fallback": "1",
+          "min": 1,
+          "max": 1000000
+        },
+        {
+          "key": "burstPeriod2",
+          "kind": "si_number",
+          "unit": "s",
+          "property": true,
+          "fallback": "0.01",
+          "min": 0.000001,
+          "max": 1000
+        },
+        {
+          "key": "burstPhase2",
+          "kind": "si_number",
+          "unit": "deg",
+          "property": true,
+          "fallback": "0",
+          "min": 0,
+          "max": 360
+        },
+        {
+          "key": "burstDelay2",
+          "kind": "si_number",
+          "unit": "s",
+          "property": true,
+          "fallback": "5.21e-07",
+          "min": 0,
+          "max": 100
+        },
+        {
           "key": "sweep2",
           "kind": "choice",
           "unit": "",
@@ -918,6 +1530,13 @@
           "unit": "",
           "property": true,
           "fallback": "0,1,0,-1"
+        },
+        {
+          "key": "mains",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "On"
         }
       ],
       "constants": {},

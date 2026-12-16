@@ -1383,18 +1383,20 @@ void App::drawPrims(const PartInst& p, int v, const Camera& c, bool forIcon) {
             }
         }
     }
-    if (simOn && !forIcon && v == BB && p.def->sim == "tbs1052b") {
+    if (simOn && !forIcon && v == BB && p.scopeChannels()) {
         auto traces = sim.scope.find(p.id);
         if (traces != sim.scope.end()) {
             const auto& xs = sim.scopeX.at(p.id);
             auto props = p.effectiveProps();
-            for (int k=0;k<2;++k) {
-                if (props[k?"display2":"display1"]=="Off") continue;
+            const auto colors = std::array{rgba(255,212,69),p.scopeChannels()==4?rgba(253,111,170):rgba(71,218,246),
+                                           rgba(79,211,255),rgba(120,241,163)};
+            for (int k=0;k<p.scopeChannels();++k) {
+                if (props[p.scopeChannels()==4?"show"+std::to_string(k+1):k?"display2":"display1"]=="Off") continue;
                 const auto& values = traces->second[k];
                 float scale = (float)bench::voltsDiv(props,k), shift = (float)bench::position(props,k);
                 std::vector<Vec2> line;
                 auto flush = [&]() {
-                    if (line.size()>1) g.polyline(line,std::max(1.5f,10*z),k ? rgba(71,218,246) : rgba(255,212,69),false);
+                    if (line.size()>1) g.polyline(line,std::max(1.5f,10*z),colors[k],false);
                     line.clear();
                 };
                 for (size_t j=0;j<values.size();++j) {

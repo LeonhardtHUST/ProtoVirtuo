@@ -4,6 +4,7 @@
 
 #include "bench.h"
 #include "scope_analysis.h"
+#include "scope_measurements.h"
 #include "scope_spectrum.h"
 #include "connectivity_graph.h"
 #include "tools.h"
@@ -11,6 +12,16 @@
 #include <utility>
 
 namespace pv::mcp {
+
+// mathTrace accepts the original two-channel operation names. A four-channel
+// instrument can apply those same operations to its second input pair.
+inline std::string secondPairMath(const std::string& op) {
+    if (op=="CH3-CH4") return "CH1-CH2";
+    if (op=="CH4-CH3") return "CH2-CH1";
+    if (op=="CH3+CH4") return "CH1+CH2";
+    if (op=="CH3*CH4") return "CH1*CH2";
+    return {};
+}
 
 class BenchSession {
     Simulator standalone_;
@@ -92,6 +103,7 @@ public:
         out.set("live", live());
         out.set("part", p.id);
         out.set("state", state(doc,p.id));
+        out.set("channelCount",p.scopeChannels());
         const auto props = p.effectiveProps();
         out.set("secondsPerDiv", bench::timeDiv(props));
         out.set("delaySeconds", bench::delay(props));
@@ -134,10 +146,16 @@ public:
         };
         out.set("x", slice(x->second));
         Json channels = Json::object();
-        for (int k=0;k<2;++k) {
+        for (int k=0;k<p.scopeChannels();++k) {
             const auto& y = trace->second[k];
             if (y.empty() || y.size()!=x->second.size()) continue;
             Json channel = Json::object();
+            const auto n = std::to_string(k+1);
+            channel.set("voltsPerDiv",bench::voltsDiv(props,k));
+            if (p.scopeChannels()==4) {
+                channel.set("visible",p.prop("show"+n)!="Off");
+                channel.set("positionDiv",bench::position(props,k));
+            }
             const auto& measurement = values->second[k];
             channel.set("minV", measurement.low);
             channel.set("maxV", measurement.high);
@@ -145,14 +163,21 @@ public:
             channel.set("vpp", measurement.high-measurement.low);
             if (measurement.hz>0) channel.set("frequencyHz", measurement.hz);
             channel.set("volts", slice(y));
-            channels.set(k ? "CH2":"CH1",channel);
+            channels.set("CH"+n,channel);
         }
         out.set("channels",channels);
         if (args.has("analysis")) {
             Json data = Json::object();
             auto op = args["analysis"].str();
             data.set("type",op);
-            const int k = args["source"].str()=="CH2";
+            const auto upperOp = secondPairMath(op);
+            const auto source = args["source"].str(upperOp.empty()?"CH1":"CH3");
+            const int k = source=="CH4"?3:source=="CH3"?2:source=="CH2"?1:0;
+            const int base = k - k%2;
+            data.set("source",source);
+            auto pair = [&] {
+                return std::array<std::vector<float>,2>{trace->second[base],trace->second[base+1]};
+            };
             const auto& y = trace->second[k];
             const double span = 10*bench::timeDiv(props);
             auto put = [&](const char* name,double value) {
@@ -185,10 +210,25 @@ public:
                 put("riseSeconds",m.rise); put("fallSeconds",m.fall); put("dutyPercent",m.duty);
                 put("positiveWidthSeconds",m.positiveWidth); put("negativeWidthSeconds",m.negativeWidth);
                 put("cycleRmsV",m.cycleRms); put("cycleMeanV",m.cycleMean);
+                std::array<double,2> pairNoise{};
+                if (status!=r->scopeStatus.end())
+                    pairNoise = {status->second.noiseRms[base],status->second.noiseRms[base+1]};
+                auto all = bench::measurements(x->second,pair(),k-base,span,args["cursor1"].num(.25),
+                    args["cursor2"].num(.75),args.has("cursor1") || args.has("cursor2"),pairNoise);
+                data.set("pairedSource","CH"+std::to_string((k^1)+1));
+                Json snapshot = Json::object();
+                for (int i=0;i<bench::measurementCount;++i) if (std::isfinite(all[i])) {
+                    Json entry = Json::object();
+                    entry.set("value",all[i]);
+                    entry.set("unit",bench::measurementUnit(i));
+                    snapshot.set(bench::measurementName(i),entry);
+                }
+                data.set("snapshot",snapshot);
             } else {
+                const auto& operation = upperOp.empty()?op:upperOp;
                 auto math = status!=r->scopeStatus.end() && status->second.peak ?
-                    std::vector<float>{} : bench::mathTrace(trace->second,op);
-                data.set("unit",op=="CH1*CH2"?"VV":"V");
+                    std::vector<float>{} : bench::mathTrace(pair(),operation);
+                data.set("unit",operation=="CH1*CH2"?"VV":"V");
                 data.set("values",slice(math));
             }
             out.set("analysis",data);

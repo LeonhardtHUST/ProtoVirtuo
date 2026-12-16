@@ -45,6 +45,11 @@
       "note": "Two waveform sources with a shared reference and 50 ohm series resistance per output."
     },
     {
+      "sim": "sds824xhd",
+      "model": "sds824xhd",
+      "note": "Four 12-bit oscilloscope inputs referenced to a common ground."
+    },
+    {
       "sim": "tbs1052b",
       "model": "tbs1052b",
       "note": "Two oscilloscope inputs referenced to a common ground."

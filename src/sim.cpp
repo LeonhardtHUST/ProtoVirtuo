@@ -261,14 +261,15 @@ struct Simulator::Impl {
         return (first-noise()) * (std::sqrt(6.) / (noise.max()-noise.min()));
     }
     struct PState {
-        struct Sample { double t; std::array<float,2> v; };
+        struct Sample { double t; std::array<float,4> v; };
         struct Interval {
             double t;
-            std::array<float,2> v, low, high;
-            std::array<double,2> sum{};
+            std::array<float,4> v, low, high;
+            std::array<double,4> sum{};
             double duration = 0, trigger = -1;
             bool limited = false;
-            std::array<float,2> last{};
+            std::array<float,4> last{};
+            float triggerSample = 0;
         };
         struct Sweep {
             std::deque<Interval> history;
@@ -282,17 +283,21 @@ struct Simulator::Impl {
         double pretrigger() const { return recordSpan/2 - delay; }
         double posttrigger() const { return recordSpan/2 + delay; }
         double pulseStart = -1, width = 0;
+        double triggerScale = 1, holdoff = 0, nextTrigger = 0, triggerLow = 0, previousTrigger = 0;
+        std::string triggerCoupling;
+        bool qualified = false;
         std::string when;
         int triggerSource = -1;
         bool falling = false;
         double level = 0;
-        std::array<std::string,2> coupling;
+        std::array<std::string,4> coupling;
         bool peak = false, scan = false, normal = false, singleComplete = false;
         int averageCount = 0, averageTarget = 0;
         double noisePercent = 0;
-        std::array<double,2> noiseRms{};
-        std::array<double,2> bandwidth{50e6,50e6};
-        std::array<bool,2> inverted{};
+        std::array<double,4> noiseRms{};
+        std::array<double,4> quantum{};
+        std::array<double,4> bandwidth{50e6,50e6};
+        std::array<bool,4> inverted{};
 
         // Average independent sweeps, not successive simulation frames. The
         // trigger can land between solver samples and dt may vary each frame.
@@ -320,7 +325,9 @@ struct Simulator::Impl {
                 const auto& b = input[right];
                 double u = b.t>a.t ? std::clamp((bin.t-a.t)/(b.t-a.t),0.,1.) : 0.;
                 bin.limited |= a.limited || b.limited;
-                for (int k=0;k<2;++k) {
+                double trigger = a.triggerSample + u*(b.triggerSample-a.triggerSample);
+                bin.triggerSample += (trigger-bin.triggerSample)/averageCount;
+                for (int k=0;k<4;++k) {
                     const double value = a.v[k] + u*(b.v[k]-a.v[k]);
                     // Arithmetic mean for the first N records, then a running
                     // average with gain 1/N and bounded memory in continuous Run.
@@ -334,6 +341,8 @@ struct Simulator::Impl {
         }
         void clearRecord() {
             pulseStart = -1;
+            nextTrigger = 0;
+            qualified = false;
             averageCount = 0;
             active.history.clear();
             active.recent.clear();
@@ -497,11 +506,12 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
     };
     std::map<int, Supply> supplies;
     std::map<int, std::array<bench::Channel,2>> generators;
+    static constexpr const char* inputs[]{"ch1","ch2","ch3","ch4"};
     struct Scope {
         double span, level;
         int source;
         bool falling;
-        std::array<std::string,2> coupling;
+        std::array<std::string,4> coupling;
         // A positive pulse starts on a rising edge. A negative pulse starts
         // on a falling edge. Compare at the opposite crossing, before binning.
         double event(Impl::PState& ps, double t0, double a, double t1, double b) const {
@@ -550,25 +560,26 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
             std::array<bench::Channel,2> channels{bench::Channel(props,0),bench::Channel(props,1)};
             for (auto& ch : channels) {
                 if (ch.enabled) {
-                    double samples = std::max(64.,(double)ch.points.size());
-                    if (ch.wave=="Square") samples = std::max(samples,2/std::min(ch.duty,1-ch.duty));
-                    samplePeriod = std::min(samplePeriod, 1/(samples*ch.maxHz()));
+                    samplePeriod = std::min(samplePeriod, ch.samplePeriod());
                 }
                 else if (ch.invalidArb) res.warnings.push_back(p->label + ": invalid Arb samples");
             }
             generators.emplace(p->id, std::move(channels));
-        } else if (p->def->sim == "tbs1052b") {
+        } else if (p->scopeChannels()) {
+            int channels = p->scopeChannels();
+            const bool hd = channels==4;
+            const auto trigger = p->prop("trigger");
             double span = 10 * bench::timeDiv(p->effectiveProps());
             windows[p->id] = {span, bench::setting(p->effectiveProps(),"level",0,-300,300),
-                              p->prop("trigger")=="Free" ? -1 : (int)(p->prop("trigger")=="CH2"),
-                              p->prop("slope")=="Falling",{p->prop("couple1"),p->prop("couple2")}};
+                              trigger=="Free" ? -1 : hd && trigger=="CH4" ? 3 : hd && trigger=="CH3" ? 2 : int(trigger=="CH2"),
+                              p->prop("slope")=="Falling",{p->prop("couple1"),p->prop("couple2"),p->prop("couple3"),p->prop("couple4")}};
             auto& ps = impl_->st[p->id];
             if (ps.mode != Acquisition::Stop) {
                 const auto& scope = windows.at(p->id);
                 bool average = p->prop("acquire")=="Average";
                 bool peak = !average && span >= .05 && p->prop("acquire") != "Sample";
                 bool normal = ps.mode == Acquisition::Run && scope.source>=0 && p->prop("triggerMode")=="Normal";
-                bool scan = span >= 1 && ps.mode == Acquisition::Run && !normal;
+                bool scan = (hd ? span>=.5 && p->prop("roll")=="On" : span>=1) && ps.mode == Acquisition::Run && !normal;
                 // Roll replaces triggered acquisition in slow Auto, but
                 // Normal and Single still acquire complete aligned records.
                 int count = average && !scan ? bench::averageChoices[bench::averageIndex(p->prop("averages"))] : 0;
@@ -577,18 +588,32 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                 std::string when = p->prop("triggerType")=="Pulse" ? p->prop("pulseWhen") : "";
                 double width = when.empty() ? 0 : bench::pulseWidth(props);
                 double noise = scopeNoiseEnabled ? std::clamp(scopeNoisePercent,0.,5.) : 0;
-                std::array<double,2> rms{};
-                for (int k=0;k<2;++k)
+                std::array<double,4> rms{};
+                for (int k=0;k<channels;++k)
                     if (noise && scope.coupling[k]!="GND") rms[k] = .01*noise*bench::voltsDiv(props,k);
                 // Never mix settings within a record, including rolling peak
                 // intervals and multi-sweep averages. STOP retains its samples.
-                const std::array<double,2> bw{props["bw1"]=="20MHz"?20e6:50e6, props["bw2"]=="20MHz"?20e6:50e6};
-                const std::array<bool,2> inverted{props["invert1"]=="On",props["invert2"]=="On"};
+                std::array<double,4> bw{}, quantum{};
+                std::array<bool,4> inverted{};
+                for (int k=0;k<channels;++k) {
+                    auto suffix=std::to_string(k+1);
+                    bw[k]=props["bw"+suffix]=="20MHz"?20e6:hd?200e6:50e6;
+                    inverted[k]=props["invert"+suffix]=="On";
+                    // Model one 12-bit step across eight displayed divisions.
+                    if (hd) quantum[k]=bench::voltsDiv(props,k)*8/4096;
+                }
+                if (ps.quantum!=quantum) ps.clearRecord();
+                ps.quantum=quantum;
                 if (rms!=ps.noiseRms || bw!=ps.bandwidth || inverted!=ps.inverted) ps.clearRecord();
                 ps.bandwidth = bw;
                 ps.inverted = inverted;
                 ps.noisePercent = noise;
                 ps.noiseRms = rms;
+                double holdoff = bench::setting(props,"holdoff",0,0,hd?30:10);
+                if (holdoff!=ps.holdoff || ps.triggerCoupling!=props["triggerCoupling"]) ps.clearRecord();
+                ps.triggerScale = bench::voltsDiv(props,scope.source);
+                ps.holdoff = holdoff;
+                ps.triggerCoupling = props["triggerCoupling"];
                 if (delay!=ps.delay || when!=ps.when || width!=ps.width ||
                     count != ps.averageTarget || span != ps.recordSpan || ps.coupling != scope.coupling || ps.peak != peak ||
                     ps.scan != scan || ps.normal != normal) ps.clearRecord();
@@ -756,12 +781,13 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                             S.vsrc(Nid(p,"gnd"), Nid(p,k ? "ch2" : "ch1"), ch.sample(t), 50);
                             anySource = true;
                         }
-                    } else if (m == "tbs1052b") {
-                        for (int k=0;k<2;++k) {
-                            int lo = Nid(p,"gnd"), hi = Nid(p,k ? "ch2" : "ch1");
+                    } else if (p.scopeChannels()) {
+                        for (int k=0;k<p.scopeChannels();++k) {
+                            int lo = Nid(p,"gnd"), hi = Nid(p,inputs[k]);
                             if (windows.at(p.id).coupling[k] == "GND") continue;
-                            S.cond(lo,hi,1e-6 + 20e-12/dt);
-                            S.cur(lo,hi,ps.D(k)*20e-12/dt);
+                            double conductance = (p.scopeChannels()==4 ? 17e-12 : 20e-12)/dt;
+                            S.cond(lo,hi,1e-6 + conductance);
+                            S.cur(lo,hi,ps.D(k)*conductance);
                         }
                     } else if (m == "battery") {
                         std::string style = EM.text("style", "9V");
@@ -1446,7 +1472,7 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
         for (auto* pp : parts) {
             const PartInst& p = *pp;
             auto& ps = ST[p.id];
-            if (p.def->sim == "tbs1052b") {
+            if (p.scopeChannels()) {
                 auto& sweep = ps.active;
                 auto& h = sweep.history;
                 const auto& scope = windows.at(p.id);
@@ -1454,22 +1480,39 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                 int lo = Nid(p,"gnd");
                 // Keep the input capacitor history separate from the displayed
                 // signal. Single-pole approximations for 10 Hz AC and selectable bandwidth.
-                ps.d.resize(6);
-                for (int k=0;k<2;++k) {
-                    int hi = Nid(p,k ? "ch2" : "ch1");
+                ps.d.resize(12);
+                for (int k=0;k<p.scopeChannels();++k) {
+                    int hi = Nid(p,inputs[k]);
                     double v = (hi==FLOAT || lo==FLOAT || scope.coupling[k]=="GND") ? 0 : V(hi)-V(lo);
                     ps.D(k) = v;
-                    ps.D(k+2) += (v-ps.D(k+2)) * -std::expm1(-6.28318530718*10*dt);
-                    if (scope.coupling[k]=="AC") v -= ps.D(k+2);
+                    ps.D(k+4) += (v-ps.D(k+4)) * -std::expm1(-6.28318530718*(p.scopeChannels()==4?2:10)*dt);
+                    if (scope.coupling[k]=="AC") v -= ps.D(k+4);
                     if (ps.inverted[k]) v = -v;
-                    ps.D(k+4) += (v-ps.D(k+4)) * -std::expm1(-6.28318530718*ps.bandwidth[k]*dt);
+                    ps.D(k+8) += (v-ps.D(k+8)) * -std::expm1(-6.28318530718*ps.bandwidth[k]*dt);
                 }
                 if (ps.mode == Acquisition::Stop) continue;
                 double edge = -1;
-                if (!sweep.recent.empty() && scope.source>=0) {
-                    const auto& prev = sweep.recent.back();
-                    double a = prev.v[scope.source], b = ps.D(scope.source+4);
-                    edge = scope.event(ps,prev.t,a,t,b);
+                if (scope.source>=0) {
+                    // Trigger filtering is separate from the displayed signal (manual p. 103).
+                    const auto& coupling = ps.triggerCoupling;
+                    double b = ps.D(scope.source+8);
+                    if (coupling=="AC" || coupling=="HF Reject" || coupling=="LF Reject") {
+                        double cutoff = coupling=="AC"?10:coupling=="HF Reject"?80e3:300e3;
+                        ps.triggerLow += (b-ps.triggerLow)*-std::expm1(-6.28318530718*cutoff*dt);
+                        b = coupling=="HF Reject"?ps.triggerLow:b-ps.triggerLow;
+                    }
+                    const double a = ps.previousTrigger;
+                    ps.previousTrigger = b;
+                    if (!sweep.recent.empty() && t>=ps.nextTrigger) {
+                        double band = .05 * ps.triggerScale;
+                        if (scope.falling ? a>=scope.level+band : a<=scope.level-band) ps.qualified = true;
+                        edge = scope.event(ps,sweep.recent.back().t,a,t,b);
+                        if (edge>=0 && coupling=="Noise Reject" && !ps.qualified) edge = -1;
+                        if (edge>=0) {
+                            ps.qualified = false;
+                            ps.nextTrigger = edge + ps.holdoff;
+                        }
+                    }
                 }
                 if ((ps.mode == Acquisition::Single || ps.normal || ps.averageTarget) && sweep.triggerAt < 0 && !h.empty()) {
                     double candidate = scope.source<0 ? t : edge;
@@ -1479,27 +1522,31 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                 }
                 // Measure on solver samples before display decimation. Neither
                 // the signal generator nor its nominal frequency is consulted.
-                std::array<float,2> v{(float)ps.D(4),(float)ps.D(5)};
+                std::array<float,4> v{(float)ps.D(8),(float)ps.D(9),(float)ps.D(10),(float)ps.D(11)};
                 // Keep the trigger and recent solver samples free of noise.
                 // Add input noise only to acquired samples, before peak/average
                 // processing. Rendering and MCP readback consume the same record.
                 sweep.recent.push_back({t,v});
-                for (int k=0;k<2;++k)
+                for (int k=0;k<p.scopeChannels();++k) {
                     if (ps.noiseRms[k]>0) v[k] += float(ps.noiseRms[k]*impl_->randomSample());
+                    if (ps.quantum[k]>0) v[k]=float(std::round(v[k]/ps.quantum[k])*ps.quantum[k]);
+                }
                 while (sweep.recent.size()>2500 || t-sweep.recent.front().t>span) sweep.recent.pop_front();
                 if (h.empty()) ps.origin = t;
                 // Anchor intervals to the sweep clock so rounding up to a
                 // solver tick at every boundary cannot accumulate phase slip.
                 double bin = span / (ps.peak ? 1250 : 2500);
                 auto index = [&](double stamp) { return std::floor((stamp-ps.origin)/bin + 1e-8); };
-                if (h.empty() || index(t)>index(h.back().t))
+                if (h.empty() || index(t)>index(h.back().t)) {
                     h.push_back({t,v,v,v});
+                    h.back().triggerSample = ps.previousTrigger;
+                }
                 auto& interval = h.back();
                 if (edge>=0) interval.trigger = edge;
                 interval.duration += dt;
                 interval.last = v;
                 interval.limited |= dt > samplePeriod*(1+1e-9);
-                for (int k=0;k<2;++k) {
+                for (int k=0;k<p.scopeChannels();++k) {
                     interval.low[k] = std::min(interval.low[k],v[k]);
                     interval.high[k] = std::max(interval.high[k],v[k]);
                     interval.sum[k] += v[k]*dt;
@@ -1719,7 +1766,7 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                 snprintf(buf,sizeof buf,"%s %.2fV %.3fA",ps.B(0)==Backfed ? "EXT" : ps.B(0)==CC ? "CC" : "CV",v,i);
                 res.meterText[p.id] = buf;
             }
-        } else if (m == "tbs1052b") {
+        } else if (p.scopeChannels()) {
             using Trigger = SimResult::TriggerState;
             auto& status = res.scopeStatus[p.id];
             status.peak = ps.peak;
@@ -1759,7 +1806,9 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
             if (ps.scan) start += .1*span;
             auto& readings = res.scopeReadings[p.id];
             auto& positions = res.scopeX[p.id];
-            bool connected[] = {Nid(p,"ch1")!=FLOAT,Nid(p,"ch2")!=FLOAT};
+            auto& triggerTrace = res.scopeTrigger[p.id];
+            bool connected[4]{};
+            for (int k=0;k<p.scopeChannels();++k) connected[k]=Nid(p,inputs[k])!=FLOAT;
             double duration = 0;
             bool limited = false;
             const double displayDelay = bench::delay(p.effectiveProps());
@@ -1775,8 +1824,10 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                 if (visible) {
                     positions.push_back((float)x);
                     if (ps.peak) positions.push_back((float)x);
+                    if (ps.triggerSource>=0 && connected[ps.triggerSource])
+                        triggerTrace.insert(triggerTrace.end(),ps.peak?2:1,point.triggerSample);
                 }
-                for (int k=0;k<2;++k) if (connected[k]) {
+                for (int k=0;k<p.scopeChannels();++k) if (connected[k]) {
                     auto& y = res.scope[p.id][k];
                     if (visible && ps.peak) {
                         y.push_back(point.low[k]);
@@ -1791,7 +1842,7 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                 limited |= point.limited;
             }
             if (!duration) continue;
-            for (int k=0;k<2;++k) if (connected[k]) {
+            for (int k=0;k<p.scopeChannels();++k) if (connected[k]) {
                 auto& r = readings[k];
                 r.mean /= duration;
                 // Pure DC plus bounded noise cannot span five RMS amplitudes.

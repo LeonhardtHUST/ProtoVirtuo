@@ -1020,7 +1020,8 @@ void makeTestProbe(PartDef& d, const Props& p) {
 }
 
 void makeBench(PartDef& d, const Props& p) {
-    bool scope = d.type == "tbs1052b", dc = d.type == "utp1306";
+    bool hd = d.type == "sds824xhd";
+    bool scope = hd || d.type == "tbs1052b", dc = d.type == "utp1306";
     d.sim = d.type;
     d.labelPrefix = scope ? "OSC" : dc ? "PS" : "AWG";
     d.views = (1u << BB) | (1u << SCH);
@@ -1033,7 +1034,7 @@ void makeBench(PartDef& d, const Props& p) {
         b.circle(x,0,52,INK,SILK,10);
     };
     b.rect(-1150,-2250,2300,2420,rgba(219,225,229),rgba(64,77,91),24,100);
-    b.text(-990,-2090,scope ? "Tektronix   TBS1052B" : dc ? "UNI-T   UTP1306" : "SIGLENT   SDG1032X",110,INK,0);
+    b.text(-990,-2090,hd ? "SIGLENT   SDS824X HD" : scope ? "Tektronix   TBS1052B" : dc ? "UNI-T   UTP1306" : "SIGLENT   SDG1032X",110,INK,0);
     b.rect(-1050,-1960,2100,1530,rgba(16,29,40),INK,15,32);
     if (dc) {
         d.description = "Adjustable DC supply with current limiting. Set voltage and current, then enable output.";
@@ -1057,35 +1058,82 @@ void makeBench(PartDef& d, const Props& p) {
         return;
     }
     socket("gnd","GND",0,INK);
-    socket("ch1","CH1",-700,yellow);
-    socket("ch2","CH2",700,cyan);
-    schBox(d,scope ? "TBS1052B" : "SDG1032X",{0},{1,2});
+    socket("ch1","CH1",hd?-900:-700,yellow);
+    constexpr auto pink=rgba(253,111,170), green=rgba(120,241,163);
+    socket("ch2","CH2",hd?-450:700,hd?pink:cyan);
+    if (hd) {
+        socket("ch3","CH3",450,cyan);
+        socket("ch4","CH4",900,green);
+        schBox(d,"SDS824X HD",{0},{1,2,3,4});
+    } else schBox(d,scope ? "TBS1052B" : "SDG1032X",{0},{1,2});
     if (scope) {
         d.description = "Dual-channel oscilloscope. Connect GND and CH1 or CH2. Start simulation to acquire.";
         d.propDefs = {{"timeDiv","Time/div",{}},{"scale1","CH1 V/div",{}},{"scale2","CH2 V/div",{}},
                       {"bw1","CH1 BW",{"Full","20MHz"}},{"bw2","CH2 BW",{"Full","20MHz"}},
                       {"invert1","Invert CH1",{"Off","On"}},{"invert2","Invert CH2",{"Off","On"}},
                       {"fine1","CH1 scale",{"Coarse","Fine"}},{"fine2","CH2 scale",{"Coarse","Fine"}},
+                      {"triggerCoupling","Trigger coupling",{"DC","AC","Noise Reject","HF Reject","LF Reject"}},
+                      {"holdoff","Trigger holdoff",{}},
                       {"couple1","CH1",{"DC","AC","GND"}},{"couple2","CH2",{"DC","AC","GND"}},
                       {"acquire","Acquire",{"Sample","Peak Detect","Average"}},{"averages","Averages",{"4","16","64","128"}},
                       {"delay","Horizontal delay (s)",{}},{"triggerType","Trigger type",{"Edge","Pulse"}},
                       {"pulseWhen","Pulse width",{"=","!=","<",">"}},{"pulseWidth","Width (s)",{}},
                       {"triggerMode","Trigger mode",{"Auto","Normal"}},{"trigger","Trigger",{"CH1","CH2","Free"}},{"slope","Slope",{"Rising","Falling"}},{"level","Level (V)",{}}};
+        if (hd) {
+            d.description = "Four-channel 200 MHz oscilloscope with a shared reference and 12-bit vertical resolution.";
+            for (auto& def:d.propDefs)
+                if (def.key=="trigger") def.options={"CH1","CH2","CH3","CH4","Free"};
+            d.propDefs.push_back({"roll","Roll",{"Off","On"}});
+            for (int k=1;k<=4;++k) {
+                auto n=std::to_string(k);
+                std::string ch="CH"+n;
+                d.propDefs.push_back({"show"+n,ch+" display",{"On","Off"}});
+                d.propDefs.push_back({"position"+n,ch+" position (div)",{}});
+                if (k<=2) continue;
+                d.propDefs.push_back({"scale"+n,ch+" V/div",{}});
+                d.propDefs.push_back({"bw"+n,ch+" BW",{"Full","20MHz"}});
+                d.propDefs.push_back({"invert"+n,"Invert "+ch,{"Off","On"}});
+                d.propDefs.push_back({"fine"+n,ch+" scale",{"Coarse","Fine"}});
+                d.propDefs.push_back({"couple"+n,ch,{"DC","AC","GND"}});
+            }
+        }
         for (int i=-5; i<=5; ++i) b.line(190*i,-1780,190*i,-660,6,rgba(62,82,97));
         for (int i=-4; i<=4; ++i) b.line(-950,-1220+i*140,950,-1220+i*140,6,rgba(62,82,97));
         b.text(0,-550,formatSI(bench::timeDiv(p),"s")+"/div",80,SILK);
-        for (int i=0;i<2;++i)
+        if (hd) {
+            const auto colors=std::array{yellow,pink,cyan,green};
+            for (int i=0;i<4;++i)
+                b.text(-750+500*i,-1860,std::to_string(i+1)+" "+formatSI(bench::voltsDiv(p,i),"V"),68,colors[i]);
+        } else for (int i=0;i<2;++i)
             b.text(i ? 480 : -480,-1860,(i ? "2  " : "1  ")+formatSI(bench::voltsDiv(p,i),"V")+"/div",78,i ? cyan : yellow);
         return;
     }
+    d.propDefs.push_back({"mains","Power",{"On","Off"}});
     d.description = "Dual 50 ohm outputs. Vpp assumes high impedance. Arb takes comma-separated samples in [-1,1].";
     for (int i=0;i<2;++i) {
         std::string n = std::to_string(i+1);
         d.propDefs.insert(d.propDefs.end(), {
             {"enable"+n,"Output "+n,{"Off","On"}},
-            {"wave"+n,"CH"+n,{"Sine","Square","Triangle","Arb"}},
+            {"wave"+n,"CH"+n,{"Sine","Square","Triangle","Arb","Pulse","Noise","DC"}},
             {"hz"+n,"Hz",{}},{"vpp"+n,"Vpp",{}},{"offset"+n,"Offset (V)",{}},
             {"phase"+n,"Phase (°)",{}},{"duty"+n,"Duty (%)",{}},{"arb"+n,"Arb",{}},
+            {"rise"+n,"Rise "+n,{}},
+            {"fall"+n,"Fall "+n,{}},
+            {"delay"+n,"Pulse delay "+n,{}},
+            {"stdev"+n,"Std deviation "+n,{}},
+            {"mod"+n,"Modulation "+n,{"Off","AM","DSB-AM","FM","PM","FSK","ASK","PSK","PWM"}},
+            {"modShape"+n,"Mod shape "+n,{"Sine","Square","Triangle","UpRamp","DnRamp","Noise","Arb"}},
+            {"modFreq"+n,"Mod frequency "+n,{}},
+            {"modDepth"+n,"Depth "+n,{}},
+            {"fmDev"+n,"FM deviation "+n,{}},
+            {"pmDev"+n,"PM deviation "+n,{}},
+            {"hop"+n,"Hop "+n,{}},
+            {"pwmDev"+n,"PWM deviation "+n,{}},
+            {"burst"+n,"Burst "+n,{"Off","NCycle"}},
+            {"burstCycles"+n,"Cycles "+n,{}},
+            {"burstPeriod"+n,"Burst period "+n,{}},
+            {"burstPhase"+n,"Burst phase "+n,{}},
+            {"burstDelay"+n,"Burst delay "+n,{}},
             {"sweep"+n,"Sweep "+n,{"Off","Linear","Log"}},
             {"sweepDir"+n,"Direction "+n,{"Up","Down","UpDown"}},
             {"sweepStart"+n,"Start (Hz)",{}},{"sweepStop"+n,"Stop (Hz)",{}},{"sweepTime"+n,"Sweep time (s)",{}},
@@ -1093,6 +1141,7 @@ void makeBench(PartDef& d, const Props& p) {
             {"load"+n,"Load (Ω)",{}},{"symmetry"+n,"Symmetry (%)",{}},{"polarity"+n,"Polarity",{"Normal","Invert"}}
         });
         bench::Channel ch(p,i);
+        if (prop(p,"mains")=="Off") continue;
         float y = -1690 + i*700;
         b.text(-910,y,"CH"+n+"   "+(ch.wave=="Triangle" ? "Ramp" : ch.wave),115,i ? cyan : yellow,0);
         if (ch.enabled)
@@ -1684,7 +1733,20 @@ const std::map<std::string, Gen>& generators() {
         {"via", {"Via", "PCB", {}, makeVia}},
         {"hole", {"Mounting Hole", "PCB", {{"diameter", "3.2mm"}}, makeHole}},
         {"test_probe", {"Test Probe", "Tools", {{"color", "Red"}}, makeTestProbe}},
+        {"sds824xhd", {"SIGLENT SDS824X HD", "Tools", [] {
+            Props values{{"timeDiv","200us"},{"trigger","CH1"},{"slope","Rising"},{"level","0V"},
+                {"triggerCoupling","DC"},{"holdoff","8ns"},{"acquire","Sample"},{"averages","16"},
+                {"delay","0s"},{"triggerType","Edge"},{"pulseWhen","="},{"pulseWidth","1ms"},{"triggerMode","Auto"},{"roll","Off"}};
+            for (int k=1;k<=4;++k) {
+                auto n=std::to_string(k);
+                values["scale"+n]="1V"; values["couple"+n]="DC"; values["bw"+n]="Full";
+                values["invert"+n]="Off"; values["fine"+n]="Coarse";
+                values["show"+n]="On"; values["position"+n]="0";
+            }
+            return values;
+        }(), makeBench}},
         {"tbs1052b", {"Tektronix TBS1052B", "Tools", {{"timeDiv","200us"},{"scale1","1V"},{"scale2","1V"},{"trigger","CH1"},{"slope","Rising"},{"level","0V"},
+                        {"triggerCoupling","DC"},{"holdoff","0s"},
                         {"bw1","Full"},{"bw2","Full"},{"invert1","Off"},{"invert2","Off"},{"fine1","Coarse"},{"fine2","Coarse"},
                         {"acquire","Peak Detect"},{"averages","16"},{"delay","0s"},{"triggerType","Edge"},{"pulseWhen","="},{"pulseWidth","1ms"},
                         {"triggerMode","Auto"},{"couple1","DC"},{"couple2","DC"},{"display1","On"},{"display2","On"},{"pos1","0"},{"pos2","0"}}, makeBench}},
@@ -1692,6 +1754,24 @@ const std::map<std::string, Gen>& generators() {
             {"ovpEnable","Off"},{"ovp","32V"},{"ocpEnable","Off"},{"ocp","6A"},{"panelLock","Off"},{"ripple","Off"},
             {"m1V","3.3V"},{"m1A","100mA"},{"m2V","5V"},{"m2A","500mA"},{"m3V","12V"},{"m3A","1A"}}, makeBench}},
         {"sdg1032x", {"SIGLENT SDG1032X", "Tools", {
+            {"mains","On"},
+            {"rise1","16.8ns"},{"rise2","16.8ns"},
+            {"fall1","16.8ns"},{"fall2","16.8ns"},
+            {"delay1","0s"},{"delay2","0s"},
+            {"stdev1","396.6mV"},{"stdev2","396.6mV"},
+            {"mod1","Off"},{"mod2","Off"},
+            {"modShape1","Sine"},{"modShape2","Sine"},
+            {"modFreq1","100Hz"},{"modFreq2","100Hz"},
+            {"modDepth1","100"},{"modDepth2","100"},
+            {"fmDev1","100Hz"},{"fmDev2","100Hz"},
+            {"pmDev1","100"},{"pmDev2","100"},
+            {"hop1","1MHz"},{"hop2","1MHz"},
+            {"pwmDev1","190us"},{"pwmDev2","190us"},
+            {"burst1","Off"},{"burst2","Off"},
+            {"burstCycles1","1"},{"burstCycles2","1"},
+            {"burstPeriod1","10ms"},{"burstPeriod2","10ms"},
+            {"burstPhase1","0"},{"burstPhase2","0"},
+            {"burstDelay1","521ns"},{"burstDelay2","521ns"},
             {"sweep1","Off"},{"sweepDir1","Up"},{"sweepStart1","500Hz"},{"sweepStop1","1.5kHz"},{"sweepTime1","1s"},
             {"sweep2","Off"},{"sweepDir2","Up"},{"sweepStart2","500Hz"},{"sweepStop2","1.5kHz"},{"sweepTime2","1s"},
             {"arbMode1","DDS"},{"arbMode2","DDS"},
@@ -1853,6 +1933,7 @@ const std::vector<LibEntry>& partLibrary() {
         add("test_probe", "Test Probe");
         add("multimeter", "Multimeter");
         add("tbs1052b", "Tektronix TBS1052B");
+        add("sds824xhd", "SIGLENT SDS824X HD");
         add("utp1306", "UNI-T UTP1306");
         add("sdg1032x", "SIGLENT SDG1032X");
         for (auto& e : catalogEntries()) if (!isDataType(e.type)) v.push_back(e);  // data parts replace catalog ones

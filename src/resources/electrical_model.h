@@ -400,9 +400,25 @@ inline std::vector<ElectricalModelSpec> buildTable() {
                            si("m1V","V",3.3,true,0,true,32),si("m1A","A",.1,true,0,true,6),
                            si("m2V","V",5,true,0,true,32),si("m2A","A",.5,true,0,true,6),
                            si("m3V","V",12,true,0,true,32),si("m3A","A",1,true,0,true,6)}, "Adjustable CV/CC bench supply."));
+        t.push_back(model("sds824xhd", 1, true, {role("gnd"),role("ch1"),role("ch2"),role("ch3"),role("ch4")}, {}, {},
+                          {si("timeDiv","s",.0002,true,1e-9,true,1000),choice("trigger","CH1"),choice("slope","Rising"),
+                           choice("triggerCoupling","DC"),si("holdoff","s",8e-9,true,0,true,30),choice("roll","Off"),
+                           si("level","V",0,true,-300,true,300)}, "Four 12-bit inputs, 1 Mohm in parallel with 17 pF."));
+        for (int i=1;i<=4;++i) {
+            auto n=std::to_string(i);
+            auto& props=t.back().params;
+            props.push_back(si("scale"+n,"V",1,true,.0005,true,10));
+            props.push_back(si("position"+n,"div",0,true,-4,true,4));
+            props.push_back(choice("show"+n,"On"));
+            props.push_back(choice("couple"+n,"DC"));
+            props.push_back(choice("bw"+n,"Full"));
+            props.push_back(choice("invert"+n,"Off"));
+            props.push_back(choice("fine"+n,"Coarse"));
+        }
         t.push_back(model("tbs1052b", 1, true, {role("gnd"),role("ch1"),role("ch2")}, {}, {},
                           {si("timeDiv","s",.0002,true,5e-9,true,50),si("scale1","V",1,true,.002,true,5),
                            si("scale2","V",1,true,.002,true,5),choice("trigger","CH1"), choice("slope","Rising"),
+                           choice("triggerCoupling","DC"),si("holdoff","s",0,true,0,true,10),
                            choice("bw1","Full"),choice("bw2","Full"),choice("invert1","Off"),choice("invert2","Off"),
                            choice("fine1","Coarse"),choice("fine2","Coarse"),
                            choice("couple1","DC"),choice("couple2","DC"),choice("display1","On"),choice("display2","On"),
@@ -412,6 +428,23 @@ inline std::vector<ElectricalModelSpec> buildTable() {
                                "Dual arbitrary waveform generator, high-Z amplitude, 50 ohm source.");
         for (std::string i : {"1","2"}) {
             generator.params.push_back(choice("enable"+i,"Off"));
+            generator.params.push_back(si("rise"+i,"s",16.8e-9,true,16.8e-9,true,1e6));
+            generator.params.push_back(si("fall"+i,"s",16.8e-9,true,16.8e-9,true,1e6));
+            generator.params.push_back(si("delay"+i,"s",0,true,0,true,1e6));
+            generator.params.push_back(si("stdev"+i,"V",.3966,true,0,true,10));
+            generator.params.push_back(choice("mod"+i,"Off"));
+            generator.params.push_back(choice("modShape"+i,"Sine"));
+            generator.params.push_back(si("modFreq"+i,"Hz",100,true,.001,true,50000));
+            generator.params.push_back(si("modDepth"+i,"%",100,true,0,true,120));
+            generator.params.push_back(si("fmDev"+i,"Hz",100,true,0,true,30e6));
+            generator.params.push_back(si("pmDev"+i,"deg",100,true,0,true,360));
+            generator.params.push_back(si("hop"+i,"Hz",1e6,true,1e-6,true,30e6));
+            generator.params.push_back(si("pwmDev"+i,"s",190e-6,true,0,true,1e6));
+            generator.params.push_back(choice("burst"+i,"Off"));
+            generator.params.push_back(si("burstCycles"+i,"",1,true,1,true,1e6));
+            generator.params.push_back(si("burstPeriod"+i,"s",.01,true,1e-6,true,1000));
+            generator.params.push_back(si("burstPhase"+i,"deg",0,true,0,true,360));
+            generator.params.push_back(si("burstDelay"+i,"s",521e-9,true,0,true,100));
             generator.params.push_back(choice("sweep"+i,"Off"));
             generator.params.push_back(choice("sweepDir"+i,"Up"));
             generator.params.push_back(si("sweepStart"+i,"Hz",500,true,1e-6,true,30e6));
@@ -425,6 +458,7 @@ inline std::vector<ElectricalModelSpec> buildTable() {
             generator.params.push_back(si("duty"+i,"%",50,true,.1,true,99.9));
             generator.params.push_back(textParam("arb"+i,"0,1,0,-1"));
         }
+        generator.params.push_back(choice("mains","On"));
         t.push_back(std::move(generator));
     }
     {   // multimeter ----------------------------------------------------------

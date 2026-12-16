@@ -1090,7 +1090,7 @@ inline const std::vector<ToolSpec>& allToolSpecs() {
                           {"target",prop("string","Contacted part.pin")},{"lead",prop("string","Probe lead pin id")}}),
             {kDocumentWrite}});
         all.push_back({"control_scope",
-            "Control TBS1052B acquisition. Run or single starts simulation. Stop freezes the trace. "
+            "Control Tektronix TBS1052B or SIGLENT SDS824X HD acquisition. Run or single starts simulation. Stop freezes the trace. "
             "Force triggers an armed scope. In standalone mode, use step to advance without rearming. "
             "In a GUI, poll read_scope instead. No settings are changed.",
             objectSchema({{"part",part},{"action",enumProp("string","Acquisition control",{"run","single","stop","force","step"})},
@@ -1101,17 +1101,21 @@ inline const std::vector<ToolSpec>& allToolSpecs() {
                           {"budgetLimited",prop("boolean","Continue with step to reach requested duration")}}),
             {kBenchControl | kLongCompute}});
         all.push_back({"read_scope",
-            "Read actual TBS1052B display samples and pre-decimation measurements. Call control_scope first. "
+            "Read TBS1052B (CH1–CH2) or SDS824X HD (CH1–CH4) display samples and pre-decimation measurements. Call control_scope first. "
             "Use stop before paging live records. Duplicate x values are peak pairs. A decrease means scan wrap.",
             objectSchema({{"part",part},{"offset",prop("integer","First display point, zero-based")},
-                          {"analysis",enumProp("string","Optional record analysis. FFT and math arrays use offset and limit.",
-                              {"Measure","Time","Amplitude","FFT","CH1-CH2","CH2-CH1","CH1+CH2","CH1*CH2"})},
-                          {"source",enumProp("string","Analysis channel (default CH1)",{"CH1","CH2"})},
+                          {"analysis",enumProp("string","Measure includes a 34-type snapshot, optionally gated by cursor1/2. FFT and math arrays use offset and limit.",
+                              {"Measure","Time","Amplitude","FFT","CH1-CH2","CH2-CH1","CH1+CH2","CH1*CH2",
+                               "CH3-CH4","CH4-CH3","CH3+CH4","CH3*CH4"})},
+                          {"source",enumProp("string","Analysis channel. Defaults to CH1, or CH3 for explicit CH3/CH4 math. "
+                              "CH3 or CH4 selects the second pair for delay, phase and math, including CH1/CH2 math aliases.",
+                              {"CH1","CH2","CH3","CH4"})},
                           {"cursor1",prop("number","Time screen fraction or Amplitude volts")},
                           {"cursor2",prop("number","Time screen fraction or Amplitude volts")},
                           {"window",enumProp("string","FFT window",{"Hanning","Flattop","Rectangular"})},
                           {"limit",prop("integer","0 for readings only, default 256, maximum 4096")}},{"part"}),
             strictOutput({{"part",prop("integer","Scope id")},{"live",prop("boolean","GUI clock")},
+                          {"channelCount",prop("integer","Physical input channels, 2 or 4")},
                           {"state",prop("string","idle, run, stop or single")},{"trigger",prop("string","Trigger status")},
                           {"noisePercent",prop("number","Recorded RMS noise in percent of one vertical division, 0 if disabled")},
                           {"delaySeconds",prop("number","Horizontal offset of screen center from trigger")},
@@ -1122,7 +1126,7 @@ inline const std::vector<ToolSpec>& allToolSpecs() {
                           {"total",prop("integer","Point count before paging, zero if no record")},
                           {"x",arrayOf("number","Normalized screen positions, 0 to 1")},
                           {"analysis",prop("object","Selected measurements, cursors, math values or FFT dBV bins and binHz")},
-                          {"channels",prop("object","CH1/CH2 volts, minV, maxV, meanV, vpp and optional frequencyHz")}}),
+                          {"channels",prop("object","CH1 through CH2 or CH4. Each record includes volts, voltsPerDiv, minV, maxV, meanV, vpp and optional frequencyHz. SDS also reports visible and positionDiv.")}}),
             {kNoEffects}});
         return all;
     }();

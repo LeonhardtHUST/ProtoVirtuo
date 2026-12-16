@@ -58,6 +58,9 @@ inline std::string_view suggestion(const std::string& name, const Json& result, 
             return "Check advancedSeconds. Continue acquisition with control_scope action step before read_scope if needed.";
         return "Use read_scope with limit 0 for measurements or page the waveform with offset and limit.";
     }
+    if (name == "add_part" && result["type"].str() == "sds824xhd")
+        return "Wire ch1 through ch4 and gnd. Set trigger to CH1 through CH4 and use scaleN, coupleN, invertN, bwN, "
+               "showN and positionN (divisions) for each input N. Use control_scope, then read_scope with source CH1 through CH4.";
     if (name == "add_part" && result["type"].str() == "tbs1052b")
         return "Inspect connections with bench_status. Use control_scope for acquisition and read_scope for channel measurements.";
     if (name == "add_part" && result["type"].str() == "pcb_board")

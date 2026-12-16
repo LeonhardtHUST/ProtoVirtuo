@@ -17,6 +17,7 @@ void App::openInstrument(int pid) {
     if (p->type == "utp1306") openSupply(pid);
     if (p->type == "sdg1032x") openGenerator(pid);
     if (p->type == "tbs1052b") openScope(pid);
+    if (p->type == "sds824xhd") openSds(pid);
 }
 
 namespace {

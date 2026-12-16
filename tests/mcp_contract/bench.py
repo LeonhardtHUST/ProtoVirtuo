@@ -148,6 +148,57 @@ def loaded_bench(call, path):
     print("PASS CV/CC, output off, reconnect, reload and matched/unloaded scope channels")
 
 
+def four_channel_bench(call):
+    """Check all SDS inputs, including the second pair's own trigger and measurement data."""
+    call("new_design")
+    osc = call("add_part", type="sds824xhd", x=3000, properties={
+        "trigger": "CH4", "timeDiv": "200us", "scale3": "2V", "position4": "-1.5",
+        "invert4": "On", "couple3": "DC", "bw4": "20MHz",
+    })
+    gen = call("add_part", type="sdg1032x", x=-3000, properties={
+        "enable1": "On", "enable2": "On", "vpp1": "4V", "vpp2": "2V", "phase2": "90",
+    })
+    part = osc["id"]
+    for pin, channel in (("gnd", "gnd"), ("gnd", "ch1"), ("gnd", "ch2"), ("ch1", "ch3"), ("ch2", "ch4")):
+        call("connect", from_part=gen["id"], from_pin=pin, to_part=part, to_pin=channel)
+    status = next(item for item in call("bench_status")["parts"] if item["id"] == part)
+    assert status["state"] == "idle"
+    assert set(status["pinNets"]) == {"ch1", "ch2", "ch3", "ch4", "gnd"}
+    simulated = call("simulate", seconds=.005)["scopes"][osc["label"]]
+    assert set(simulated) == {"CH1", "CH2", "CH3", "CH4"}
+    assert call("control_scope", part=part, action="single", seconds=.006)["state"] == "stop"
+    record = call("read_scope", part=part, offset=2, limit=8)
+    assert record["channelCount"] == 4 and record["trigger"] == "complete"
+    assert set(record["channels"]) == set(simulated)
+    third, fourth = (record["channels"][name] for name in ("CH3", "CH4"))
+    assert third["voltsPerDiv"] == 2 and fourth["positionDiv"] == -1.5 and fourth["visible"]
+    assert abs(third["vpp"]-4) < .02 and abs(fourth["vpp"]-2) < .02
+
+    def analyze(mode, **options):
+        return call("read_scope", part=part, analysis=mode, offset=2, limit=8, **options)["analysis"]
+
+    for source, peer, peak in (("CH3", "CH4", 4), ("CH4", "CH3", 2)):
+        data = analyze("Measure", source=source)
+        assert data["source"] == source and data["pairedSource"] == peer
+        assert abs(data["snapshot"]["Peak-Peak"]["value"]-peak) < .02
+        assert abs(abs(data["snapshot"]["Phase"]["value"])-90) < 1
+        fft = analyze("FFT", source=source)
+        assert abs(fft["peakHz"]-1000) < fft["binHz"]
+        cursor = analyze("Time", source=source, cursor1=.25, cursor2=.75)
+        assert abs(cursor["deltaSeconds"]-.001) < 1e-8
+    for mode in ("CH3+CH4", "CH3-CH4", "CH4-CH3", "CH3*CH4"):
+        values = analyze(mode)["values"]
+        assert len(values) == 8
+        for a, b, v in zip(third["volts"], fourth["volts"], values):
+            assert abs(v-{"CH3+CH4": a+b, "CH3-CH4": a-b, "CH4-CH3": b-a, "CH3*CH4": a*b}[mode]) < 1e-5
+    assert analyze("CH1-CH2", source="CH4")["values"] == analyze("CH3-CH4")["values"]
+    call("read_scope", part=part, analysis="CH3+CH4", source="CH1", error=True)
+    call("set_part_properties", part=part, properties={"trigger": "CH3", "show4": "Off"})
+    assert call("control_scope", part=part, action="single", seconds=.006)["state"] == "stop"
+    assert call("read_scope", part=part, limit=0)["channels"]["CH3"]["volts"] == []
+    print("PASS SDS824X HD four-channel acquisition, analysis, math and trigger selection")
+
+
 def standalone(exe, root):
     with McpStdioClient(exe, root, request_timeout=40) as client:
         descriptors = {t["name"]: t for t in client.request("tools/list")["tools"]}
@@ -163,6 +214,7 @@ def standalone(exe, root):
             return data
 
         loaded_bench(call, root.parent/"loaded.pvt")
+        four_channel_bench(call)
         call("load_example", name="Instrument bench")
         call("save_design", path=str(root.parent/"bench.pvt"))
         status = call("bench_status")
@@ -176,11 +228,20 @@ def standalone(exe, root):
         call("control_scope", part=osc, action="stop")
         trace = call("read_scope", part=osc, limit=8)
         assert_trace(trace)
+        assert trace["channelCount"] == 2 and set(trace["channels"]) == {"CH1", "CH2"}
+        call("read_scope", part=osc, analysis="FFT", source="CH3", error=True)
+        call("read_scope", part=osc, analysis="CH4-CH3", error=True)
         assert trace["state"] == "stop"
         assert call("read_scope", part=osc, offset=4, limit=4)["x"] == trace["x"][4:]
         def analyze(mode, **options):
             return call("read_scope", part=osc, limit=8, analysis=mode, **options)["analysis"]
         measured = analyze("Measure")
+        snapshot = measured["snapshot"]
+        assert abs(snapshot["Frequency"]["value"]-1000)<1 and snapshot["Frequency"]["unit"]=="Hz"
+        assert abs(snapshot["Peak-Peak"]["value"]-4)<.01
+        gated = analyze("Measure",cursor1=.1,cursor2=.11)["snapshot"]
+        assert gated["Peak-Peak"]["value"]<1
+        call("read_scope",part=osc,analysis="Measure",cursor2=-.1,error=True)
         assert abs(measured["rmsV"]-2**.5)<.01 and abs(measured["periodSeconds"]-.001)<1e-6, measured
         assert abs(measured["riseSeconds"]-.000295)<.000003 and abs(measured["dutyPercent"]-50)<.1
         assert "periodSeconds" not in analyze("Measure",source="CH2")

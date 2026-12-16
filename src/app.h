@@ -400,6 +400,7 @@ public:
     void openSupply(int pid);
     void openGenerator(int pid);
     void openScope(int pid);
+    void openSds(int pid);
     void setView(int v);
     void setLanguage(const std::string& code);
     void handleShortcuts();

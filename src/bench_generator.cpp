@@ -1,405 +1,754 @@
 #include "app.h"
-#include "i18n.h"
-#include <cstdio>
-
-// SIGLENT SDG1032X. The front panel previews one period of the programmed
-// waveform or the sweep frequency profile. Only the simulation and the scope include the external load.
 #include "bench.h"
+#include "i18n.h"
+#include "sdg_panel.h"
+#include <cstdio>
 #include <memory>
 
 namespace {
-void enterDigit(std::string& entry, char key) {
+enum class Page { Parameter, Waves, Waves2, Sweep, Sweep2, Mod, ModType, ModType2, Shape, Burst, Burst2,
+                  Utility, Utility2, Test, SelfTest, ScreenTest, KeyTest, LedTest, System, System2, Format, Output, Output2, Copy, Store, Store2, ArbType, Arb, ArbData };
+struct GeneratorPanel {
+    int channel=0, decade=0, selection=0;
+    Page page=Page::Parameter;
+    bool period=false, levels=false, centerSpan=false, duty=false, fall=false;
+    bool turning=false, circular=false, factory=false, comma=false;
+    int separator=1, testIndex=0, tested=-1, dialCount=0;
+    bool rms[2]{};
+    bool saveData=false;
+    std::string savedArb;
+    float startY=0, angle=0, travel=0, rotation=0;
+    std::string entry;
+    Props saved;
+    void select(int item) { selection=item; entry.clear(); decade=0; turning=false; }
+    void menu(Page next,int item=0) { page=next; select(item); }
+};
+
+std::string number(double v) {
+    char b[48];
+    std::snprintf(b,sizeof b,"%.12g",v);
+    return b;
+}
+
+struct Field {
+    std::string name, key, unit;
+    double value=0;
+    int exponent=0;
+};
+struct Soft {
+    std::string name, second;
+    bool selected=false, lower=false;
+    Soft()=default;
+    Soft(std::string a, std::string b="", bool sel=false, bool low=false)
+        : name(std::move(a)),second(std::move(b)),selected(sel),lower(low) {}
+};
+
+void digit(std::string& entry,char key) {
     if (key=='-') {
         if (!entry.empty() && entry.front()=='-') entry.erase(0,1);
         else entry.insert(0,1,'-');
-        return;
+    } else if (entry.size()<14) {
+        if (key=='.') {
+            if (entry.find('.')!=std::string::npos) return;
+            if (entry.empty() || entry=="-") entry+='0';
+        }
+        entry+=key;
     }
-    if (entry.size()>=14) return;
-    if (key=='.') {
-        if (entry.find('.')!=std::string::npos) return;
-        if (entry.empty() || entry=="-") entry += '0';
-    }
-    entry += key;
 }
+
+constexpr const char* presetNames[]={"StairUp","StairDn","StairUD","Trapezia","Pulse","Npulse","UpRamp","DnRamp"};
+std::string arbPreset(int i) {
+    constexpr const char* points[] = {
+        "-1,-1,-.5,-.5,0,0,.5,.5,1,1","1,1,.5,.5,0,0,-.5,-.5,-1,-1",
+        "-1,-.5,0,.5,1,.5,0,-.5","-1,-1,1,1,1,-1","1,1,-1,-1,-1,-1",
+        "-1,-1,1,1,1,1","-1,-.75,-.5,-.25,0,.25,.5,.75,1","1,.75,.5,.25,0,-.25,-.5,-.75,-1"};
+    return points[i];
 }
+} // namespace
 
 void App::openGenerator(int pid) {
     const auto* generator = doc.part(pid);
-    if (!generator || generator->type != "sdg1032x" || readOnly) return;
-    struct Panel {
-        int channel = 0, parameter = 0, decade = 0;
-        bool centerSpan = false, turning = false, period = false, levels = false, keypad = false;
-        std::string entry;
-        float startY = 0;
-        double startValue = 0;
-    };
-    // Keep edits local to this instrument across frames and window moves.
-    auto panel = std::make_shared<Panel>();
-    ui.openInstrumentWindow(pid, "sdg1032x", "SIGLENT SDG1032X / "+generator->label, 852, 556, [this, pid, panel](Rect body) {
-        const auto* part = doc.part(pid);
-        if (!part || part->type != "sdg1032x" || readOnly) { ui.closeInstrumentWindow(); return; }
-        const bool zh = i18n::lang() == "zh-CN";
-        const float s = std::min({ui.s, body.w / 816, body.h / 484});
-        if (s <= 0) return;
-        body.x += (body.w-816*s)/2;
-        body.y += (body.h-484*s)/2;
-        auto box = [&](float x, float y, float w, float h) { return Rect(body.x+x*s, body.y+y*s, w*s, h*s); };
-        auto text = [&](float x, float y, const std::string& t, float px, uint32_t col, int align = 0) {
-            g.text({body.x+x*s,body.y+y*s}, t, px*s, col, align);
+    if (!generator || generator->type!="sdg1032x" || readOnly) return;
+    auto panel = std::make_shared<GeneratorPanel>();
+    ui.openInstrumentWindow(pid,"sdg1032x","SIGLENT SDG1032X / "+generator->label,1073,617,
+        [this,pid,panel](Rect body) {
+        const auto* part=doc.part(pid);
+        if (!part || part->type!="sdg1032x" || readOnly) { ui.closeInstrumentWindow(); return; }
+        const bool zh=i18n::lang()=="zh-CN";
+        const float s=std::min({ui.s,body.w/1037,body.h/543});
+        if (s<=0) return;
+        body.x+=(body.w-1037*s)/2;
+        body.y+=(body.h-543*s)/2;
+        using F=sdg::Face;
+        F f{ui,g,body,s};
+        f.frame();
+        auto& st=*panel;
+        Props props=part->effectiveProps();
+        const bool powered=props["mains"]!="Off";
+        if (f.key(111,394,26,58)) {
+            st.menu(Page::Parameter);
+            Props power{{"mains",powered?"Off":"On"},{"enable1","Off"},{"enable2","Off"}};
+            if (!powered && st.factory) power=mergedProps("sdg1032x",{});
+            setPartProps(pid,power);
+            return;
+        }
+        auto unsupported=[&] { ui.toast(zh?"当前仿真未实现此功能":"This instrument function is not simulated."); };
+        const bool keyboard=powered && !ui.hasDialog() && !ui.editingText() && !in.cmd() && !in.down && !st.turning;
+        const int ch=st.channel;
+        const auto n=std::to_string(ch+1);
+        const bench::Channel sig(props,ch);
+        const bool pulse=sig.wave=="Pulse", noise=sig.wave=="Noise", dc=sig.wave=="DC";
+        const bool ramp=sig.wave=="Triangle", arb=sig.wave=="Arb", square=sig.wave=="Square";
+        const bool periodic=!dc&&!noise, mod=sig.modulation!="Off";
+        const std::string mode=sig.modulation;
+        // External edits (undo, MCP) can change the active mode while this
+        // window remains open. Never show controls for stale parameters.
+        if ((st.page==Page::Sweep || st.page==Page::Sweep2) && !sig.sweeping) st.menu(Page::Parameter);
+        if ((st.page==Page::Mod || st.page==Page::ModType || st.page==Page::ModType2 || st.page==Page::Shape) && !mod)
+            st.menu(Page::Parameter);
+        if ((st.page==Page::Burst || st.page==Page::Burst2) && !sig.burst) st.menu(Page::Parameter);
+        if ((st.page==Page::Arb || st.page==Page::ArbData || st.page==Page::ArbType) && !arb) st.menu(Page::Parameter);
+        const auto menu=st.page;
+        auto set=[&](const std::string& key,const std::string& value) { setPartProp(pid,key+n,value); };
+        auto editMode=[&](std::string sweep,std::string modulation,std::string burst,Page page) {
+            setPartProps(pid,{{"sweep"+n,sweep},{"mod"+n,modulation},{"burst"+n,burst}});
+            st.menu(page);
         };
-        auto& state = *panel;
-        // Keep partially typed numbers local. A unit softkey or Enter commits
-        // once, even when a high/low edit changes two stored properties.
-        const bool keyInput = !ui.editingText() && !ui.hasDialog() && !in.cmd() && !state.turning && !in.down;
-        if (keyInput) {
-            for (auto code : in.keys) {
-                char ch = 0;
-                if (code >= SDLK_0 && code <= SDLK_9) ch = '0' + (code-SDLK_0);
-                else if (code >= SDLK_KP_1 && code <= SDLK_KP_9) ch = '1' + (code-SDLK_KP_1);
-                else if (code == SDLK_KP_0) ch = '0';
-                else if (code == SDLK_PERIOD || code == SDLK_KP_PERIOD) ch = '.';
-                else if (code == SDLK_MINUS || code == SDLK_KP_MINUS) ch = '-';
-                if (ch) state.keypad = true;
-                if (state.keypad && (code==SDLK_LEFT || code==SDLK_BACKSPACE) && !state.entry.empty())
-                    state.entry.pop_back();
-                if (state.keypad && code==SDLK_DELETE) state.entry.clear();
-                if (ch) enterDigit(state.entry,ch);
-            }
-        }
-        const uint32_t colors[] = {rgba(255,213,76), rgba(78,220,253)};
-        const uint32_t muted = rgba(158,186,208);
-        g.fillRoundRect(box(0,0,816,484), 10*s, ui.th.panel2);
-        g.fillRoundRect(box(12,12,488,298), 8*s, rgba(17,32,46));
-        Props props = part->effectiveProps();
-        for (int k=0; k<2; ++k) {
-            const auto suffix = std::to_string(k+1);
-            const auto output = bench::Channel(props,k);
-            const bool on = output.enabled;
-            const auto wave = props["wave"+suffix] == "Off" ? "Sine" : props["wave"+suffix];
-            const float x = 28 + 236*k;
-            g.fillCircle(box(x,37,0,0).center(), 5*s, colors[k]);
-            const auto name = output.sweeping ? "Sweep" : wave == "Triangle" ? "Ramp" : wave;
-            if (ui.button("gen.channel"+suffix,box(x+12,20,124,34),"CH"+suffix+"  "+name,BTN_NORMAL,state.channel == k,!state.keypad)) {
-                state.channel = k;
-                state.parameter = 0;
-                state.decade = 0;
-            }
-            const Rect button = box(x+144,20,76,34);
-            if (ui.button("gen.output"+suffix,button,on ? "ON" : "OFF",BTN_NORMAL,on,!output.invalidArb)) {
-                if (SDL_GetTicks() - in.pressTime >= 2000) {
-                    setPartProp(pid,"load"+suffix,output.load == 0 ? "50" : "HiZ");
-                } else {
-                    setPartProps(pid, {{"wave"+suffix,wave},{"enable"+suffix,on ? "Off" : "On"}});
-                }
-            }
-            if (in.down && button.contains(in.pressPos) && ui.hovered(button) && !output.invalidArb) {
-                float fraction = std::min(1.f,(SDL_GetTicks()-in.pressTime)/2000.f);
-                g.fillRect({button.x,button.b()+2*s,button.w*fraction,2*s},colors[k]);
-            }
-            ui.tooltip(button,zh ? "长按 2 秒切换高阻和 50 Ω 标定" : "Hold 2 s for HiZ / 50 Ω");
-        }
-        const int channel = state.channel;
-        const uint32_t ink = colors[channel];
-        const std::string n = std::to_string(channel+1);
-        const bool inactive = props["wave"+n] == "Off" || props["enable"+n] == "Off";
-        // Keep the selected shape visible and editable while the physical output is off.
-        if (props["wave"+n] == "Off") props["wave"+n] = "Sine";
-        props["enable"+n] = "On";
-        const bench::Channel signal(props,channel);
-        const bool arb = signal.wave == "Arb";
-        const bool ramp = signal.wave == "Triangle";
-        const double factor = signal.loadFactor();
-        const char* waves[] = {"Sine","Square","Triangle","Arb"};
-        for (int i=0; i<4; ++i) {
-            if (ui.button("gen.wave"+std::to_string(i),box(516+74*i,12,66,38),i == 2 ? "Ramp" : waves[i],BTN_NORMAL,signal.wave == waves[i],!state.keypad)) {
-                setPartProps(pid, {{"wave"+n,waves[i]},{"enable"+n,inactive ? "Off" : "On"}});
-                if (state.parameter == 4 && i != 1) state.parameter = 0;
-            }
-        }
-        const bool sweep = signal.sweeping;
-        const bool rateMode = !sweep && signal.trueArb && !signal.invalidArb;
-        const bool showRate = rateMode && !state.period;
-        const bool showPeriod = !sweep && !rateMode && state.period;
-        const char* keys[] = {"hz","vpp","offset","phase",ramp ? "symmetry" : "duty"};
-        const char* labels[] = {showRate ? "SRate" : showPeriod ? "Period" : "Frequency",state.levels ? "HighLevel" : "Amplitude",
-                                state.levels ? "LowLevel" : "Offset","Phase",ramp ? "Symmetry" : "Duty"};
-        const char* units[] = {showRate ? "Sa/s" : showPeriod ? "s" : "Hz",state.levels ? "V" : "Vpp","V","°","%"};
-        if (sweep) {
-            keys[0] = "sweepStart"; keys[1] = "sweepStop"; keys[2] = "sweepTime";
-            labels[0] = state.centerSpan ? "Mid Freq" : "Start Freq";
-            labels[1] = state.centerSpan ? "Freq Span" : "Stop Freq";
-            labels[2] = "Time";
-            units[0] = units[1] = "Hz"; units[2] = "s";
-        }
-        const int count = sweep ? 3 : signal.wave == "Square" || ramp ? 5 : 4;
-        if (state.parameter >= count) state.parameter = 0;
-        double values[] = {showRate ? signal.hz*signal.points.size() : showPeriod ? 1/signal.hz : signal.hz,
-            factor * (state.levels ? signal.offset + signal.peak : signal.peak*2),
-            factor * (state.levels ? signal.offset - signal.peak : signal.offset),
-            signal.phase*360, (ramp ? signal.symmetry : signal.duty)*100};
-        const double mid = (signal.sweepStop + signal.sweepStart)/2;
-        const double span = signal.sweepStop - signal.sweepStart;
-        if (sweep) {
-            values[0] = state.centerSpan ? mid : signal.sweepStart;
-            values[1] = state.centerSpan ? span : signal.sweepStop;
-            values[2] = signal.sweepTime;
-        }
-        auto number = [](double v) {
-            char buf[48];
-            std::snprintf(buf,sizeof buf,"%.12g",v);
-            return std::string(buf);
+        auto toggle=[&](Page page,Page sub) {
+            return menu==page || menu==sub;
         };
-        for (int i=0; i<count; ++i) {
-            const float y = 83 + 36*i;
-            if (state.parameter == i) g.fillRoundRect(box(268,y-15,220,31),4*s,rgba(44,67,86));
-            text(278,y,labels[i],14,muted);
-            const auto v = values[i];
-            const auto shown = i < 3 ? formatSI(v,units[i]) : number(v)+units[i];
-            g.text(box(478,y,0,0).center(),shown,15*s,ink,2,FONT_MONO);
-            const float width = (488.f-6*(count-1))/count;
-            if (ui.button("gen.param"+std::to_string(i),box(12+(width+6)*i,320,width,36),labels[i],BTN_NORMAL,
-                          state.parameter == i,!state.keypad) || (!state.keypad && in.pressed && ui.hovered(box(268,y-15,220,31)))) {
-                if (state.parameter == i) {
-                    if (sweep && i < 2) state.centerSpan = !state.centerSpan;
-                    else if (!sweep && i == 0) state.period = !state.period;
-                    else if (!sweep && (i == 1 || i == 2)) state.levels = !state.levels;
-                }
-                state.parameter = i;
-                state.decade = 0;
+        const bool sweepPage=toggle(Page::Sweep,Page::Sweep2);
+        const bool burstPage=toggle(Page::Burst,Page::Burst2);
+        const bool modPage=menu==Page::Mod || menu==Page::ModType || menu==Page::ModType2 || menu==Page::Shape;
+        // EN01J figs. 2-58 to 2-60. Self-test consumes the controls without
+        // changing the channels, including when an Output button is pressed.
+        const bool testing=menu==Page::ScreenTest||menu==Page::KeyTest||menu==Page::LedTest;
+        int hit=-1;
+        auto functionKey=[&](int index,float x,float y,float w,float h,const std::string& title,
+                             uint32_t color,float px,const std::string& lower="") {
+            if (testing && ((index>=12&&index<=14)||index>=22)) {
+                const int lit=st.tested;
+                color=lit==index?(index==23?F::yellow:F::lit):F::soft;
             }
+            if (!f.key(x,y,w,h,title,color,px,lower)) return false;
+            hit=index;
+            return !testing&&powered;
+        };
+        auto backlight=[&](bool on){return powered&&on ? F::lit:F::soft;};
+        if (functionKey(12,613,349,39,24,"Mod",backlight(mod),11)) {
+            if (!periodic) unsupported();
+            else if (modPage) editMode("Off","Off","Off",Page::Parameter);
+            else editMode("Off",mod?mode:pulse?"PWM":"AM","Off",Page::Mod);
+            return;
         }
-        for (int i=0;i<=8;++i) {
-            g.line(box(30+i*28,76,0,0).center(), box(30+i*28,236,0,0).center(),s,rgba(47,71,91));
-            g.line(box(30,76+i*20,0,0).center(), box(254,76+i*20,0,0).center(),s,i==4 ? muted : rgba(47,71,91));
+        if (functionKey(13,668,349,39,24,"Sweep",backlight(sig.sweeping),11)) {
+            if (!periodic||pulse) unsupported();
+            else if (sweepPage) editMode("Off","Off","Off",Page::Parameter);
+            else editMode(sig.logarithmic?"Log":"Linear","Off","Off",Page::Sweep);
+            return;
         }
-        if (!signal.enabled) text(142,155,"INVALID ARB",15,ink,1);
-        else if (sweep) {
-            // Only the profile is drawn here. Sampling a full RF sweep at LCD
-            // resolution would produce a misleading aliased carrier preview.
-            std::vector<Vec2> trace;
-            for (int j=0; j<=128; ++j) {
-                double u = j/128.;
-                if (signal.upDown) u = 1-std::abs(2*u-1);
-                else if (signal.down) u = 1-u;
-                const double height = span == 0 ? .5 : signal.sweepLog ?
-                    std::expm1(signal.sweepLog*u)/std::expm1(signal.sweepLog) : u;
-                trace.push_back(box(30+224*j/128.f,228-144*height,0,0).center());
-            }
-            g.polyline(trace,2*s,ink);
-            text(278,199,"Amplitude",14,muted);
-            text(478,199,formatSI(signal.peak*2*factor,"Vpp"),15,ink,2);
-            text(278,225,"Offset",14,muted);
-            text(478,225,formatSI(signal.offset*factor,"V"),15,ink,2);
-        } else {
-            const double scale = signal.peak + std::fabs(signal.offset);
-            std::vector<Vec2> trace;
-            for (int i=0;i<=256;++i) {
-                Vec2 pt = box(30+i*224.f/256,156-73*signal.sample(i/(256*signal.hz))/scale,0,0).center();
-                if (rateMode && i && trace.back().y != pt.y) trace.push_back({pt.x,trace.back().y});
-                trace.push_back(pt);
-            }
-            g.polyline(trace,2*s,ink);
+        if (functionKey(14,722,349,39,24,"Burst",backlight(sig.burst),11)) {
+            if (!periodic) unsupported();
+            else if (burstPage) editMode("Off","Off","Off",Page::Parameter);
+            else editMode("Off","Off","NCycle",Page::Burst);
+            return;
         }
-        const std::string load = signal.load == 0 ? "HiZ" : formatSI(signal.load,"Ω");
-        text(30,276,sweep ? "f(t)" : "PREVIEW",13,muted);
-        g.fillRect(box(106,267,1,18),rgba(62,87,107));
-        text(120,276,load,14,ink);
-        text(238,276,formatSI(sweep ? signal.sweepTime*(signal.upDown ? 2 : 1) : 1/signal.hz,"s"),14,muted,2);
-        g.fillRect(box(252,267,1,18),rgba(62,87,107));
-        text(268,276,"Rs 50 Ω",14,muted);
-        if (signal.inverted) text(390,276,"INV",14,ink,2);
-
-        const int i = state.parameter;
-        const auto key = keys[i]+n;
-        const bool period = i == 0 && showPeriod;
-        const bool rate = i == 0 && showRate;
-        const double v = values[i];
-        const bool duration = sweep && i == 2;
-        auto apply = [&](double next) {
-            if (!std::isfinite(next) || (period && next <= 0)) return;
-            if (sweep) {
-                if (duration) setPartProp(pid,key,number(std::clamp(next,.001,500.)));
-                else {
-                    const double limit = signal.maximumHz, lower = signal.minimumHz;
-                    double start = signal.sweepStart, stop = signal.sweepStop;
-                    if (state.centerSpan) {
-                        double half = span/2, center = mid;
-                        if (i == 0) center = std::clamp(next,lower+half,std::max(lower+half,limit-half));
-                        else half = std::clamp(next/2,0.,std::max(0.,std::min(center-lower,limit-center)));
-                        start = center-half;
-                        stop = center+half;
-                    } else if (i == 0) start = std::clamp(next,lower,std::max(lower,stop));
-                    else stop = std::clamp(next,start,limit);
-                    setPartProps(pid,{{"sweepStart"+n,number(start)},{"sweepStop"+n,number(stop)}});
-                }
+        if (functionKey(15,613,387,39,25,"Para-",F::soft,10,"meter")) st.menu(Page::Parameter);
+        if (functionKey(16,668,387,39,25,"Utility",F::soft,11)) st.menu(Page::Utility);
+        if (functionKey(17,722,387,39,25,"Store",F::soft,10,"Recall")) st.menu(Page::Store);
+        if (functionKey(18,621,426,54,24,"Waveforms",F::soft,10)) st.menu(Page::Waves);
+        if (functionKey(19,715,426,54,24,"Ch1/Ch2",rgba(154,191,213),11)) {
+            st.channel^=1; st.menu(Page::Parameter);
+            st.levels=st.period=st.centerSpan=st.duty=st.fall=false;
+        }
+        for (int k=0;k<2;++k) {
+            auto suffix=std::to_string(k+1);
+            const auto out=bench::Channel(props,k);
+            float x=k?894:798;
+            if (functionKey(22+k,x,340,40,24,"Output",out.enabled?(k?rgba(255,242,113):F::lit):F::soft,10)) {
+                if (SDL_GetTicks()-in.pressTime>=2000) setPartProp(pid,"load"+suffix,out.load==0?"50":"HiZ");
+                else if (out.invalidArb) ui.toast(zh?"任意波数据无效":"Invalid arbitrary waveform");
+                else setPartProps(pid,{{"enable"+suffix,out.enabled?"Off":"On"},{"wave"+suffix,out.wave=="Off"?"Sine":out.wave}});
                 return;
             }
-            // Store open-circuit volts. Changing just the display load must
-            // leave the physical waveform (including its offset) unchanged.
-            if (i == 1 || i == 2) {
-                const double limit = signal.voltageLimit();
-                next /= factor;
-                if (state.levels) {
-                    double high = signal.offset + signal.peak, low = signal.offset - signal.peak;
-                    if (i == 1) high = std::clamp(next,std::min(limit,low+.002),limit);
-                    else low = std::clamp(next,-limit,std::max(-limit,high-.002));
-                    setPartProps(pid,{{"vpp"+n,number(high-low)},{"offset"+n,number((high+low)/2)}});
+            if (!testing) ui.tooltip(f.r(x-20,328,40,24),zh?"按住 2 秒切换 HiZ 与 50 Ω":"Hold 2 s for HiZ / 50 Ω");
+        }
+        char typed=0;
+        for (int k=0;k<12;++k) {
+            auto c="789456123.0-"[k];
+            if (f.key(613+54*(k%3),169+43*(k/3),35,20,c=='-'?"+/-":std::string(1,c),F::plastic,14)) typed=c;
+        }
+        bool left=f.key(815,288,39,21,"◀",rgba(154,154,151),15);
+        bool right=f.key(876,288,39,21,"▶",rgba(154,154,151),15);
+        int soft=-1;
+        for (int k=0;k<6;++k) if (f.key(186+67*k,442,42,22)) soft=k;
+        if (!powered || menu!=st.page || ch!=st.channel) { f.dial(st.rotation); return; }
+
+        const double factor=sig.loadFactor();
+        const bool clock=sig.trueArb&&!sig.invalidArb;
+        const bool period=!clock&&st.period, rate=clock&&!st.period;
+        const bool convertible=sig.wave=="Sine"||square||ramp;
+        const bool rms=convertible&&st.rms[ch];
+        const double ppPerRms=square?2.:ramp?std::sqrt(12.):std::sqrt(8.);
+        std::array<Field,6> base{};
+        if (dc) base[2]={"DC Offset","offset","V",sig.offset*factor,-1};
+        else if (noise) {
+            base[1]={"Stdev","stdev","V",sig.stdev*factor,-2};
+            base[2]={"Mean","offset","V",sig.offset*factor,-1};
+        } else {
+            base[0]=rate?Field{"SRate","hz","Sa/s",sig.hz*sig.points.size()}:
+                period?Field{"Period","hz","s",1/sig.hz,-6}:Field{"Frequency","hz","Hz",sig.hz};
+            base[1]=st.levels?Field{"HighLevel","vpp","V",(sig.offset+sig.peak)*factor,-1}:
+                Field{"Amplitude","vpp",rms?"Vrms":"Vpp",2*sig.peak*factor/(rms?ppPerRms:1.),-1};
+            base[2]=st.levels?Field{"LowLevel","offset","V",(sig.offset-sig.peak)*factor,-1}:
+                Field{"Offset","offset","Vdc",sig.offset*factor,-1};
+            base[3]={"Phase","phase","°",sig.phase*360};
+            if (ramp) base[4]={"Symmetry","symmetry","%",sig.symmetry*100};
+            if (square) base[4]={"Duty","duty","%",sig.duty*100};
+            if (pulse) {
+                base[3]=st.duty?Field{"DutyCycle","duty","%",sig.duty*100}:Field{"Pulse Width","duty","s",sig.duty/sig.hz,-6};
+                base[4]=st.fall?Field{"Fall Edge","fall","s",sig.fall,-9}:Field{"Rise Edge","rise","s",sig.rise,-9};
+                base[5]={"Delay","delay","s",sig.delay,-6};
+            }
+        }
+        std::array<Field,6> extra{};
+        const auto mid=(sig.sweepStart+sig.sweepStop)/2, span=sig.sweepStop-sig.sweepStart;
+        if (sig.sweeping) {
+            extra[0]={"Sweep Time","sweepTime","s",sig.sweepTime,-3};
+            extra[1]=st.centerSpan?Field{"CenterFreq","sweepStart","Hz",mid}:Field{"Start Freq","sweepStart","Hz",sig.sweepStart};
+            extra[2]=st.centerSpan?Field{"Freq Span","sweepStop","Hz",span}:Field{"Stop Freq","sweepStop","Hz",sig.sweepStop};
+        } else if (sig.burst) {
+            if (menu==Page::Burst2) extra[2]={"Trig Delay","burstDelay","s",sig.burstDelay,-9};
+            else {
+                extra[0]={"Start Phase","burstPhase","°",sig.burstPhase};
+                extra[1]={"Cycles","burstCycles","Cycle",sig.burstCycles};
+                extra[2]={"Burst Period","burstPeriod","s",sig.burstPeriod,-3};
+            }
+        } else if (mod) {
+            if (mode=="AM") extra[1]={"AM Depth","modDepth","%",sig.depth};
+            if (mode=="FM") extra[2]={"Freq Dev","fmDev","Hz",sig.fmDev};
+            if (mode=="PM") extra[2]={"Phase Dev","pmDev","°",sig.pmDev};
+            if (mode=="FSK") extra[2]={"Hop Freq","hop","Hz",sig.hop};
+            if (mode=="PWM") extra[2]={"Width Dev","pwmDev","s",sig.pwmDev,-6};
+            bool keyed=mode=="FSK"||mode=="ASK"||mode=="PSK";
+            auto name=keyed?"Key Freq":mode=="DSB-AM"?"DSB Freq":mode+" Freq";
+            extra[extra[2].name.empty()?2:1]={name,"modFreq","Hz",sig.modFreq};
+        }
+        bool parameter=menu==Page::Parameter, output=menu==Page::Output;
+        if (parameter && base[st.selection].key.empty()) st.select(dc?2:noise?1:0);
+        if (menu==Page::Mod && extra[st.selection].key.empty()) st.select(extra[1].key.empty()?2:1);
+        Field edit=parameter?base[st.selection]:output?Field{"Load","load","Ω",sig.load==0?50:sig.load}:
+            (menu==Page::Sweep || menu==Page::Burst || menu==Page::Burst2 || menu==Page::Mod)?extra[st.selection]:Field{};
+        const bool numeric=!edit.key.empty();
+        auto apply=[&](double value) {
+            if (!std::isfinite(value)) return;
+            if (edit.key=="load") { set("load",number(std::clamp(value,50.,100000.))); return; }
+            if (sig.sweeping && !parameter && st.centerSpan && st.selection>=1) {
+                double center=mid, half=span/2;
+                if (st.selection==1) center=std::clamp(value,sig.minimumHz+half,std::max(sig.minimumHz+half,sig.maximumHz-half));
+                else half=std::clamp(value/2,0.,std::max(0.,std::min(center-sig.minimumHz,sig.maximumHz-center)));
+                setPartProps(pid,{{"sweepStart"+n,number(center-half)},{"sweepStop"+n,number(center+half)}});
+                return;
+            }
+            if (edit.key=="sweepStart") value=std::min(value,sig.sweepStop);
+            if (edit.key=="sweepStop") value=std::max(value,sig.sweepStart);
+            if (edit.key=="hz") {
+                if (value<=0) return;
+                value=period?1/value:rate?value/sig.points.size():value;
+            }
+            if (edit.key=="duty" && pulse && !st.duty) value*=sig.hz*100;
+            if (parameter && (st.selection==1 || st.selection==2)) {
+                value/=factor;
+                if (st.selection==1 && !st.levels && rms) value*=ppPerRms;
+                if (st.levels && periodic) {
+                    double hi=sig.offset+sig.peak,lo=sig.offset-sig.peak,limit=sig.voltageLimit();
+                    if (st.selection==1) hi=std::clamp(value,std::min(limit,lo+.002),limit);
+                    else lo=std::clamp(value,-limit,std::max(-limit,hi-.002));
+                    setPartProps(pid,{{"vpp"+n,number(hi-lo)},{"offset"+n,number((hi+lo)/2)}});
                     return;
                 }
             }
-            auto trial = props;
-            trial[key] = number(period ? 1/next : rate ? next/signal.points.size() : next);
-            const bench::Channel adjusted(trial,channel);
-            const double stored[] = {adjusted.hz,adjusted.peak*2,adjusted.offset,adjusted.phase*360,
-                                     (ramp ? adjusted.symmetry : adjusted.duty)*100};
-            setPartProp(pid,key,number(stored[i]));
+            auto trial=props;
+            trial[edit.key+n]=number(value);
+            const bench::Channel a(trial,ch);
+            const std::pair<const char*,double> normalized[]={{"hz",a.hz},{"vpp",2*a.peak},{"offset",a.offset},
+                {"duty",100*a.duty},{"phase",360*a.phase},{"symmetry",100*a.symmetry},{"rise",a.rise},{"fall",a.fall},
+                {"delay",a.delay},{"stdev",a.stdev},{"modFreq",a.modFreq},{"fmDev",a.fmDev},{"pmDev",a.pmDev},
+                {"modDepth",a.depth},{"hop",a.hop},{"pwmDev",a.pwmDev},{"burstPhase",a.burstPhase},{"burstDelay",a.burstDelay},
+                {"burstPeriod",a.burstPeriod},{"burstCycles",a.burstCycles},{"sweepTime",a.sweepTime},
+                {"sweepStart",a.sweepStart},{"sweepStop",a.sweepStop}};
+            for (const auto& result:normalized) if (result.first==edit.key) {set(edit.key,number(result.second)); break;}
         };
-        text(516,80,labels[i],14,ui.th.text);
-        text(764,80,units[i],14,ui.th.textDim);
-        if (state.keypad) {
-            // SDG1000X manual §1.6 and §2.1: left arrow deletes one
-            // digit, unit keys complete the number in the selected unit.
-            g.fillRoundRect(box(600,62,156,36),6*s,rgba(17,32,46));
-            g.text(box(746,80,0,0).center(),state.entry.empty() ? "_" : state.entry,14*s,ink,2,FONT_MONO);
-            const char* captions[] = {"7","8","9","4","5","6","1","2","3","±","0","."};
-            for (int j=0;j<12;++j) {
-                if (ui.button("gen.pad"+std::to_string(j),box(516+74*(j%3),114+48*(j/3),66,42),captions[j]))
-                    enterDigit(state.entry,j==9 ? '-' : captions[j][0]);
+        if (keyboard) {
+            left|=in.key(SDLK_LEFT)||in.key(SDLK_BACKSPACE);
+            right|=in.key(SDLK_RIGHT);
+            if (in.key(SDLK_DELETE)) st.entry.clear();
+            if (in.key(SDLK_ESCAPE)&&!st.entry.empty()) {ui.keepSheetOpen();st.entry.clear();}
+            for (auto code:in.keys) {
+                char c=0;
+                if (code>=SDLK_0 && code<=SDLK_9) c='0'+code-SDLK_0;
+                if (code>=SDLK_KP_1 && code<=SDLK_KP_9) c='1'+code-SDLK_KP_1;
+                if (code==SDLK_KP_0) c='0';
+                if (code==SDLK_PERIOD || code==SDLK_KP_PERIOD) c='.';
+                if (code==SDLK_MINUS || code==SDLK_KP_MINUS) c='-';
+                if (testing && c) typed=c;
+                else if (numeric && c) digit(st.entry,c);
             }
-            const bool positive = sweep ? !(state.centerSpan && i==1) : i==0 || (i==1 && !state.levels);
-            const double entered = std::strtod(state.entry.c_str(),nullptr);
-            const bool valid = !state.entry.empty() && state.entry!="-" && (positive ? entered>0 : !sweep || entered>=0);
-            double multiplier = 0;
-            auto unit = [&](int row, const std::string& label, double scale) {
-                if (ui.button("gen.scale"+std::to_string(row),box(738,114+48*row,66,42),label,
-                              BTN_NORMAL,false,valid)) multiplier = scale;
-            };
-            if (period || duration) {
-                unit(0,"s",1); unit(1,"ms",1e-3); unit(2,"µs",1e-6); unit(3,"ns",1e-9);
-            } else if (rate) {
-                unit(0,"MSa/s",1e6); unit(1,"kSa/s",1e3); unit(2,"Sa/s",1); unit(3,"mSa/s",1e-3);
-            } else if (sweep || i==0) {
-                unit(0,"MHz",1e6); unit(1,"kHz",1e3); unit(2,"Hz",1); unit(3,"mHz",1e-3);
-            } else {
-                unit(0,units[i],1);
-                if (i==1 || i==2) unit(1,std::string("m")+units[i],1e-3);
-            }
-            if (ui.button("gen.erase",box(516,320,66,36),"←",BTN_NORMAL,false,!state.entry.empty()))
-                state.entry.pop_back();
-            if (ui.button("gen.clear",box(590,320,66,36),zh ? "清空" : "Clear")) state.entry.clear();
-            bool cancel = ui.button("gen.cancel",box(664,320,66,36),zh ? "取消" : "Cancel");
-            if (keyInput && in.key(SDLK_ESCAPE)) { ui.keepSheetOpen(); cancel=true; }
-            if (ui.button("gen.enter",box(738,320,66,36),zh ? "确认" : "Enter",BTN_PRIMARY,false,valid)
-                || (keyInput && valid && (in.key(SDLK_RETURN) || in.key(SDLK_KP_ENTER)))) multiplier=1;
-            if (cancel || multiplier) {
-                if (!cancel) apply(entered*multiplier);
-                state.entry.clear();
-                state.keypad=false;
-            }
-        } else {
-            auto field = number(v);
-            if (ui.textField("gen.value"+key+labels[i],box(600,62,156,36),field))
-                apply(parseSI(field,v));
+        }
+        if (typed && numeric) digit(st.entry,typed);
+        if (numeric && left && !st.entry.empty()) st.entry.pop_back();
+        else if (numeric && st.entry.empty() && (left||right)) st.decade=std::clamp(st.decade+(left?1:-1),-6,6);
 
-            // Drag on the dial to preview a change. Release makes a single undo entry.
-            const auto dial = box(598,119,126,126);
-            const Vec2 center = dial.center();
-            const double step = std::pow(10.,state.decade + (sweep ? (duration ? -3 : 0) : period ? -6 : i == 1 || i == 2 ? -1 : 0));
-            const bool overDial = ui.hovered(dial) && dist(in.mouse,center)<=63*s;
-            if (overDial && in.pressed) {
-                state.turning = true;
-                state.startValue = v;
-                state.startY = in.mouse.y;
-            }
-            double preview = v;
-            if (state.turning) {
-                preview = state.startValue + std::round((state.startY-in.mouse.y)/(5*s))*step;
-                if (in.released || !in.down) {
-                    state.turning = false;
-                    if (preview!=state.startValue) apply(preview);
+        const auto dial=f.r(788,146,118,118);
+        const auto delta=in.mouse-dial.center();
+        const float angle=std::atan2(delta.y,delta.x);
+        bool over=ui.hotRect(dial)&&dist(dial.center(),in.mouse)<59*s;
+        if (over && in.pressed && st.entry.empty() && (numeric||menu==Page::Arb||menu==Page::KeyTest)) {
+            st.turning=true; st.travel=0; st.angle=angle; st.startY=in.mouse.y;
+            st.circular=dist(dial.center(),in.mouse)>30*s;
+        }
+        int ticks=0;
+        if (st.turning) {
+            st.travel+=std::remainder(angle-st.angle,6.2831853f);
+            st.angle=angle;
+            ticks=int(std::round(st.circular ? st.travel/.2617994f:(st.startY-in.mouse.y)/(5*s)));
+        } else if (over && st.entry.empty()) ticks=ui.wheelSteps("sdg-dial-"+std::to_string(pid),dial);
+        if (over) ui.tooltip(dial,zh?"转动外圈或滚动调值，方向键选位":"Turn the rim or scroll to edit. Arrows select a digit.");
+        const bool commit=!st.turning||!in.down||in.released;
+        f.dial(st.rotation+ticks*.2617994f);
+        if (commit) {st.rotation+=ticks*.2617994f;st.turning=false;}
+        if (testing) {
+            if (typed) hit=static_cast<int>(std::string("789456123.0-").find(typed));
+            if (left||right) hit=left?20:21;
+            if (soft>=0) hit=24+soft;
+            if (menu==Page::KeyTest) {
+                if (hit>=0) {
+                    st.tested=hit;
+                    st.testIndex=hit==1?st.testIndex+1:0;
+                    if (st.testIndex==3) st.menu(Page::SelfTest);
                 }
-            } else if (overDial) {
-                const int ticks = ui.wheelSteps("gen."+std::to_string(pid)+"."+key+labels[i],dial);
-                if (ticks) apply(v+ticks*step);
+                if (commit && ticks) st.dialCount+=ticks;
+                if (ticks || (over&&in.released)) st.tested=ticks<0?30:ticks>0?31:32;
+            } else if (typed=='8') st.menu(Page::SelfTest);
+            else if (typed=='7') {
+                if (menu==Page::LedTest) {
+                    const int lights[]={12,13,14,22,23};
+                    st.tested=lights[st.testIndex++%5];
+                } else st.testIndex=(st.testIndex+1)%5;
             }
-            if (overDial) ui.tooltip(dial,zh ? "上下拖动或滚动调节，左右方向键切换步进" :
-                "Drag vertically or scroll to adjust. Left / right changes the step.");
-            const auto hover = ui.transition("gen.dial",overDial || state.turning);
-            g.fillCircle(center,62*s,mixColor(rgba(77,87,96),ui.th.accent,hover));
-            g.fillCircle(center,56*s,rgba(201,208,215));
-            g.fillCircle(center,45*s,rgba(236,239,242));
-            for (int mark=0;mark<24;++mark) {
-                const auto a = mark*.26179939f;
-                Vec2 dir{std::cos(a),std::sin(a)};
-                g.line(center+dir*(48*s),center+dir*(54*s),s,rgba(110,123,135));
-            }
-            const double angle = preview/step*.18-1.57;
-            g.fillCircle(center + Vec2(std::cos(angle),std::sin(angle))*(34*s),9*s,rgba(91,105,117));
-            if (ui.button("gen.minus",box(516,159,60,43),"−")) apply(v-step);
-            if (ui.button("gen.plus",box(744,159,60,43),"+")) apply(v+step);
-            if (keyInput && in.key(SDLK_RIGHT)) state.decade = std::max(-6,state.decade-1);
-            if (keyInput && in.key(SDLK_LEFT)) state.decade = std::min(6,state.decade+1);
-            if (ui.button("gen.fine",box(516,266,64,34),"÷10")) state.decade = std::max(-6,state.decade-1);
-            if (ui.button("gen.coarse",box(740,266,64,34),"×10")) state.decade = std::min(6,state.decade+1);
-            const auto shownStep = i<3 ? formatSI(step,units[i]) : number(step)+units[i];
-            const auto shownValue = i<3 ? formatSI(preview,units[i]) : number(preview)+units[i];
-            const auto readout = state.turning ? shownValue : (zh ? "步进 " : "Step ")+shownStep;
-            text(660,283,g.ellipsize(readout,14*s,150*s),14,ui.th.text,1);
-            if (ui.button("gen.hiz",box(516,320,62,36),"HiZ",BTN_NORMAL,signal.load == 0))
-                setPartProp(pid,"load"+n,"HiZ");
-            if (ui.button("gen.load",box(582,320,72,36),"50 Ω",BTN_NORMAL,signal.load == 50))
-                setPartProp(pid,"load"+n,"50");
-            std::string ohms = signal.load == 0 ? "" : number(signal.load);
-            if (ui.textField("gen.ohms"+n,box(658,320,126,36),ohms,"50 – 100k")) {
-                const double r = parseSI(ohms,0);
-                if (r > 0 && std::isfinite(r)) setPartProp(pid,"load"+n,number(std::clamp(r,50.,100000.)));
-            }
-            text(790,338,"Ω",14,ui.th.textDim);
+            if (menu==Page::ScreenTest) f.screenTest(st.testIndex);
+            else f.keyTest(menu==Page::LedTest,st.tested,st.dialCount+(commit?0:ticks));
+            return;
         }
-        if (ui.button("gen.invert",box(406,259,76,34),"Invert",BTN_NORMAL,signal.inverted,!state.keypad))
-            setPartProp(pid,"polarity"+n,signal.inverted ? "Normal" : "Invert");
-        if (state.keypad) {
-            text(14,392,zh ? "选择单位键直接应用，或按确认使用显示的单位。" :
-                 "Choose a unit to apply, or press Enter for the displayed unit.",14,ui.th.text);
-            text(14,416,zh ? "按左箭头退格，按 Esc 取消编辑。" :
-                 "Left arrow deletes a digit. Esc cancels the edit.",13,ui.th.textDim);
-        } else if (arb) {
-            text(14,377,zh ? "2–16384 点，逗号分隔，范围 −1 到 +1" :
-                 "2–16384 points, comma-separated, −1 … +1",13,ui.th.text);
-            if (ui.button("gen.dds",box(336,362,64,28),"DDS",BTN_NORMAL,!signal.trueArb))
-                setPartProp(pid,"arbMode"+n,"DDS");
-            if (ui.button("gen.truearb",box(406,362,94,28),"TrueArb",BTN_NORMAL,signal.trueArb)) {
-                state.parameter = state.decade = 0;
-                state.period = false;
-                setPartProp(pid,"arbMode"+n,"TrueArb");
+        if (ticks && numeric) {
+            edit.value+=ticks*std::pow(10.,st.decade+edit.exponent);
+            if (commit) apply(edit.value);
+        }
+
+        // Six blank switches below the display act on the menu immediately above them.
+        std::array<Soft,6> keys{};
+        auto page=[&](Page first,Page second) {
+            keys[5]={"Page",menu==first?"1 / 2  ▶":"2 / 2  ▶"};
+            if (soft==5) st.menu(menu==first?second:first,second==Page::Burst2?2:0);
+        };
+        const bool entering=numeric&&!st.entry.empty();
+        if (entering) {
+            double scale[5]{};
+            auto unit=[&](int k,std::string u,double m) {keys[k]={u};scale[k]=m;};
+            if (edit.unit=="Hz"||edit.unit=="Sa/s") {
+                const char* prefixes[]={"M","k","","m","µ"};
+                for(int k=0;k<5;++k) unit(k,prefixes[k]+edit.unit,std::pow(1000.,2-k));
+            } else if (edit.unit=="s") {
+                unit(0,"s",1); unit(1,"ms",.001); unit(2,"µs",1e-6); unit(3,"ns",1e-9);
+            } else if (edit.unit=="Ω") { unit(0,"Ω",1); unit(1,"kΩ",1000); keys[2]={"HiZ"}; }
+            else if (edit.unit=="Vpp" || edit.unit=="Vrms") {
+                const double scalePP=rms?1/ppPerRms:1;
+                unit(0,"Vpp",scalePP); unit(1,"mVpp",.001*scalePP);
+                if (convertible) {
+                    unit(2,"Vrms",ppPerRms*scalePP);unit(3,"mVrms",.001*ppPerRms*scalePP);
+                }
+            } else if (edit.unit=="Vdc"||edit.unit=="V") {unit(0,edit.unit,1);unit(1,"m"+edit.unit,.001);}
+            else unit(3,edit.unit,1);
+            keys[5]={"Cancel"};
+            double multiplier=soft>=0&&soft<5?scale[soft]:0;
+            if (keyboard&&(in.key(SDLK_RETURN)||in.key(SDLK_KP_ENTER))) multiplier=1;
+            if (soft==5) st.entry.clear();
+            else if (edit.unit=="Ω"&&soft==2) {set("load","HiZ");st.entry.clear();}
+            else if (multiplier && st.entry!="-") {
+                apply(std::strtod(st.entry.c_str(),nullptr)*multiplier);
+                st.entry.clear();
             }
-            auto points = props["arb"+n];
-            if (ui.textField("gen.arb"+n,box(12,394,488,36),points)) setPartProp(pid,"arb"+n,points);
+        } else if (parameter) {
+            if (dc) keys[2]={"Offset"};
+            else if (noise) {keys[1]={"Stdev"};keys[2]={"Mean"};}
+            else {
+                keys[0]=clock?Soft("SRate","Frequency",false,st.period):Soft("Frequency","Period",false,st.period);
+                keys[1]={"Amplitude","HighLevel",false,st.levels};
+                keys[2]={"Offset","LowLevel",false,st.levels};
+                keys[3]={"Phase"};
+                if (pulse) {
+                    keys[3]={"PulWidth","DutyCycle",false,st.duty};
+                    keys[4]={"Rise","Fall",false,st.fall};keys[5]={"Delay"};
+                } else if (ramp) keys[4]={"Symmetry"};
+                else if (square) keys[4]={"DutyCycle"};
+                else if (arb) {keys[4]={"Arb Mode",clock?"TrueArb":"DDS"};keys[5]={"Arb Type"};}
+                else keys[4]={"Harmonic","Off"};
+            }
+            keys[st.selection].selected=true;
+            if (soft>=0 && !base[soft].key.empty()) {
+                // Firmware revision 30R1 item 6: change unit without changing output.
+                if (soft==1 && convertible && !st.levels && SDL_GetTicks()-in.pressTime>=2000)
+                    st.rms[ch]=!st.rms[ch];
+                else if (soft==st.selection) {
+                    if (!soft) st.period=!st.period;
+                    if (soft==1||soft==2) st.levels=!st.levels;
+                    if (soft==3&&pulse) st.duty=!st.duty;
+                    if (soft==4&&pulse) st.fall=!st.fall;
+                }
+                st.select(soft);
+            } else if (arb&&soft==4) {set("arbMode",clock?"DDS":"TrueArb");st.period=false;st.select(0);}
+            else if (arb&&soft==5) st.menu(Page::ArbType);
+            else if (soft>=0&&!keys[soft].name.empty()) unsupported();
+        } else if (toggle(Page::Waves,Page::Waves2)) {
+            const char* names[]={"Sine","Square","Ramp","Pulse","Noise","DC","Arb"};
+            int start=menu==Page::Waves?0:5, count=start?2:5;
+            for(int k=0;k<count;++k) keys[k]={names[start+k],"",names[start+k]==(ramp?"Ramp":sig.wave)};
+            if (soft>=0 && soft<count) {
+                auto wave=std::string(names[start+soft]);
+                Props next{{"wave"+n,wave=="Ramp"?"Triangle":wave}};
+                if (wave=="Pulse"||wave=="Noise"||wave=="DC") next["sweep"+n]="Off";
+                if (wave=="Pulse" && !pulse) next["duty"+n]="20";
+                if (wave=="Noise" || wave=="DC") next["burst"+n]="Off";
+                if (wave=="Noise" || wave=="DC" || pulse!=(wave=="Pulse")) next["mod"+n]="Off";
+                setPartProps(pid,next);
+                st.period=st.levels=st.duty=st.fall=false;
+                st.menu(Page::Parameter);
+            }
+            page(Page::Waves,Page::Waves2);
+        } else if (sweepPage) {
+            if (menu==Page::Sweep) {
+                keys[0]={"Sweep","Time",st.selection==0};
+                keys[1]={"StartFreq","CenterFreq",st.selection==1,st.centerSpan};
+                keys[2]={"StopFreq","FreqSpan",st.selection==2,st.centerSpan};
+                keys[3]={"Source","Internal"};keys[4]={"Trig Out","Off"};
+                if (soft>=0 && soft<3) {
+                    if (soft && soft==st.selection) st.centerSpan=!st.centerSpan;
+                    st.select(soft);
+                } else if (soft==3||soft==4) unsupported();
+            } else {
+                keys[0]={"Type",sig.logarithmic?"Log":"Linear"};
+                keys[1]={"Direction",sig.upDown?"Up/Down":sig.down?"Down":"Up"};
+                if (soft==0) {
+                    Props next{{"sweep"+n,sig.logarithmic?"Linear":"Log"}};
+                    if (sig.upDown) next["sweepDir"+n]="Up";
+                    setPartProps(pid,next);
+                } else if (soft==1) set("sweepDir",sig.down?(sig.logarithmic?"Up":"UpDown"):sig.upDown?"Up":"Down");
+            }
+            page(Page::Sweep,Page::Sweep2);
+        } else if (menu==Page::Mod) {
+            keys[0]={"Type",mode};keys[1]={"Source","Internal"};
+            const bool keyed=mode=="ASK"||mode=="PSK"||mode=="FSK";
+            int freq=extra[2].key=="modFreq"?2:1;
+            const bool one=keyed||mode=="DSB-AM";
+            keys[2]=one?Soft(extra[freq].name,"",st.selection==freq):
+                Soft(mode=="PWM"?"Width":mode,mode=="AM"?"Depth":"Dev",st.selection==3-freq);
+            if (!keyed) keys[3]={"Shape",sig.modShape};
+            if (mode=="FSK") keys[3]={"Hop","Freq",st.selection==2};
+            if (mode=="PSK") keys[4]={"Polarity","Positive"};
+            if (!one) keys[4]={mode,"Freq",st.selection==freq};
+            if (soft==0&&!pulse) st.menu(Page::ModType);
+            else if (soft==2) st.select(one?freq:3-freq);
+            else if (soft==3&&mode=="FSK") st.select(2);
+            else if (soft==3&&!keyed) st.menu(Page::Shape);
+            else if (soft==4&&!one) st.select(freq);
+            else if (soft>=0&&!keys[soft].name.empty()) unsupported();
+        } else if (toggle(Page::ModType,Page::ModType2)) {
+            const char* types[]={"AM","FM","PM","FSK","ASK","PSK","DSB-AM"};
+            const int start=menu==Page::ModType?0:5;
+            for(int k=0;k<(start?2:5);++k) keys[k]={types[start+k],"",mode==types[start+k]};
+            if (soft>=0 && soft<(start?2:5)) {set("mod",types[start+soft]);st.menu(Page::Mod);}
+            page(Page::ModType,Page::ModType2);
+        } else if (menu==Page::Shape) {
+            const char* shapes[]={"Sine","Square","Triangle","UpRamp","DnRamp","Noise"};
+            for(int k=0;k<6;++k) keys[k]={shapes[k],"",sig.modShape==shapes[k]};
+            if (soft>=0) {
+                if (mode=="FM"&&soft==5) unsupported();
+                else {set("modShape",shapes[soft]);st.menu(Page::Mod);}
+            }
+        } else if (burstPage) {
+            if (menu==Page::Burst) {
+                keys[0]={"NCycle","Gated"};keys[1]={"Cycles","Infinite",st.selection==1};
+                keys[2]={"Start","Phase",st.selection==0};keys[3]={"Burst","Period",st.selection==2};
+                keys[4]={"Source","Internal"};
+                if (soft>=1&&soft<=3) st.select(soft==1?1:soft==2?0:2);
+                else if (soft==0||soft==4) unsupported();
+            } else {
+                keys[0]={"Trig Delay","",true};keys[1]={"Trig Out","Off"};
+                if (soft==1) unsupported();
+            }
+            page(Page::Burst,Page::Burst2);
+        } else if (toggle(Page::Utility,Page::Utility2)) {
+            if (menu==Page::Utility) {
+                keys[0]={"System"};keys[1]={"Test/Cal"};keys[2]={"Counter"};keys[3]={"Output","Setup"};keys[4]={"CH Copy","Coupling"};
+                if (soft==0) st.menu(Page::System);
+                else if (soft==1) st.menu(Page::Test);
+                else if (soft==3) st.menu(Page::Output);
+                else if (soft==4) st.menu(Page::Copy);
+                else if (soft>=0 && soft<3) unsupported();
+            } else {
+                keys[0]={"Interface"};keys[1]={"Sync"};keys[2]={"Clock"};keys[3]={"Phase","Mode"};keys[4]={"OverVoltage","Protection"};
+                if (soft>=0&&soft<5) unsupported();
+            }
+            page(Page::Utility,Page::Utility2);
+        } else if (menu==Page::Test) {
+            keys[0]={"SelfTest"}; keys[5]={"Return"};
+            if (soft==0) st.menu(Page::SelfTest);
+            if (soft==5) st.menu(Page::Utility);
+        } else if (menu==Page::SelfTest) {
+            keys[0]={"ScrTest","",true}; keys[1]={"KeyTest"}; keys[2]={"LEDTest"};
+            keys[3]={"BoardTest"}; keys[5]={"Return"};
+            if (soft>=0 && soft<=2) {
+                st.tested=-1; st.testIndex=st.dialCount=0;
+                st.menu(soft==0?Page::ScreenTest:soft==1?Page::KeyTest:Page::LedTest);
+            } else if (soft==3) unsupported();
+            else if (soft==5) st.menu(Page::Test);
+        } else if (toggle(Page::System,Page::System2)) {
+            if (menu==Page::System) {
+                keys[0]={"Number","Format"};keys[1]={"Language","English"};
+                keys[2]={"PowerOn",st.factory?"Default":"Last"};keys[3]={"Set To","Default"};keys[4]={"Beeper","Off"};
+                if (soft==0) st.menu(Page::Format);
+                else if (soft==2) st.factory=!st.factory;
+                else if (soft==3) {setPartProps(pid,mergedProps("sdg1032x",{}));st.menu(Page::Parameter);}
+                else if (soft>=0&&soft<5) unsupported();
+            } else {
+                keys[0]={"ScrnSvr","Off"};keys[1]={"System Info"};keys[2]={"Firmware","Update"};
+                keys[3]={"Help"};keys[4]={"UI Style","Classical"};
+                if (soft>=0&&soft<5) unsupported();
+            }
+            page(Page::System,Page::System2);
+        } else if (menu==Page::Format) {
+            keys[0]={"Point",st.comma?",":"."};keys[1]={"Separator",st.separator==1?"Space":st.separator==2?"On":"Off"};keys[4]={"Accept"};
+            if (soft==0) st.comma=!st.comma;
+            if (soft==1) st.separator=(st.separator+1)%3;
+            if (soft==4) st.menu(Page::System);
+        } else if (toggle(Page::Output,Page::Output2)) {
+            if (output) {
+                keys[0]={"Load","",true};keys[1]={"Polarity",sig.inverted?"Invert":"Normal"};
+                keys[2]={"EqPhase"};keys[3]={"Wave","Combine"};
+                if (soft==1) set("polarity",sig.inverted?"Normal":"Invert");
+                else if (soft==2||soft==3) unsupported();
+            } else {
+                keys[0]={"Amplitude"};keys[1]={"Power-on","State"};
+                if (soft==0||soft==1) unsupported();
+            }
+            page(Page::Output,Page::Output2);
+        } else if (menu==Page::Copy) {
+            keys[0]={"CH1=>CH2","",st.selection==0};keys[1]={"CH2=>CH1","",st.selection==1};
+            keys[4]={"Accept"};keys[5]={"Return"};
+            if (soft==0||soft==1) st.select(soft);
+            if (soft==4) {
+                Props changes;
+                for (const auto& field:props) {
+                    auto k=field.first;
+                    if (k.empty()||k.back()!='1'+st.selection) continue;
+                    k.back()='2'-st.selection;
+                    if (props.count(k)) changes[k]=field.second;
+                }
+                setPartProps(pid,changes);
+            }
+            if (soft>=4) st.menu(Page::Utility);
+        } else if (toggle(Page::Store,Page::Store2)) {
+            if (menu==Page::Store) {
+                keys[0]={"File Type",st.saveData?"Data":"State"};keys[1]={"Save"};keys[2]={"Browse"};
+                keys[3]={"Recall"};keys[4]={"Delete"};
+                if (soft==0) st.saveData=!st.saveData;
+                if (soft==1) {
+                    if (st.saveData) st.savedArb=props["arb"+n];
+                    else st.saved=props;
+                }
+                if (soft==3) {
+                    if (st.saveData&&!st.savedArb.empty()) setPartProps(pid,{{"wave"+n,"Arb"},{"arb"+n,st.savedArb}});
+                    else if (!st.saveData&&!st.saved.empty()) setPartProps(pid,st.saved);
+                    else ui.toast(zh?"未保存文件":"No saved file");
+                    st.menu(Page::Parameter);
+                }
+                if (soft==4) {
+                    if (st.saveData) st.savedArb.clear();
+                    else st.saved.clear();
+                }
+            } else {
+                keys[0]={"Copy"};keys[1]={"Paste"};keys[4]={"Cancel"};
+                if (soft==4) st.menu(Page::Store);
+                if (soft==0||soft==1) unsupported();
+            }
+            page(Page::Store,Page::Store2);
+        } else if (menu==Page::ArbType) {
+            keys[0]={"Built-In"};keys[1]={"Stored","Waveforms"};
+            if (soft==0) st.menu(Page::Arb);
+            if (soft==1) st.menu(Page::ArbData);
+        } else if (menu==Page::Arb) {
+            keys[0]={"Common","",true};keys[1]={"Math"};keys[2]={"Engine"};keys[3]={"Window"};keys[4]={"Trigo"};keys[5]={"Page","1 / 2"};
+            if (commit && (ticks||left||right)) st.selection=std::clamp(st.selection+ticks+int(right)-int(left),0,7);
+            if (commit && !ticks && in.released && over && dial.contains(in.pressPos)) {
+                set("arb",arbPreset(st.selection));
+                st.menu(Page::Parameter);
+            }
+            if (soft>0) unsupported();
+        } else if (menu==Page::ArbData) {
+            keys[0]={"File Type","Data"};keys[2]={"Browse"};keys[3]={"Recall"};keys[4]={"Delete"};keys[5]={"Page","1 / 2"};
+            if (soft==5) { st.saveData=true; st.menu(Page::Store2); }
+            if (soft==4) st.savedArb.clear();
+            if (soft==3 && !st.savedArb.empty()) {set("arb",st.savedArb);st.menu(Page::Parameter);}
+            if (soft==2) ui.toast(zh?"在属性面板的 Arb 中编辑采样点":"Edit the sample list under Arb in Properties.");
+        }
+        // The LCD always shows the selected channel and the two status bars.
+        const auto ink=ch?F::yellow:F::green;
+        g.fillRect(f.lcd(0,22,480,208),ink);
+        g.fillRoundRect(f.lcd(3,29,474,198),5*s,F::black);
+        for(int k=0;k<2;++k) {
+            const auto sigK=bench::Channel(props,k);
+            auto suffix=std::to_string(k+1);
+            const auto load=sigK.load==0?"HiZ":formatSI(sigK.load,"Ω");
+            auto shape=sigK.wave=="Triangle"?"Ramp":sigK.wave;
+            const std::string status=(ch==k?"*CH":"CH")+suffix+":"+shape+"."+(sigK.enabled?"ON":"OFF")+"."+load;
+            const std::string modeName=sigK.sweeping?"Sweep":sigK.burst?"Burst":sigK.modulation!="Off"?"Mod":"";
+            g.fillRoundRect(f.lcd(240*k,0,239,24),4*s,k?F::yellow:F::green);
+            f.txt(10+240*k,13,status,15,F::black,0,modeName.empty()?224:160);
+            f.txt(234+240*k,13,modeName,15,F::black,2,57);
+        }
+        if (menu==Page::Store||menu==Page::Store2||menu==Page::ArbData) {
+            g.fillRect(f.lcd(0,0,480,230),F::black);
+            g.fillRect(f.lcd(0,0,480,23),F::white);
+            f.txt(8,12,"Addr(C:)   /Local",16,F::black);
+            g.fillRect(f.lcd(0,24,480,22),F::blue);
+            f.txt(12,35,"Local(C:)");
+            const bool data=menu==Page::ArbData || st.saveData;
+            if (!data&&!st.saved.empty()) f.txt(26,61,"STATE01.xml");
+            if (data&&!st.savedArb.empty()) f.txt(26,61,"ARB01.bin");
         } else {
-            text(14,406,"CH"+n+" / "+(ramp ? "Ramp" : signal.wave),17,ui.th.text);
-            text(490,406,inactive ? "OFF" : "ON",15,inactive ? ui.th.textDim : ui.th.accent,2);
-        }
-        if (ui.button("gen.keypad",box(516,382,106,48),zh ? "数字键盘" : "Keypad",BTN_NORMAL,state.keypad,!state.keypad))
-            state.keypad=true;
-        if (ui.button("gen.sim",box(630,382,174,48),tr(simOn ? "tb.stop" : "tb.simulate"),BTN_PRIMARY)) toggleSim();
-        if (ui.button("gen.sweep",box(708,440,96,36),"Sweep",BTN_NORMAL,sweep,!state.keypad)) {
-            state.parameter = state.decade = 0;
-            setPartProp(pid,"sweep"+n,sweep ? "Off" : "Linear");
-        }
-        if (sweep) {
-            if (ui.button("gen.type",box(516,440,90,36),signal.logarithmic ? "Log" : "Linear",BTN_NORMAL,false,!state.keypad)) {
-                Props update{{"sweep"+n,signal.logarithmic ? "Linear" : "Log"}};
-                if (signal.upDown) update["sweepDir"+n] = "Up";
-                setPartProps(pid,update);
+            // SDG1000X fig. 1-4 is a schematic preview, not scope samples.
+            const auto plot=f.lcd(10,39,198,100);
+            g.strokeRect(plot,s,rgba(171,171,171));
+            g.pushClip(plot);
+            g.fillRect(f.lcd(11,89,196,1),ink);
+            std::vector<Vec2> line, envelope;
+            auto preview=sig;
+            if (menu==Page::Arb) {
+                preview.points.clear();
+                preview.parsePoints(arbPreset(st.selection));
+                preview.invalidArb=false;
             }
-            if (ui.button("gen.dir",box(612,440,90,36),signal.upDown ? "Up/Down" : signal.down ? "Down" : "Up",BTN_NORMAL,false,!state.keypad))
-                setPartProp(pid,"sweepDir"+n,signal.down ? (signal.logarithmic ? "Up" : "UpDown") : signal.upDown ? "Up" : "Down");
-            text(14,458,zh ? "内部触发 / 再按起止频率键，切换中心频率与跨度。" :
-                 "Internal / Press a frequency key again for Mid Freq and Span.",13,ui.th.textDim);
-        } else if (rateMode)
-            text(14,458,(zh ? "采样率 / 频率   " : "SRate / Frequency   ")+formatSI(signal.hz*signal.points.size(),"Sa/s")+
-                 " = "+formatSI(signal.hz,"Hz")+" × "+std::to_string(signal.points.size()),13,ui.th.textDim);
-        else text(14,458,zh ? "再按频率键切换周期，再按幅值或偏置键切换高低电平。长按输出键 2 秒切换高阻和 50 Ω 标定。" :
-             "Repeat Frequency for period or Amplitude for levels. Hold Output 2 s for HiZ / 50 Ω.",13,ui.th.textDim);
+            preview.enabled=!preview.invalidArb;
+            for (int i=0;i<=196;++i) {
+                double u=i/196., v=0;
+                const double h=sig.upDown?1-std::abs(2*u-1):sig.down?1-u:u;
+                if (sig.sweeping) {
+                    const double high=sig.sweepLog?std::expm1(sig.sweepLog*h)/std::expm1(sig.sweepLog):h;
+                    envelope.push_back(f.lcd(11+i,130-80*high).center());
+                    const double cycles=sig.logarithmic&&sig.sweepLog ? 12*std::expm1(sig.sweepLog*h)/std::expm1(sig.sweepLog):5*h+7*h*h;
+                    v=std::sin(6.283185307*cycles);
+                } else if (noise) v=std::clamp(sig.noise(u*.001)/4,-1.,1.);
+                else if (dc) v=sig.offset/10;
+                else if (sig.invalidArb) v=0;
+                else {
+                    const auto time=mod ? u/sig.modFreq : sig.burst ? u*sig.burstPeriod : u/sig.hz;
+                    v=(preview.sample(time)-(sig.inverted?-sig.offset:sig.offset))/sig.peak;
+                    if (mod && mode!="PSK" && mode!="FSK" && mode!="ASK") {
+                        double unused=0;
+                        envelope.push_back(f.lcd(11+i,89-40*sig.modulator(time,unused)).center());
+                    }
+                }
+                line.push_back(f.lcd(11+i,89-40*v).center());
+            }
+            g.polyline(line,1.2f*s,ink);
+            if (!envelope.empty()) g.polyline(envelope,1.7f*s,F::white);
+            g.popClip();
+            g.fillRect(f.lcd(202,40,4,98),F::white);
+            g.fillRect(f.lcd(202,70,4,36),ink);
+            if (sig.invalidArb) f.txt(18,123,"Invalid Arb",15,F::white);
+            auto show=[&](const Field& field,bool hot,float x,float y) {
+                if (field.key.empty()) return;
+                const float width=x>210?133:121;
+                f.txt(x,y,field.name,16,F::white,0,99);
+                const auto val=hot?edit.value:field.value;
+                const bool hiz=field.key=="load"&&!sig.load&&!ticks;
+                int power=0;
+                if (val && (field.unit=="Hz"||field.unit=="Sa/s"||field.unit=="s"||field.unit=="Ω"||field.unit[0]=='V'))
+                    power=std::clamp(int(std::floor(std::log10(std::abs(val))/3))*3,-9,6);
+                const char* prefixes[]={"n","µ","m","","k","M"};
+                const int exponent=field.exponent+st.decade-power;
+                int decimals=(field.unit=="Hz" || field.unit=="Sa/s" || field.key=="sweepTime")?6:
+                    field.unit=="Cycle" || field.unit=="Ω"?0:field.unit=="%" || power==-9?1:3;
+                if (hot) decimals=std::max(decimals,std::min(9,-exponent));
+                std::string digits=num(val/std::pow(10.,power),decimals);
+                if (st.separator && decimals>3) digits.insert(digits.find('.')+4,st.separator==1?" ":st.comma?".":",");
+                auto dot=digits.find('.');
+                int cursor=int(dot==std::string::npos?digits.size():dot)-1-exponent+(exponent<0)+(st.separator&&exponent<-3);
+                if (st.comma && dot!=std::string::npos) digits[dot]=',';
+                std::string displayed=hiz?"HiZ":digits+" "+prefixes[power/3+3]+field.unit;
+                if (hot) {
+                    if (entering) displayed=st.entry;
+                    g.fillRoundRect(f.lcd(x+99,y-10,width+5,20),5*s,F::blue);
+                }
+                f.txt(x+103,y,displayed,16,F::white,0,width);
+                if (hot&&!entering&&!hiz && cursor>=0 && cursor<int(digits.size())) {
+                    const float px=std::min(14.08f*s,width*(406.f/480)*s*14.08f*s/std::max(1.f,g.textWidth(displayed,14.08f*s)));
+                    const float leftPx=f.lcd(x+103,y).x+g.textWidth(digits.substr(0,cursor),px);
+                    auto c=digits.substr(cursor,1);
+                    g.fillRect({leftPx,f.lcd(x,y-9).y,g.textWidth(c,px),16*s},F::white);
+                    g.text({leftPx,f.lcd(x,y).y},c,px,F::black);
+                }
+            };
+            if (menu==Page::Arb) {
+                    for (int i=0;i<21;++i) {
+                        const auto cell=f.lcd(210+88*(i%3),40+25*(i/3),88,25);
+                        g.strokeRect(cell,s,ink);
+                        if (i<8) {
+                            if (i==st.selection) g.fillRect(cell,F::white);
+                            f.txt(254+88*(i%3),52+25*(i/3),presetNames[i],15,i==st.selection?F::black:F::white,1,84);
+                        }
+                    }
+            } else {
+                for(int k=0;k<6;++k) show(base[k],parameter && st.selection==k,240,43+24*k);
+                if (arb) {
+                    for (int k=0;k<8;++k)
+                        if (props["arb"+n]==arbPreset(k)) f.txt(240,163,presetNames[k],15);
+                }
+                if (clock) f.txt(240,139,"Length              "+std::to_string(sig.points.size())+" pts",14);
+                for(int k=0;k<3;++k) show(extra[k],numeric&&!parameter&&!output&&st.selection==k,6,163+24*k);
+                show({"Load","load","Ω",sig.load},output,240,187);
+                f.txt(240,211,"Output",16);
+                f.txt(343,211,sig.enabled?"ON":"OFF",16);
+                g.strokeCircle(f.lcd(421,210).center(),6*s,s,rgba(165,165,165));
+                f.txt(420,210,"→",14,F::blue,1);
+                g.strokeRoundRect(f.lcd(441,201,8,15),3*s,s,F::blue);
+                g.fillRect(f.lcd(439,209,12,9),F::blue);
+                g.strokeRect(f.lcd(459,201,8,8),s,rgba(150,150,150));
+                f.txt(467,215,"×",15,rgba(255,56,54),1);
+            }
+        }
+        for(int k=0;k<6;++k) {
+            auto& key=keys[k];
+            const auto normal=rgba(142,137,119), pale=rgba(211,207,186);
+            const bool split=!key.second.empty();
+            g.fillRect(f.lcd(k*80,231,79,41),key.selected&&!split?F::blue:normal);
+            if (split && k!=5) g.fillRect(f.lcd(k*80,key.lower?252:231,79,20),key.selected?F::blue:pale);
+            if (toggle(Page::Waves,Page::Waves2)&&k!=5&&!key.name.empty()) {
+                f.txt(40+k*80,241,key.name,14,F::black,1,75);
+                std::vector<Vec2> icon;
+                for (int j=0;j<=30;++j) {
+                    double v=0;
+                    if (key.name=="Sine") v=std::sin(j*.20943951);
+                    if (key.name=="Square") v=j<15?1:-1;
+                    if (key.name=="Pulse") v=j<6?1:-1;
+                    if (key.name=="Ramp") v=1-std::abs(j-15)/7.5;
+                    if (key.name=="Noise") v=std::sin(1.7*j)*std::sin(.8*j);
+                    if (key.name=="Arb") v=std::sin(.3*j)*std::exp(-j/26.);
+                    icon.push_back(f.lcd(25+k*80+j,260-6*v).center());
+                }
+                g.polyline(icon,1.35f*s,F::black);
+            } else f.txt(40+k*80,split?241:251,key.name,14,F::black,1,75);
+            if (split) f.txt(40+k*80,262,key.second,14,F::black,1,75);
+        }
     });
 }
