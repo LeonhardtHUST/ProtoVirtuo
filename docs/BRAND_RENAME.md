@@ -196,7 +196,7 @@ in the embedded `CREDITS.md`.
 | Item | Exact evidence | Rule |
 | --- | --- | --- |
 | Original author and copyright | `LICENSE`: `Copyright (c) 2026 Nesara Hippla`; `THIRD_PARTY_NOTICES.md:16-18` | Keep verbatim; the fork does not replace the original copyright. |
-| MIT licence | `LICENSE` (project code), `THIRD_PARTY_NOTICES.md` §Project | Keep; do not relicense. |
+| Upstream MIT licence | `THIRD_PARTY_NOTICES.md` §Upstream | Preserve the original MIT notice. ProtoVirtuo as a whole uses GPL-3.0-only (see `LICENSE`). |
 | Upstream repository | `CREDITS.md`: `rORrEtboLt/designElectronics`; `README*.md`; `docs/*/index.html` note | Keep the upstream name and URL as attribution, not as the local brand. |
 | Fork repository identity | `CREDITS.md`, `README*.md`: `LeonhardtHUST/ProtoVirtuo` | Updated after the authorized rename; upstream attribution stays `rORrEtboLt/designElectronics`. |
 | Contribution terms | `CLA.md` ("Thank you for contributing to designElectronics"), `.github/workflows/cla.yml` (`path-to-document` upstream URL, allowlist) | Legal text and bot config; out of scope and must not be rewritten casually. |

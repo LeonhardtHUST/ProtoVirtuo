@@ -11,7 +11,7 @@ ProtoVirtuo is a free, open-source circuit designer and simulator. Build a circu
 - New projects start on a SYB-500 breadboard. The simulator follows the physical wiring. Choose **View ▸ Enable Schematic and PCB** to share connections across views.
 - Open **File ▸ Examples ▸ Instrument bench** and start the simulation. Double-click the TBS1052B, SDG1032X or UTP1306 to open its front panel. To take a reading, right-click a pin, attach a probe and connect its LEAD socket to an instrument input. Connect the instrument ground for voltage measurements.
 - Watch a 555 timer blink an LED, measure voltage or run an Arduino or ESP32 sketch line by line.
-- Work offline without an account. Share a design as a single file. New projects use `.pvt` by default. You can still open `.dez` files. The code is MIT licensed.
+- Work offline without an account. Share a design as a single file. New projects use `.pvt` by default. You can still open `.dez` files. ProtoVirtuo is licensed under GPL-3.0-only.
 
 **[▶ Try it in your browser](https://LeonhardtHUST.github.io/ProtoVirtuo/app/)** (works on phones) · [Documentation & screenshots](https://LeonhardtHUST.github.io/ProtoVirtuo/)
 
@@ -186,7 +186,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) for details. Contributors sign a short [
 
 ## License
 
-Code: MIT, © 2026 Nesara Hippla (see [LICENSE](LICENSE)). Video encoding uses
+ProtoVirtuo uses [GPL-3.0-only](LICENSE). The [upstream MIT notice](THIRD_PARTY_NOTICES.md) retains © 2026 Nesara Hippla. Video encoding uses
 [minih264](https://github.com/lieff/minih264) and [minimp4](https://github.com/lieff/minimp4)
 (public domain, CC0; see [third_party](third_party)).
 

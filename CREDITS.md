@@ -4,7 +4,7 @@
 
 本仓库 [LeonhardtHUST/ProtoVirtuo](https://github.com/LeonhardtHUST/ProtoVirtuo) 是 [rORrEtboLt/designElectronics](https://github.com/rORrEtboLt/designElectronics) 的 fork。感谢原项目作者及贡献者提供电子设计应用的基础实现。本分支进行课程适配、中文说明与界面等修改；这些修改不表示本分支维护者创作了整个原项目，也不表示上游认可或担保本分支。
 
-原项目 MIT 版权声明保持不变：**Copyright (c) 2026 Nesara Hippla**。完整授权见 [LICENSE](LICENSE)，离线合并文本见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。本分支不以新的署名替换原始版权。
+原项目 MIT 版权声明保持不变：**Copyright (c) 2026 Nesara Hippla**。ProtoVirtuo 整体采用 [GPL-3.0-only](LICENSE)，仅限第 3 版。上游 MIT 全文见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。本分支不以新的署名替换原始版权。
 
 ## 随源码使用的第三方组件
 
@@ -27,7 +27,7 @@
 - **Sarasa Gothic SC / 更纱黑体**：Copyright (c) 2015-2025 Renzhi Li（Belleve Invis）。保留其衍生链署名：2016 The Inter Project Authors；2014-2021 Adobe Systems Incorporated（Reserved Font Name “Source”）；2012 Google Inc.。采用 SIL Open Font License 1.1，原文：`assets/fonts/OFL-SarasaGothic.txt`。来源：https://github.com/be5invis/Sarasa-Gothic 。
 - **JetBrains Maple Mono**：Copyright 2025 Space Time，融合 JetBrains Mono（Copyright 2020 The JetBrains Mono Project Authors）和 Maple Mono（Copyright 2022 The Maple Mono Project Authors）。三层署名均保留，采用 SIL Open Font License 1.1，原文：`assets/fonts/OFL-JetBrainsMapleMono.txt`。来源：https://github.com/SpaceTimee/Fusion-JetBrainsMapleMono 、https://github.com/JetBrains/JetBrainsMono 、https://github.com/subframe7536/maple-font 。
 
-字体不适用本项目 MIT 许可；分发或修改字体须遵守 OFL 的版权、保留名称及禁止单独售卖等条件。
+字体不适用本项目 GPL-3.0-only 许可；分发或修改字体须遵守 OFL 的版权、保留名称及禁止单独售卖等条件。
 
 ## 系统组件、可选功能与发布责任
 

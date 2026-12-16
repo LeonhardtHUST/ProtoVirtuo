@@ -4,7 +4,7 @@
 
 ProtoVirtuo 是一款免费的电路设计与仿真工具。你可以在桌面端或手机、平板浏览器里搭建面包板电路、绘制原理图和设计 PCB。
 
-> 本项目源自 Nesara Hippla 的 [rORrEtboLt/designElectronics](https://github.com/rORrEtboLt/designElectronics)，代码采用 MIT 许可证。详见 [CREDITS.md](CREDITS.md) 和 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+> 本项目源自 Nesara Hippla 的 [rORrEtboLt/designElectronics](https://github.com/rORrEtboLt/designElectronics)，ProtoVirtuo 整体采用 GPL-3.0-only。详见 [CREDITS.md](CREDITS.md) 和 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 - 新建工程默认使用 [SYB-500](docs/SYB-500.md) 面包板，按实际接线仿真。要在多个视图间共享连接，请在“视图”菜单中启用原理图和 PCB。
 - 启动实时仿真，观察 555 定时器如何让 LED 闪烁，用仪表测量电压，或测试逻辑器件和 Arduino、ESP32 草图。
@@ -131,7 +131,7 @@ ProtoVirtuo 使用 C++17 和 SDL3 开发，内置 Arduino 草图解释器和 AI 
 
 ## 许可与致谢
 
-原作者为 Nesara Hippla。代码采用 MIT 许可证，详见 [LICENSE](LICENSE)、[CREDITS.md](CREDITS.md) 和 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。仓库附有字体和第三方组件的许可证。字体文件位于 `assets/fonts/`。
+原作者为 Nesara Hippla。ProtoVirtuo 整体采用 GPL-3.0-only，详见 [LICENSE](LICENSE)、[CREDITS.md](CREDITS.md) 和 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。仓库附有字体和第三方组件的许可证。字体文件位于 `assets/fonts/`。
 
 - Sarasa Gothic SC：Renzhi Li（Belleve Invis），SIL OFL 1.1。
 - JetBrains Maple Mono：Space Time，基于 JetBrains Mono 与 Maple Mono，SIL OFL 1.1。

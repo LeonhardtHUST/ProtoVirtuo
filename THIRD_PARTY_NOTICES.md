@@ -8,9 +8,9 @@ SDL/SDL_ttf 文本取自本地 SDL 3.4.20 与 SDL_ttf 3.2.2 的许可证，直�
 
 本文件不是完整系统 SBOM。系统 / 可选 libcurl、ngspice 不默认认定为随包捆绑；若实际构建使用或分发，须按该构建的版本、链接方式、传递依赖与原始许可另行补充声明。项目及字体衍生链来源详见 CREDITS.md。
 
-## Project / 本项目 — MIT
+## Upstream / 上游 designElectronics — MIT
 
-Source / 原文：`LICENSE`
+Source / 原文：[designElectronics](https://github.com/rORrEtboLt/designElectronics) 的 `LICENSE`。ProtoVirtuo 整体采用 [GPL-3.0-only](LICENSE)。
 
 ```text
 MIT License

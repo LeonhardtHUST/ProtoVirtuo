@@ -1616,9 +1616,11 @@ void licenseTests(int& failures) {
     std::map<std::string, std::string> texts(documents.begin(), documents.end());
     check(documents.size() == 3 && texts.count("LICENSE") && texts.count("THIRD_PARTY_NOTICES.md") && texts.count("CREDITS.md"),
           "project license, third-party notices and credits are embedded offline", failures);
-    check(texts["LICENSE"].find("Copyright (c) 2026 Nesara Hippla") != std::string::npos &&
-              texts["LICENSE"].find("THE SOFTWARE IS PROVIDED") != std::string::npos,
-          "the original author and complete MIT disclaimer are retained", failures);
+    check(texts["LICENSE"].find("Version 3, 29 June 2007") != std::string::npos &&
+              texts["CREDITS.md"].find("GPL-3.0-only") != std::string::npos &&
+              texts["THIRD_PARTY_NOTICES.md"].find("Copyright (c) 2026 Nesara Hippla") != std::string::npos &&
+              texts["THIRD_PARTY_NOTICES.md"].find("THE SOFTWARE IS PROVIDED") != std::string::npos,
+          "GPL-3.0-only and the upstream MIT notice are embedded", failures);
     check(texts["THIRD_PARTY_NOTICES.md"].find("SIL OPEN FONT LICENSE") != std::string::npos &&
               texts["THIRD_PARTY_NOTICES.md"].find("CC0") != std::string::npos &&
               texts["THIRD_PARTY_NOTICES.md"].find("Google") != std::string::npos,

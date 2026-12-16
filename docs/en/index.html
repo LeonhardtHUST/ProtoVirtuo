@@ -12,7 +12,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="ProtoVirtuo">
 <meta property="og:title" content="ProtoVirtuo: open-source breadboard, schematic & PCB design">
-<meta property="og:description" content="Build circuits on a virtual breadboard, draw the schematic, lay out a PCB, simulate it live and export Gerbers. Desktop and phone, offline, MIT licensed.">
+<meta property="og:description" content="Build circuits on a virtual breadboard, draw the schematic, lay out a PCB, simulate it live and export Gerbers. Desktop and phone, offline, GPL-3.0-only.">
 <meta property="og:url" content="https://LeonhardtHUST.github.io/ProtoVirtuo/en/">
 <meta property="og:image" content="https://LeonhardtHUST.github.io/ProtoVirtuo/assets/social-preview.png">
 <meta property="og:image:width" content="1200">
@@ -270,7 +270,7 @@ pre { overflow-wrap:normal; }
         <a class="btn" href="#app">Try it in your browser</a>
         <a class="btn" href="https://github.com/LeonhardtHUST/ProtoVirtuo">Source on GitHub</a>
       </div>
-      <p class="facts">ProtoVirtuo is free and open source under the MIT licence. It runs on macOS, Windows and Linux, or in your phone's browser. You can work offline without an account.</p>
+      <p class="facts">ProtoVirtuo is free and open source under GPL-3.0-only. It runs on macOS, Windows and Linux, or in your phone's browser. You can work offline without an account.</p>
     </div>
     <img class="shot" src="../assets/img/breadboard.webp" width="1600" height="832" alt="A 555 timer blinker on a virtual breadboard with the simulator running; the red LED is lit">
   </div>
@@ -741,7 +741,7 @@ ProtoVirtuo --export-examples DIR         write the example designs as .pvt file
 <!-- ============================== FAQ ============================== -->
 <section class="panel doc" role="tabpanel" id="faq" hidden>
   <h2>FAQ</h2>
-  <details open><summary>Is it free?</summary><p>Yes. ProtoVirtuo is open source under the MIT licence. Use it, change it, ship it.</p></details>
+  <details open><summary>Is it free?</summary><p>Yes. ProtoVirtuo is open source under GPL-3.0-only.</p></details>
   <details><summary>Does it need an internet connection or an account?</summary><p>No. Everything runs on your device. GitHub sync is optional and only talks to GitHub when you commit.</p></details>
   <details><summary>Will my Arduino / ESP32 / Pico code run in the simulator?</summary><p>Yes. Arduino sketches run in a built-in interpreter covering the core Arduino API (see <a href="#code">Code</a>), and you can upload the same sketch to a real board. SSD1306/SH1106 OLED drawing is shown on the OLED part; other library calls it can't model (WiFi, most I²C devices…) are skipped. Raspberry Pi Linux/Python programs aren't simulated yet.</p></details>
   <details><summary>How accurate is the simulator?</summary><p>The transient solver uses modified nodal analysis with 1 ms steps and behavioural chip models. Use it to learn how a circuit works or check LED current, 555 timing, logic and op-amp gain. For precision analog analysis, export the circuit to SPICE.</p></details>
@@ -754,7 +754,7 @@ ProtoVirtuo --export-examples DIR         write the example designs as .pvt file
 </main>
 
 <footer><div class="inner">
-  <span>ProtoVirtuo <span class="divider" aria-hidden="true"></span> MIT licence <span class="divider" aria-hidden="true"></span> fonts: Sarasa Gothic SC &amp; JetBrains Maple Mono (SIL OFL)</span>
+  <span>ProtoVirtuo <span class="divider" aria-hidden="true"></span> GPL-3.0-only <span class="divider" aria-hidden="true"></span> fonts: Sarasa Gothic SC &amp; JetBrains Maple Mono (SIL OFL)</span>
   <span><a href="https://github.com/LeonhardtHUST/ProtoVirtuo">GitHub</a> <span class="divider" aria-hidden="true"></span> <a href="https://github.com/LeonhardtHUST/ProtoVirtuo/issues">Issues</a> <span class="divider" aria-hidden="true"></span> <a href="#faq">FAQ</a></span>
   <a class="ph-badge" href="https://www.producthunt.com/products/designelectronics?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-designelectronics" target="_blank" rel="noopener noreferrer">
     <img class="light" alt="designElectronics - Describe a circuit, watch an AI agent build it | Product Hunt" width="250" height="54" loading="lazy" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1283098&amp;theme=light&amp;t=1792258135338">
