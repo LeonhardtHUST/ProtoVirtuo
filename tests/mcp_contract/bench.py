@@ -152,7 +152,7 @@ def standalone(exe, root):
         assert trace["state"] == "stop"
         assert call("read_scope", part=osc, offset=4, limit=4)["x"] == trace["x"][4:]
         assert trace["noisePercent"] == 0
-        for level in (1, 5, 0):
+        for level in (.125, .5, 5, 0):
             call("control_scope", part=osc, action="run", seconds=.005, noisePercent=level)
             record = call("read_scope", part=osc, limit=4096)
             dc = record["channels"]["CH2"]
@@ -165,7 +165,8 @@ def standalone(exe, root):
             if level:
                 assert dc["volts"][:32] != frozen["volts"][:32], level
             assert frozen == call("read_scope", part=osc, limit=4096)["channels"]["CH2"]
-        call("control_scope", part=osc, action="run", noisePercent=6, error=True)
+        for invalid in (-.01, 5.01, "0.5"):
+            call("control_scope", part=osc, action="run", noisePercent=invalid, error=True)
         call("read_scope", part=osc, limit=4097, error=True)
         call("control_scope", part="PS1", action="run", error=True)
         call("set_part_properties", part=osc, properties={"acquire":"Average", "averages":"4"})

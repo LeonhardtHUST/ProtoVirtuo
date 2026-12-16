@@ -48,7 +48,7 @@ public:
 
     // The GUI owns its clock. Standalone callers advance an explicit duration
     // in solver-limited slices and can continue the same record with "step".
-    Json control(const Document& doc, int id, const std::string& action, double seconds, int noisePercent) {
+    Json control(const Document& doc, int id, const std::string& action, double seconds, double noisePercent) {
         if (live()) {
             if (!*liveOn_) start_();
         } else if (!frame(doc)) {

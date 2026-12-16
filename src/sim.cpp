@@ -289,7 +289,7 @@ struct Simulator::Impl {
         std::array<std::string,2> coupling;
         bool peak = false, scan = false, normal = false, singleComplete = false;
         int averageCount = 0, averageTarget = 0;
-        int noisePercent = 0;
+        double noisePercent = 0;
         std::array<double,2> noiseRms{};
 
         // Average independent sweeps, not successive simulation frames. The
@@ -574,7 +574,7 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                 double delay = scan || scope.source<0 ? 0 : bench::delay(props);
                 std::string when = p->prop("triggerType")=="Pulse" ? p->prop("pulseWhen") : "";
                 double width = when.empty() ? 0 : bench::pulseWidth(props);
-                int noise = scopeNoiseEnabled ? std::clamp(scopeNoisePercent,1,5) : 0;
+                double noise = scopeNoiseEnabled ? std::clamp(scopeNoisePercent,0.,5.) : 0;
                 std::array<double,2> rms{};
                 for (int k=0;k<2;++k)
                     if (noise && scope.coupling[k]!="GND") rms[k] = .01*noise*bench::voltsDiv(props,k);

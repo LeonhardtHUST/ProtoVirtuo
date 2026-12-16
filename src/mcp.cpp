@@ -1213,9 +1213,9 @@ Json Server::callImpl(const std::string& name, const Json& a) {
             (state=="stop" && (action=="step" || action=="force")))
             failIssue("SCOPE_NOT_RUNNING","/arguments/action","Start acquisition with run or single.");
         if (a.has("noisePercent") && (benchSession.live() || (action!="run" && action!="single") ||
-            !isInt(a["noisePercent"]) || a["noisePercent"].num()<0 || a["noisePercent"].num()>5))
+            !a["noisePercent"].isNumber() || !std::isfinite(a["noisePercent"].num()) || a["noisePercent"].num()<0 || a["noisePercent"].num()>5))
             failIssue("INVALID_ARGUMENTS","/arguments/noisePercent","Use 0 to 5 on standalone run or single. GUI sessions use Settings.");
-        return benchSession.control(doc_,p.id,action,seconds,a["noisePercent"].i(0));
+        return benchSession.control(doc_,p.id,action,seconds,a["noisePercent"].num(0));
     }
     if (name == "save_design") {
         std::string p = a["path"].str(path_);

@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 // ---------------------------------------------------------------------------
 // Startup / shutdown
@@ -80,8 +81,13 @@ bool App::init(int argc, char** argv) {
     settingsInit();
     preferCtrlForParts = settingsGet("selection.modifier", "ctrl_parts") != "ctrl_pins";
     loadUIFontSize();
-    simulator.scopeNoiseEnabled = settingsBool("oscilloscope.noise_enabled");
-    simulator.scopeNoisePercent = (int)std::clamp(settingsGetInt("oscilloscope.noise_percent",2),1LL,5LL);
+    // Accept previously saved integer percentages as well as slider values.
+    const auto noise = settingsGet("oscilloscope.noise_percent");
+    char* end = nullptr;
+    double percent = std::strtod(noise.c_str(), &end);
+    if (!noise.empty() && !*end && std::isfinite(percent))
+        simulator.scopeNoisePercent = std::clamp(percent, 0., 5.);
+    simulator.scopeNoiseEnabled = simulator.scopeNoisePercent > 0 && settingsBool("oscilloscope.noise_enabled");
     // Translations before anything draws: the stored choice wins, otherwise the OS
     // locale picks the language. --lang overrides both for screenshots and tests.
     i18n::init(!startupLanguage.empty() ? startupLanguage : settingsGet("language"));

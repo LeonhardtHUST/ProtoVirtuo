@@ -712,6 +712,28 @@ bool UI::comboField(const std::string& sid, Rect r, std::string& value, const st
     return changed;
 }
 
+bool UI::slider(const std::string& sid, Rect r, double& value, double maximum) {
+    const auto id = hashId(sid);
+    const bool hot = hotRect(r);
+    if (hot && in->pressed) {
+        pressedId_ = id;
+        scrollDragId_ = 0;  // The thumb owns this touch until release.
+    }
+    const bool dragging = pressedId_ == id && (in->down || in->released);
+    const float left = r.x + 10 * s, width = std::max(1.f, r.w - 20 * s);
+    if (dragging) {
+        value = maximum * std::clamp(double(in->mouse.x - left) / width, 0., 1.);
+        if (in->released) pressedId_ = 0;
+    }
+    const float fill = width * (value / maximum), y = r.center().y;
+    const float radius = (8 + transition(sid, hot || dragging)) * s;
+    g->fillRoundRect({left, y - 2*s, width, 4*s}, 2*s, th.border);
+    if (fill > 0) g->fillRoundRect({left, y - 2*s, fill, 4*s}, 2*s, th.accent);
+    g->fillCircle({left + fill, y}, radius, th.accent);
+    g->fillCircle({left + fill, y}, radius - 2*s, th.field);
+    return dragging;
+}
+
 bool UI::checkbox(const std::string& sid, Rect r, const std::string& lbl, bool& v) {
     bool c = button(sid, r, "", BTN_FLAT);
     if (c) v = !v;

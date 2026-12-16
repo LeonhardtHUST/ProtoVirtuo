@@ -1604,7 +1604,7 @@
   "settings.section.scope": "示波器",
   "settings.scope.noise": "模拟随机扰动",
   "settings.scope.strength": "扰动强度",
-  "settings.scope.note": "按每个通道一格的电压计算。只影响示波器采集，停止时波形保持不变。",
+  "settings.scope.note": "按各通道每格电压的比例计算。调至 0% 关闭扰动。停止采集后波形保持不变。",
   "settings.reduce_motion": "减少动态效果",
   "settings.font_size": "界面字号",
   "settings.font_size.default": "14（默认）",

@@ -139,6 +139,8 @@ public:
     bool editingText() const { return focus_ != 0; }
 
     // widgets
+    // Returns true throughout the drag, including the final release.
+    bool slider(const std::string& id, Rect r, double& value, double maximum);
     bool button(const std::string& id, Rect r, const std::string& label, ButtonStyle st = BTN_NORMAL, bool selected = false, bool enabled = true);
     bool iconButton(const std::string& id, Rect r, const std::string& icon, const std::string& label, bool selected = false, bool enabled = true, const std::string& tip = "");
     bool textField(const std::string& id, Rect r, std::string& value, const std::string& placeholder = "", bool live = false);

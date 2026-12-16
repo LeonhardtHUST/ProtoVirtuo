@@ -1604,7 +1604,7 @@
   "settings.section.scope": "OSCILLOSCOPE",
   "settings.scope.noise": "Simulate random noise",
   "settings.scope.strength": "Noise level",
-  "settings.scope.note": "Relative to one vertical division per channel. Only scope samples change. Stopped traces stay frozen.",
+  "settings.scope.note": "Relative to one vertical division per channel. Set to 0% to turn off noise. Stopped traces stay frozen.",
   "settings.reduce_motion": "Reduce motion",
   "settings.font_size": "Interface font size",
   "settings.font_size.default": "14 (default)",

@@ -181,7 +181,8 @@ void App::openSettingsSheet() {
         bool addBendBound = binds.chord[(int)Action::AddBend].bound();
         float appearanceH = 30 * s + settingRowHeight(tr("settings.font_size"), pairedWidth) + 6 * s +
                             noteHeight("settings.font_size.note") + rowH + 12 * s;
-        float scopeH = 30*s + rowH + settingRowHeight(tr("settings.scope.strength"), pairedWidth) +
+        float noiseWidth = stacked ? w : 320 * s;
+        float scopeH = 30*s + rowH + settingRowHeight(tr("settings.scope.strength"), noiseWidth) +
                        6*s + noteHeight("settings.scope.note") + 12*s;
         float selectionH = 30 * s + settingRowHeight(tr("settings.selection.modifier"), pairedWidth) + 6 * s +
                            noteHeight("settings.selection.note") + 12 * s;
@@ -242,20 +243,24 @@ void App::openSettingsSheet() {
         y += rowH + 8 * s;
 
         heading(tr("settings.section.scope"));
-        if (ui.checkbox("scope-noise", Rect(x,y,w,rowH), tr("settings.scope.noise"), simulator.scopeNoiseEnabled) && !scratchSession)
-            settingsSetBool("oscilloscope.noise_enabled", simulator.scopeNoiseEnabled);
-        y += rowH;
-        Rect noise = settingRow(tr("settings.scope.strength"), pairedWidth);
         auto& strength = simulator.scopeNoisePercent;
-        float stepW = std::min(44*s, noise.w*.27f);
-        int delta = 0;
-        if (ui.button("scope-less", {noise.x,noise.y,stepW,noise.h}, "−", BTN_NORMAL,false,strength>1)) delta = -1;
-        if (ui.button("scope-more", {noise.r()-stepW,noise.y,stepW,noise.h}, "+", BTN_NORMAL,false,strength<5)) delta = 1;
-        if (delta) {
-            strength = std::clamp(strength+delta,1,5);
-            if (!scratchSession) settingsSetInt("oscilloscope.noise_percent",strength);
+        auto& enabled = simulator.scopeNoiseEnabled;
+        bool saveNoise = ui.checkbox("scope-noise", Rect(x,y,w,rowH), tr("settings.scope.noise"), enabled);
+        if (saveNoise && enabled && strength == 0) strength = Simulator::defaultScopeNoise;
+        y += rowH;
+        Rect noise = settingRow(tr("settings.scope.strength"), noiseWidth);
+        Rect track(noise.x, noise.y, std::max(24*s, noise.w - 92*s), noise.h);
+        if (ui.slider("scope-strength", track, strength, 5.)) {
+            ui.keepSheetOpen();
+            enabled = strength > 0;
+            saveNoise = ui.in->released;
         }
-        g.text(noise.center(),std::to_string(strength)+"% RMS",13*s,th.text,1);
+        if (saveNoise && !scratchSession) {
+            settingsSet("oscilloscope.noise_percent", num(strength, 8));
+            settingsSetBool("oscilloscope.noise_enabled", enabled);
+        }
+        const auto percent = strength > 0 && strength < .005 ? "<0.01" : num(strength, 2);
+        g.text({noise.r(), noise.center().y}, percent + "% RMS", 13*s, th.text, 2);
         y += 6*s;
         y += ui.wrappedText(Rect(x,y,w,0),tr("settings.scope.note"),th.textDim,12*s) + 12*s;
 
