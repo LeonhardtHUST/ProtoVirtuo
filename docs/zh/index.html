@@ -113,15 +113,15 @@ pre { overflow-wrap:normal; }
 <div class="note fork">本网站属于 <a href="https://github.com/LeonhardtHUST/ProtoVirtuo">LeonhardtHUST/ProtoVirtuo 分支</a>，基于 <a href="https://github.com/rORrEtboLt/designElectronics">rORrEtboLt 的原始 designElectronics 项目</a>。保留上游作者与第三方依赖的署名和许可；不是上游官方网站。<a href="../CREDITS.md">项目致谢</a> <span class="divider" aria-hidden="true"></span> <a href="../THIRD_PARTY_NOTICES.md">第三方声明</a> <span class="divider" aria-hidden="true"></span> <a href="../LICENSE">GPL-3.0-only 许可</a>。网页版由本仓库的 GitHub Pages 工作流构建和部署。</div>
   <section class="hero">
     <div>
-      <h1>从面包板到 PCB 的一体化设计工具，手机上也能用。</h1>
-      <p class="lead">在虚拟面包板上搭出电路，画出原理图，排布 PCB，然后实时仿真看它跑起来。桌面和手机都能用，完全离线，一个设计就是一个可分享的文件。</p>
+      <h1>在电脑或手机上设计电路</h1>
+      <p class="lead">在面包板上接线，运行仿真，再用同一份工程画原理图、布置 PCB。保存后，发送一个工程文件就能分享电路。</p>
       <p class="actions">
         <a class="btn primary" href="../app/">打开网页编辑器</a>
-        <a class="btn" href="https://github.com/LeonhardtHUST/ProtoVirtuo/releases">查看分支发行版</a>
+        <a class="btn" href="https://github.com/LeonhardtHUST/ProtoVirtuo/releases">下载桌面版</a>
         <a class="btn" href="../en/">完整文档（英文）</a>
       </p>
     </div>
-    <img src="../assets/img/breadboard.webp" alt="在虚拟面包板上搭好的 555 闪烁电路" width="1600" height="832">
+    <img src="../assets/img/breadboard.webp" alt="在虚拟面包板上搭好的 555 闪烁电路" width="1600" height="900">
   </section>
 
   <h2>三个视图，一套连接</h2>
@@ -131,19 +131,25 @@ pre { overflow-wrap:normal; }
     <div class="card"><h3>PCB</h3><p>摆放封装、设置板框尺寸，用双层 A* 自动布线，或者自己点飞线。导出前先跑一次设计规则检查。</p></div>
   </div>
 
-  <h2>真的会跑起来</h2>
+  <h2>电路仿真与 PCB 导出</h2>
   <div class="grid shots">
     <figure>
-      <img src="../assets/img/schematic.webp" alt="原理图视图" width="1600" height="839">
+      <img src="../assets/img/schematic.webp" alt="原理图视图" width="1600" height="900">
       <figcaption>改进节点法求解电路：LED 会亮、万用表有读数、过载的元件会冒烟。</figcaption>
     </figure>
     <figure>
-      <img src="../assets/img/pcb.webp" alt="PCB 视图" width="1600" height="839">
+      <img src="../assets/img/pcb.webp" alt="PCB 视图" width="1600" height="900">
       <figcaption>布好线的 PCB，可直接导出 Gerber、Excellon、BOM、网表和 SPICE。</figcaption>
     </figure>
   </div>
 
-  <h2>还能写程序</h2>
+  <h2>在桌面版测量和传输电信号</h2>
+  <div class="grid shots">
+    <figure><img src="../assets/img/bench.webp" width="1600" height="900" loading="lazy" alt="四通道示波器接线"><figcaption>打开 SDS824X HD 示例，启动仿真。双击示波器，比较正弦波、方波、电源电压和分压结果。</figcaption></figure>
+    <figure><img src="../assets/img/vep.webp" width="940" height="532" loading="lazy" alt="虚电连接窗口的电压和电流"><figcaption>用<a href="https://github.com/LeonhardtHUST/ProtoVirtuo/tree/main/sdk/vep"> Python SDK </a>连接两个工程，在「工具 ▸ 虚电连接」读数。接线和消息格式见 <a href="https://github.com/LeonhardtHUST/ProtoVirtuo/blob/main/docs/VIRTUAL_ELECTRICAL_PROTOCOL.md">VEP/1 手册</a>。</figcaption></figure>
+  </div>
+
+  <h2>编写和上传程序</h2>
   <div class="grid cards">
     <div class="card"><h3>Arduino / ESP32</h3><p>内置一个 Arduino C++ 子集解释器：逐行解释执行草图，delay、PWM、串口、OLED 绘图都能仿真，仿真时能看到执行到哪一行。</p></div>
     <div class="card"><h3>烧到真板子</h3><p>桌面版通过 arduino-cli 编译并上传到真实开发板，串口监视器同样可用。</p></div>

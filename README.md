@@ -1,8 +1,8 @@
-<p align="center"><img src="docs/assets/video/555-blinker.gif" width="720" alt="ProtoVirtuo 仿真器中的 555 定时器闪烁 LED"></p>
-
 # ProtoVirtuo
 
 ProtoVirtuo 是一款免费的电路设计与仿真工具。你可以在桌面端或手机、平板浏览器里搭建面包板电路、绘制原理图和设计 PCB。
+
+![ProtoVirtuo 1.1.0 中的 SDS824X HD 四通道示波器实测界面](docs/assets/img/scope.webp)
 
 > 本项目源自 Nesara Hippla 的 [rORrEtboLt/designElectronics](https://github.com/rORrEtboLt/designElectronics)，ProtoVirtuo 整体采用 GPL-3.0-only。详见 [CREDITS.md](CREDITS.md) 和 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
@@ -10,7 +10,7 @@ ProtoVirtuo 是一款免费的电路设计与仿真工具。你可以在桌面�
 - 启动实时仿真，观察 555 定时器如何让 LED 闪烁，用仪表测量电压，或测试逻辑器件和 Arduino、ESP32 草图。
 - 无需注册账号即可离线使用。分享工程只需发送一个文件。默认扩展名为 `.pvt`，旧版 `.dez` 文件也能打开。
 
-**[▶ 浏览器试用](https://LeonhardtHUST.github.io/ProtoVirtuo/app/)** · [项目文档与截图](https://LeonhardtHUST.github.io/ProtoVirtuo/) · [中文介绍](https://LeonhardtHUST.github.io/ProtoVirtuo/zh/)
+**[▶ 浏览器试用](https://LeonhardtHUST.github.io/ProtoVirtuo/app/)** / [项目文档与截图](https://LeonhardtHUST.github.io/ProtoVirtuo/) / [中文介绍](https://LeonhardtHUST.github.io/ProtoVirtuo/zh/)
 
 [English](README.en.md)
 
@@ -45,6 +45,16 @@ open build/ProtoVirtuo.app
 
 从“文件 ▸ 示例”（`File ▸ Examples`）打开示例，或运行 `ProtoVirtuo examples/LED_with_battery.dez`。如需构建 iOS 或 Android 版，请参阅 [构建指南](docs/BUILDING.md)。
 
+### 虚电连接（VEP）
+
+想在两个工程之间传输电信号，可以先试试 [Python SDK 的双工程示例](sdk/vep/README.md)。一个工程提供 5 V 电源，另一个接 50 Ω 电阻。电源内阻和虚电线的特性阻抗都是 50 Ω。经过 10 μs 的仿真时间，负载两端的电压升到 2.5 V。
+
+在桌面版元件库中搜索 VEP，放置虚电端子或共参考端的虚电二端口网络。从虚电引脚引出的第一根线默认画成自由曲线。接好信号线和回线后，打开 **工具 ▸ 虚电连接** 查看端口 ID 和读数。
+
+![实测端子输出 2.5 V，向负载提供 50 mA，旁边的二端口保持开路](docs/assets/img/vep.webp)
+
+单个工程可直接用 [MCP 工具 vep](docs/MCP.md#virtual-electrical-ports) 驱动。外部程序可通过网关使用 Unix 套接字、回环 TCP 或 HTTP(S) 流。保存工程后再打开，端子会保持开路，直到重新连接。虚电元件不占 PCB 焊盘，也不列入物料清单。接线方法、协议字段和故障处理见 [VEP/1 手册](docs/VIRTUAL_ELECTRICAL_PROTOCOL.md)。
+
 ### AI 助手（MCP）
 
 以下命令在 macOS 上为 Claude Code 添加 ProtoVirtuo。
@@ -73,11 +83,14 @@ Claude Code、Codex、Gemini CLI 和 Cursor 等客户端可以通过 MCP 搜索�
 
 双击仪器，或在检查器中点击“打开仪器面板”，即可调节仪器。要添加探针，请右键单击引脚，选择“连接探针”，再从探针的 LEAD 插孔拖出导线接到仪器输入端。测量电压时还需连接仪器的 GND。
 
+- [SIGLENT SDS824X HD](docs/SDS824X-HD.md) 可同时采集四路波形。打开同名示例，就能比较正弦波、方波、电源电压和分压结果。
 - [Tektronix TBS1052B](docs/TBS1052B.md) 支持双通道测量、量程和时基调节、边沿触发、单次采集和波形保持。
 - [UNI-T UTP1306](docs/UTP1306.md) 支持恒压、恒流、过压和过流保护，可保存三组预设。
 - [SIGLENT SDG1032X](docs/SDG1032X.md) 可分别设置两路输出，支持正弦、方波、三角波和自定义采样点。
 
-启用原理图和 PCB 后，可以从面包板接线开始制作 PCB。
+![SDS824X HD 示例的信号源、示波器、电源与分压电阻](docs/assets/img/bench.webp)
+
+更多接线和仪器操作见[实验台指南](docs/BENCH_WORKSPACE.md)。要把面包板电路做成 PCB，请先启用原理图和 PCB 视图。
 
 1. 在面包板视图拖放元件并连接引脚，点击“仿真”运行电路。
 2. 在原理图视图整理符号，把飞线转换为导线。

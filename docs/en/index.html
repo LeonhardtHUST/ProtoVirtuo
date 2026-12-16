@@ -272,7 +272,7 @@ pre { overflow-wrap:normal; }
       </div>
       <p class="facts">ProtoVirtuo is free and open source under GPL-3.0-only. It runs on macOS, Windows and Linux, or in your phone's browser. You can work offline without an account.</p>
     </div>
-    <img class="shot" src="../assets/img/breadboard.webp" width="1600" height="832" alt="A 555 timer blinker on a virtual breadboard with the simulator running; the red LED is lit">
+    <img class="shot" src="../assets/img/breadboard-en.webp" width="1600" height="900" alt="A 555 timer blinker on a virtual breadboard with the simulator running; the red LED is lit">
   </div>
 
   <div class="ph-card">
@@ -289,7 +289,7 @@ pre { overflow-wrap:normal; }
     <div><dt>Breadboard, schematic &amp; PCB</dt><dd>Choose View ▸ Enable Schematic and PCB to link all three views. Dashed ratsnest lines show connections you still need to wire in each view.</dd></div>
     <div><dt>Live simulation</dt><dd>Watch a 555 timer blink an LED, test clocked logic or measure an op-amp's output voltage. If a part overloads, the simulator shows smoke and explains why.</dd></div>
     <div><dt>PCB fabrication</dt><dd>Route a two-layer board automatically and run a design rule check. Export Gerber and drill files for your PCB manufacturer in one click.</dd></div>
-    <div><dt>178 real parts</dt><dd>Arduino, ESP32, Raspberry Pi &amp; Pico boards, 74HC/CD4000 logic, op-amps, regulators, drivers, sensors and displays, all true to size.</dd></div>
+    <div><dt>Parts library</dt><dd>Arduino, ESP32, Raspberry Pi &amp; Pico boards, 74HC/CD4000 logic, op-amps, regulators, drivers, sensors and displays, all true to size.</dd></div>
     <div><dt>Version history &amp; GitHub</dt><dd>Restore earlier saves from local history. On the desktop, you can also commit designs to your own private GitHub repository.</dd></div>
     <div><dt>Program the boards</dt><dd>Run an Arduino sketch for an Uno, ESP32 or Pico line by line and check its output in the Serial Monitor. Use the desktop app to upload it to the board.</dd></div>
     <div><dt>AI assistant</dt><dd>Describe a circuit in the AI tab. Claude Code, Codex or Gemini builds it in your open design. Other AI clients can connect through MCP.</dd></div>
@@ -302,10 +302,13 @@ pre { overflow-wrap:normal; }
     <div><dt>One shareable file</dt><dd>Both .pvt and <code>.dez</code> files store the design and its part definitions as JSON. You can open them offline in any copy of ProtoVirtuo.</dd></div>
   </dl>
 
+  <div class="section-title"><h2>Virtual electrical ports</h2><p>Connect two desktop projects with the <a href="https://github.com/LeonhardtHUST/ProtoVirtuo/tree/main/sdk/vep">Python SDK</a>. Use the <a href="https://github.com/LeonhardtHUST/ProtoVirtuo/blob/main/docs/VIRTUAL_ELECTRICAL_PROTOCOL.md">VEP/1 manual</a> to build a client that drives a source or streams voltage and current readings.</p></div>
   <div class="section-title"><h2>A closer look</h2></div>
   <div class="grid cols-2">
-    <figure><img src="../assets/img/schematic.webp" width="1600" height="1000" loading="lazy" alt="Schematic view of the 555 blinker"><figcaption>Schematic view with ratsnest lines showing what's left to wire</figcaption></figure>
-    <figure><img src="../assets/img/pcb.webp" width="1600" height="1000" loading="lazy" alt="Autorouted two-layer PCB"><figcaption>The same circuit as an autorouted two-layer PCB</figcaption></figure>
+    <figure><img src="../assets/img/scope-en.webp" width="1600" height="900" loading="lazy" alt="SDS824X HD scope"><figcaption>Compare the source and divider outputs in the SDS824X HD example.</figcaption></figure>
+    <figure><img src="../assets/img/vep.webp" width="940" height="532" loading="lazy" alt="Virtual electrical ports"><figcaption>A 5 V source with 50 Ω internal resistance delivers 2.5 V to a 50 Ω load.</figcaption></figure>
+    <figure><img src="../assets/img/schematic-en.webp" width="1600" height="900" loading="lazy" alt="Schematic view of the 555 blinker"><figcaption>Schematic view with ratsnest lines showing what's left to wire</figcaption></figure>
+    <figure><img src="../assets/img/pcb-en.webp" width="1600" height="900" loading="lazy" alt="Autorouted two-layer PCB"><figcaption>The same circuit as an autorouted two-layer PCB</figcaption></figure>
     <figure><img src="../assets/img/esp32.webp" width="1600" height="1000" loading="lazy" alt="ESP32 blinking an LED in simulation"><figcaption>An ESP32 blinking an LED in the simulator</figcaption></figure>
     <figure><img src="../assets/img/boards.webp" width="1600" height="1000" loading="lazy" alt="Arduino Mega, Uno R4, Raspberry Pi 5 and Zero"><figcaption>Real-size boards: Arduino Mega &amp; Uno R4, Raspberry Pi 5 &amp; Zero, Nano, D1 Mini</figcaption></figure>
   </div>
@@ -458,7 +461,7 @@ build\Release\ProtoVirtuo.exe</code></pre>
       <li>Junction dots appear automatically where three or more wires meet. Red dots mark pins that aren't connected yet.</li>
       <li>The status line tells you how many nets are still unrouted in this view.</li>
     </ul>
-    <figure><img src="../assets/img/schematic.webp" width="1600" height="1000" loading="lazy" alt="Schematic of a 555 astable"><figcaption>Schematic of the 555 example, ratsnest lines still to wire</figcaption></figure>
+    <figure><img src="../assets/img/schematic-en.webp" width="1600" height="900" loading="lazy" alt="Schematic of a 555 astable"><figcaption>Schematic of the 555 example, ratsnest lines still to wire</figcaption></figure>
   </div>
 
   <div data-sub-panel="pcb" hidden>
@@ -470,7 +473,7 @@ build\Release\ProtoVirtuo.exe</code></pre>
       <li><b>Check.</b> Press <b>DRC</b>: clearance problems, parts off the board and overlapping footprints are circled in red.</li>
       <li><b>Export.</b> <b>File ▸ Export ▸ Gerber files for PCB manufacturing (.zip)</b> writes RS-274X Gerbers and an Excellon drill file you can upload to JLCPCB, PCBWay, OSH Park and others.</li>
     </ol>
-    <figure><img src="../assets/img/pcb.webp" width="1600" height="1000" loading="lazy" alt="Autorouted PCB"><figcaption>Autorouted two-layer board: top copper bright, bottom copper dimmed</figcaption></figure>
+    <figure><img src="../assets/img/pcb-en.webp" width="1600" height="900" loading="lazy" alt="Autorouted PCB"><figcaption>Autorouted two-layer board: top copper bright, bottom copper dimmed</figcaption></figure>
   </div>
 
   <div data-sub-panel="layers" hidden>
@@ -551,7 +554,7 @@ D9=PWM:30           # 30 % duty, simulated as the average voltage</code></pre>
 <!-- ============================== PARTS ============================== -->
 <section class="panel doc" role="tabpanel" id="parts" hidden>
   <h2>Parts library</h2>
-  <p>178 parts in 17 categories, searchable from the parts bin. Boards are drawn true to size with their real pinouts.</p>
+  <p>Search the parts bin by name or category. Boards are drawn true to size with their real pinouts.</p>
   <div class="table-wrap"><table>
     <tr><th>Category</th><th>Highlights</th></tr>
     <tr><td>Microcontroller boards</td><td>Raspberry Pi 5, 4, 3, Zero / Zero 2 W (40-pin header), Pico, Pico W, Pico 2 <span class="divider" aria-hidden="true"></span> Arduino Uno, Uno R4 Minima/WiFi, Leonardo, Mega 2560, Due, Nano, Nano Every, Nano 33 IoT/BLE, Nano ESP32, Nano RP2040 Connect, Micro, Pro Mini, Pro Micro, MKR WiFi 1010 <span class="divider" aria-hidden="true"></span> ESP32 DevKitC, DevKit V1, S3, C3 SuperMini, ESP32-CAM, NodeMCU, Wemos D1 Mini <span class="divider" aria-hidden="true"></span> STM32 Blue Pill / Black Pill, Teensy 4.0, Seeed XIAO, Adafruit Feather</td></tr>

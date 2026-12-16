@@ -1,21 +1,19 @@
-<p align="center"><img src="docs/assets/video/555-blinker.gif" width="720" alt="A 555 timer blinking an LED on a virtual breadboard in the ProtoVirtuo simulator"></p>
-
 # ProtoVirtuo
 
 ProtoVirtuo is a free, open-source circuit designer and simulator. Build a circuit on a virtual breadboard, draw its schematic and lay out a PCB on your computer, phone or tablet. You can use the desktop app or work in a browser.
 
-> [LeonhardtHUST/ProtoVirtuo](https://github.com/LeonhardtHUST/ProtoVirtuo) is a fork of [designElectronics](https://github.com/rORrEtboLt/designElectronics) by Nesara Hippla. See [CREDITS.md](CREDITS.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution and third-party notices.
+![Four channels on the SDS824X HD in ProtoVirtuo 1.1.0](docs/assets/img/scope-en.webp)
 
-> The app, repository and GitHub Pages site (`https://LeonhardtHUST.github.io/ProtoVirtuo/`) now use the name **ProtoVirtuo**. Release filenames now start with **ProtoVirtuo-**. Older `designElectronics-*` releases retain their names, and you can still open legacy `.dez` files. See the [migration record](docs/BRAND_RENAME.md).
+> [LeonhardtHUST/ProtoVirtuo](https://github.com/LeonhardtHUST/ProtoVirtuo) is a fork of [designElectronics](https://github.com/rORrEtboLt/designElectronics) by Nesara Hippla. See [CREDITS.md](CREDITS.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution and third-party notices.
 
 - New projects start on a SYB-500 breadboard. The simulator follows the physical wiring. Choose **View ▸ Enable Schematic and PCB** to share connections across views.
 - Open **File ▸ Examples ▸ Instrument bench** and start the simulation. Double-click the TBS1052B, SDG1032X or UTP1306 to open its front panel. To take a reading, right-click a pin, attach a probe and connect its LEAD socket to an instrument input. Connect the instrument ground for voltage measurements.
 - Watch a 555 timer blink an LED, measure voltage or run an Arduino or ESP32 sketch line by line.
 - Work offline without an account. Share a design as a single file. New projects use `.pvt` by default. You can still open `.dez` files. ProtoVirtuo is licensed under GPL-3.0-only.
 
-**[▶ Try it in your browser](https://LeonhardtHUST.github.io/ProtoVirtuo/app/)** (works on phones) · [Documentation & screenshots](https://LeonhardtHUST.github.io/ProtoVirtuo/)
+**[▶ Try it in your browser](https://LeonhardtHUST.github.io/ProtoVirtuo/app/)** (works on phones) / [Documentation & screenshots](https://LeonhardtHUST.github.io/ProtoVirtuo/)
 
-[中文说明](README.zh-CN.md) · [中文官网](https://LeonhardtHUST.github.io/ProtoVirtuo/zh/)
+[中文说明](README.zh-CN.md) / [中文官网](https://LeonhardtHUST.github.io/ProtoVirtuo/zh/)
 
 ## Download
 
@@ -48,7 +46,7 @@ open build/ProtoVirtuo.app
 .\build\Release\ProtoVirtuo.exe
 ```
 
-Choose `File ▸ Examples` to open a sample circuit. If you use a build with the old executable name, you can also run `designElectronics examples/LED_with_battery.dez`. For current builds, use `ProtoVirtuo examples/LED_with_battery.dez`.
+Open **File ▸ Examples** or run `ProtoVirtuo examples/LED_with_battery.dez`.
 
 To build for **iOS and Android**, see [docs/BUILDING.md](docs/BUILDING.md).
 
@@ -61,7 +59,7 @@ On macOS, register ProtoVirtuo with Claude Code using the command below.
 claude mcp add ProtoVirtuo -- "$PWD/build/ProtoVirtuo.app/Contents/MacOS/ProtoVirtuo" --mcp
 ```
 
-Try asking Claude Code *"Design an ESP32 circuit that blinks an LED on GPIO2, simulate it and save it to ~/blink.dez."*
+Try asking Claude Code *"Design an ESP32 circuit that blinks an LED on GPIO2, simulate it and save it to ~/blink.pvt."*
 
 The [MCP guide](docs/MCP.md) covers setup for Claude Desktop, Cursor and other clients. The server provides contextual tool tips and eight optional [workflow prompts](skills/).
 
@@ -105,6 +103,14 @@ Use **Tools ▸ Simulation** to start, stop or restart a simulation and view its
 - **Return-path analysis.** During simulation, select a net in the **Nets** tab and turn on **Return path** or press **Flow** on the toolbar. Highlighted wires show the paths to GND. Moving dots show the direction of current. The branch carrying the most current appears thicker and shows its current value. The status bar identifies this branch and shows the total return current. Within a net, current splits among parallel paths according to wire length.
 - **Powered wiring.** Press **Live** on the toolbar or choose **Tools ▸ Simulation ▸ Powered wiring** to keep the simulation running while you edit. As you wire the circuit, move parts or flip a switch, voltages, LED brightness and return-path highlights update about five times a second. The status area still flags short circuits and overloads.
 
+### Virtual electrical connections
+
+On the desktop, search for VEP and place a terminal or a common-return two-port network. The first wire you draw from a VEP pin follows your pointer. Connect the signal and return pins, then open **Tools ▸ Virtual electrical ports** to find the port ID and readings.
+
+![A 50 ohm source supplies 50 mA to a load at 2.5 V. The two-port network is open.](docs/assets/img/vep.webp)
+
+Use [MCP](docs/MCP.md#virtual-electrical-ports) to step one circuit or follow the [Python SDK example](sdk/vep/README.md) to connect two projects. The gateway supports Unix sockets, loopback TCP and HTTP(S) streams. When you reopen a project, its ports stay open until you reconnect them. They have no PCB footprint or BOM entry. The [VEP/1 manual](docs/VIRTUAL_ELECTRICAL_PROTOCOL.md) covers the electrical model, timing, message formats and recovery.
+
 ## All features
 
 On desktop and mobile, you can take a design from breadboard to schematic to PCB and export Gerber files for fabrication.
@@ -126,22 +132,20 @@ The core app uses C++17 and depends only on SDL3 and SDL3_ttf.
 | **Editing** | Undo/redo, copy/cut/paste (clipboard is JSON, so you can paste between windows or apps), duplicate, rotate, flip, z-order, rubber-band selection, notes, snap-to-grid, keyboard nudging. |
 | **Mobile-friendly** | On narrow screens, the parts bin and inspector slide in from the side and the toolbar grows larger. The layout respects safe areas. Pan with one finger, pinch with two fingers to zoom and long-press to open a context menu. Continuous autosave protects your work if the OS closes the app. |
 | **Stack** | Open the tab next to Parts or the drawer on a phone to change the stacking order. Move components up or down, group them on one level or ungroup them. Groups cannot nest. Click to select, double-click to zoom, hide a part in a specific view or lock it. Badges show unrouted connections, missing simulation models, damaged parts and live LED brightness. |
-| **Version history** | Every save creates a local version with a summary of the changes ("R1 resistance 220Ω → 330Ω · Added LED2"). Open **File ▸ Version History** to restore a version or open a copy. This works offline on every platform. |
+| **Version history** | Every save creates a local version with a summary of the changes ("R1 resistance 220Ω → 330Ω / Added LED2"). Open **File ▸ Version History** to restore a version or open a copy. This works offline on every platform. |
 | **GitHub sync (optional)** | On desktop, connect GitHub and choose **File ▸ Commit to GitHub** to save the design to a private repository you own. Give each design its own folder or repository. You can commit on every save and restore older commits from Version History on any device. Sync uses the system's libcurl. |
 | **Program boards** | Each microcontroller board can store an Arduino sketch. The built-in interpreter supports pin operations, `analogRead`, `delay`/`millis`, `Serial`, `shiftOut` and ESP32 `ledc`, among others. During simulation, follow the highlighted line and read output in the Serial Monitor. Upload the sketch to a physical board with arduino-cli or Arduino IDE 2. |
 | **Videos & GIFs** | **File ▸ Export ▸ Video or GIF** records the running circuit for Instagram Reels / YouTube Shorts / TikTok (9:16), Instagram posts (4:5), square (1:1) and YouTube (16:9): MP4 (H.264, bundled public-domain encoder) or animated GIF, optionally touring breadboard → schematic → PCB. |
 | **Embed & web** | **File ▸ Embed in a Website** gives you an `<iframe>` for blogs: readers switch views, pan, zoom and run the simulation. The design is packed into the link, so nothing is uploaded. The same app runs in the browser at [LeonhardtHUST.github.io/ProtoVirtuo/app](https://LeonhardtHUST.github.io/ProtoVirtuo/app/) (WebAssembly). |
 | **AI tab** | Describe a circuit to Claude Code, Codex, Gemini CLI or a custom command. The assistant places parts on the breadboard, wires them, adds sketches and checks the simulation in your open design. Undo applies to ordinary document edits. File and library changes persist. Available tools depend on your CLI configuration. |
 | **AI assistants (MCP)** | Run `ProtoVirtuo --mcp` to let Claude, Cursor or another MCP client search for parts, place them on breadboards, wire them, simulate, autoroute, run DRC and export Gerbers. The server connects to the open window so you can see the edits. If the app is closed, it works on a separate design in memory. The stdio connection works offline. See [docs/MCP.md](docs/MCP.md). |
-| **Desktop niceties** | Menus, shortcuts, tooltips, trackpad pinch/scroll, drag-and-drop of `.dez` files onto the window, file associations (macOS, Linux). |
+| **Desktop niceties** | Menus, shortcuts, tooltips, trackpad pinch/scroll, drag-and-drop of `.pvt` and `.dez` files onto the window, file associations (macOS, Linux). |
 
-## What's new in 0.8
+## Measurement and analysis in 1.1.0
 
-- Optional desktop ngspice precision analysis with `.tran`, `.ac` and `.dc` CLI modes; the built-in real-time simulator remains the default.
-- Expanded SPICE netlist export, runtime library loading, CSV output and cross-check tooling.
-- Colour-code and component-marking tools for resistors and capacitors.
+Open **File ▸ Examples ▸ SDS824X HD** and start the simulation. Double-click the scope to compare a sine wave, a square wave, the supply voltage and the output of a voltage divider. The [four-channel scope](docs/SDS824X-HD.md) also supports serial triggering and UART, I²C, SPI, CAN and LIN decoding.
 
-See [docs/NGSPICE.md](docs/NGSPICE.md) for ngspice setup and limitations.
+Use the specification editor to check whether component tolerances can push a reading outside your limits. For offline transient, AC or DC analysis, see the [ngspice guide](docs/NGSPICE.md).
 
 ## Project layout
 

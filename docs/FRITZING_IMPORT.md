@@ -1,6 +1,6 @@
 # Fritzing `.fzpz` 导入：可行性设计与落地方案
 
-状态：**设计稿（待评审）** · 目标版本：0.10 · 上游参考：`rORrEtboLt/designElectronics` `0d0b690`（2251 行，19 文件）
+状态：**设计稿（待评审）** / 目标版本：0.10 / 上游参考：`rORrEtboLt/designElectronics` `0d0b690`（2251 行，19 文件）
 
 ## 0. 结论摘要
 

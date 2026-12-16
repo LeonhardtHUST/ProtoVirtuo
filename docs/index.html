@@ -121,7 +121,7 @@ pre { overflow-wrap:normal; }
         <a class="btn" href="en/">完整文档（英文）</a>
       </p>
     </div>
-    <img src="assets/img/breadboard.webp" alt="在虚拟面包板上搭好的 555 闪烁电路" width="1600" height="832">
+    <img src="assets/img/breadboard.webp" alt="在虚拟面包板上搭好的 555 闪烁电路" width="1600" height="900">
   </section>
 
   <h2>三个视图共享电路连接</h2>
@@ -134,13 +134,19 @@ pre { overflow-wrap:normal; }
   <h2>电路仿真与 PCB 导出</h2>
   <div class="grid shots">
     <figure>
-      <img src="assets/img/schematic.webp" alt="原理图视图" width="1600" height="839">
+      <img src="assets/img/schematic.webp" alt="原理图视图" width="1600" height="900">
       <figcaption>仿真器用改进节点法求解电路。你可以观察 LED 亮度、读取万用表数值，还能看到过载的元件冒烟。</figcaption>
     </figure>
     <figure>
-      <img src="assets/img/pcb.webp" alt="PCB 视图" width="1600" height="839">
+      <img src="assets/img/pcb.webp" alt="PCB 视图" width="1600" height="900">
       <figcaption>布线完成后，可导出 Gerber 文件、Excellon 钻孔文件、物料清单（BOM）、网表和 SPICE 文件。</figcaption>
     </figure>
+  </div>
+
+  <h2>在桌面版测量和传输电信号</h2>
+  <div class="grid shots">
+    <figure><img src="assets/img/bench.webp" width="1600" height="900" loading="lazy" alt="四通道示波器接线"><figcaption>打开 SDS824X HD 示例，启动仿真。双击示波器，比较正弦波、方波、电源电压和分压结果。</figcaption></figure>
+    <figure><img src="assets/img/vep.webp" width="940" height="532" loading="lazy" alt="虚电连接窗口的电压和电流"><figcaption>用<a href="https://github.com/LeonhardtHUST/ProtoVirtuo/tree/main/sdk/vep"> Python SDK </a>连接两个工程，在「工具 ▸ 虚电连接」读数。接线和消息格式见 <a href="https://github.com/LeonhardtHUST/ProtoVirtuo/blob/main/docs/VIRTUAL_ELECTRICAL_PROTOCOL.md">VEP/1 手册</a>。</figcaption></figure>
   </div>
 
   <h2>编写和上传程序</h2>
