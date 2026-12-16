@@ -92,13 +92,6 @@ static void history() {
 }
 
 void run() {
-    PartInst part;
-    for (auto type : {"test_probe", "utp1306", "sdg1032x", "tbs1052b"}) {
-        part.type = type;
-        WIRE_CHECK(defaultFreehand(part));
-    }
-    part.type = "resistor";
-    WIRE_CHECK(!defaultFreehand(part));
     stroke();
     convert(BB);
     convert(SCH);

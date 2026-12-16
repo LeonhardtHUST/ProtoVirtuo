@@ -86,7 +86,9 @@ public:
         out.set("live", live());
         out.set("part", p.id);
         out.set("state", state(doc,p.id));
-        out.set("secondsPerDiv", bench::timeDiv(p.effectiveProps()));
+        const auto props = p.effectiveProps();
+        out.set("secondsPerDiv", bench::timeDiv(props));
+        out.set("delaySeconds", bench::delay(props));
         out.set("offset", offset);
         out.set("total", 0);
         const SimResult* r = frame(doc);
@@ -106,7 +108,11 @@ public:
                 case State::Complete: trigger = "complete"; break;
             }
             out.set("trigger", trigger);
-            out.set("acquire", status->second.peak ? "Peak Detect" : "Sample");
+            if (status->second.averageTarget) {
+                out.set("acquire", "Average");
+                out.set("averageCount", status->second.averageCount);
+                out.set("averageTarget", status->second.averageTarget);
+            } else out.set("acquire", status->second.peak ? "Peak Detect" : "Sample");
         }
         auto x = r->scopeX.find(p.id);
         auto trace = r->scope.find(p.id);

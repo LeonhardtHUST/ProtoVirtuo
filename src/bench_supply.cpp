@@ -75,6 +75,14 @@ void App::openSupply(int pid) {
         label(0,19,"DC POWER SUPPLY",15,ink);
         g.fillRect(R(160,9,1,20),ui.th.border);
         label(178,19,"32 V / 6 A / 192 W",15,dim);
+        const auto ripple = p->prop("ripple");
+        const bool stress = ripple=="100Hz" || ripple=="120Hz";
+        const Rect noise = R(345,0,132,38);
+        if (ui.button("ps-ripple",noise,std::string(zh ? "纹波 " : "Ripple ") +
+                      (stress ? ripple : zh ? "关" : "Off"), BTN_NORMAL,stress,!locked))
+            setPartProp(pid,"ripple",!stress ? "100Hz" : ripple=="100Hz" ? "120Hz" : "Off");
+        ui.tooltip(noise,zh ? "仿真测试 / 10 mV 或 5 mA RMS 正弦纹波" :
+                              "Simulation test / 10 mV or 5 mA RMS sinusoidal ripple");
         if (panel.preset>=0 && now<panel.memoryUntil) {
             auto status = panel.stored ? (zh ? "已保存" : "Saved") : (zh ? "已调取" : "Recalled");
             label(580,19,"M"+std::to_string(panel.preset+1)+"  "+status,14,ui.th.accent,2);
@@ -87,6 +95,7 @@ void App::openSupply(int pid) {
         const bool cv = live && meter.rfind("CV ",0)==0;
         const bool cc = live && meter.rfind("CC ",0)==0;
         if (trip) label(642,92,meter,23,red,1);
+        else if (live && meter.rfind("EXT ",0)==0) label(642,92,zh ? "外部电压" : "EXT VOLTAGE",17,red,1);
         else {
             g.fillCircle(R(552,84,14,14).center(),6*s,cv ? red : rgba(79,47,49));
             label(578,91,"CV",20,cv ? red : muted);

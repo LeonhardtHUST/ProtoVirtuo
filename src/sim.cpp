@@ -270,13 +270,59 @@ struct Simulator::Impl {
         // Normal mode retains the last complete acquisition while waiting,
         // even when the next valid edge is many screen widths away.
         std::unique_ptr<Sweep> held;
-        double recordSpan = 0, origin = 0;
+        double recordSpan = 0, origin = 0, delay = 0;
+        double pretrigger() const { return recordSpan/2 - delay; }
+        double posttrigger() const { return recordSpan/2 + delay; }
+        double pulseStart = -1, width = 0;
+        std::string when;
         int triggerSource = -1;
         bool falling = false;
         double level = 0;
         std::array<std::string,2> coupling;
         bool peak = false, scan = false, normal = false, singleComplete = false;
+        int averageCount = 0, averageTarget = 0;
+
+        // Average independent sweeps, not successive simulation frames. The
+        // trigger can land between solver samples and dt may vary each frame.
+        // Re-time each record onto the same 2500 horizontal sample positions.
+        void averageSweep() {
+            constexpr int points = 2500;
+            if (!held) {
+                held = std::make_unique<Sweep>();
+                held->history.resize(points);
+            }
+            averageCount = std::min(averageCount+1,averageTarget);
+            const auto& input = active.history;
+            const double period = recordSpan / points;
+            const double start = active.triggerAt - pretrigger();
+            auto& result = held->history;
+            held->triggerAt = active.triggerAt;
+            held->recent.clear();
+            size_t right = 0;
+            for (int i=0; i<points; ++i) {
+                auto& bin = result[i];
+                bin.t = start + (i+.5)*period;
+                bin.duration = period;
+                while (right+1<input.size() && input[right].t<bin.t) ++right;
+                const auto& a = input[right ? right-1 : 0];
+                const auto& b = input[right];
+                double u = b.t>a.t ? std::clamp((bin.t-a.t)/(b.t-a.t),0.,1.) : 0.;
+                bin.limited |= a.limited || b.limited;
+                for (int k=0;k<2;++k) {
+                    const double value = a.v[k] + u*(b.v[k]-a.v[k]);
+                    // Arithmetic mean for the first N records, then a running
+                    // average with gain 1/N and bounded memory in continuous Run.
+                    if (averageCount==1) bin.v[k] = value;
+                    else bin.v[k] += (value-bin.v[k])/averageCount;
+                    bin.low[k] = bin.high[k] = bin.last[k] = bin.v[k];
+                    bin.sum[k] = bin.v[k]*period;
+                }
+                held->recent.push_back({bin.t,bin.v});
+            }
+        }
         void clearRecord() {
+            pulseStart = -1;
+            averageCount = 0;
             active.history.clear();
             active.recent.clear();
             active.triggerAt = -1;
@@ -415,7 +461,28 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
     bool anyCode = false;  // a board running a program still runs with nothing wired to it
     for (auto* p : parts)
         if ((p->def->sim == "board" || p->def->sim == "mcu") && p->code.find_first_not_of(" \t\r\n") != std::string::npos) anyCode = true;
-    struct Supply { double v, limit; bool on; double ovp, ocp; };
+    // Approximate a source-only regulator. CV droop stays below 5 mV at 6 A.
+    constexpr double outputR = .0008;
+    enum { CV = 0, CC = 1, Backfed = 2 };
+    struct Supply {
+        double setV, setI;
+        bool on;
+        double ovp, ocp;
+        int rippleHz = 0;
+        double v = setV, limit = setI;
+        void advance(double time) {
+            if (!rippleHz) return;
+            // Optional sinusoidal stress test at the datasheet RMS limits.
+            double wave = std::sqrt(2.) * std::sin(6.283185307179586*rippleHz*time);
+            // Reduce the amplitude symmetrically near either rail. Rectifying
+            // a clipped sine would deliver power even at a zero setpoint.
+            v = setV + wave*std::min({.010,setV/std::sqrt(2.),(32.-setV)/std::sqrt(2.)});
+            limit = setI + wave*std::min({.005,setI/std::sqrt(2.),(6.-setI)/std::sqrt(2.)});
+        }
+        double current(int mode, double voltage) const {
+            return mode==CC ? limit : mode==Backfed ? 0 : std::max(0.,(v-voltage)/outputR);
+        }
+    };
     std::map<int, Supply> supplies;
     std::map<int, std::array<bench::Channel,2>> generators;
     struct Scope {
@@ -423,8 +490,29 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
         int source;
         bool falling;
         std::array<std::string,2> coupling;
-        bool crosses(double a, double b) const {
-            return falling ? a > level && b <= level : a < level && b >= level;
+        // A positive pulse starts on a rising edge. A negative pulse starts
+        // on a falling edge. Compare at the opposite crossing, before binning.
+        double event(Impl::PState& ps, double t0, double a, double t1, double b) const {
+            bool rising = a < level && b >= level;
+            bool down = a > level && b <= level;
+            if (!rising && !down) return -1;
+            double at = t0 + (t1-t0)*(level-a)/(b-a);
+            if (falling ? down : rising) {
+                if (ps.when.empty()) return at;
+                ps.pulseStart = at;
+            } else if (!ps.when.empty() && ps.pulseStart>=0) {
+                double duration = at-ps.pulseStart;
+                ps.pulseStart = -1;
+                if (duration < 5e-9) return -1;
+                bool equal = std::abs(duration-ps.width) <= .05*ps.width;
+                if (whenMatches(ps.when,duration,ps.width,equal)) return at;
+            }
+            return -1;
+        }
+        static bool whenMatches(const std::string& op, double length, double width, bool equal) {
+            if (op=="<") return length<width;
+            if (op==">") return length>width;
+            return op=="!=" ? !equal : equal;
         }
     };
     std::map<int, Scope> windows;
@@ -435,6 +523,10 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
             Supply dc{bench::volts(props), bench::amps(props), p->prop("output") == "On",
                       p->prop("ovpEnable") == "On" ? std::round(100 * bench::setting(props,"ovp",32,0,32))/100 : INFINITY,
                       p->prop("ocpEnable") == "On" ? std::round(1000 * bench::setting(props,"ocp",6,0,6))/1000 : INFINITY};
+            if (dc.on) {
+                dc.rippleHz = p->prop("ripple")=="100Hz" ? 100 : p->prop("ripple")=="120Hz" ? 120 : 0;
+                if (dc.rippleHz) samplePeriod = std::min(samplePeriod,1./(64*dc.rippleHz));
+            }
             // B(0) is the CV/CC regulator. B(1) latches protection until ON/OFF.
             if (!dc.on) impl_->st[p->id].B(1) = 0;
             supplies.emplace(p->id, dc);
@@ -461,12 +553,25 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
             auto& ps = impl_->st[p->id];
             if (ps.mode != Acquisition::Stop) {
                 const auto& scope = windows.at(p->id);
-                bool peak = span >= .05 && p->prop("acquire") != "Sample";
+                bool average = p->prop("acquire")=="Average";
+                bool peak = !average && span >= .05 && p->prop("acquire") != "Sample";
                 bool normal = ps.mode == Acquisition::Run && scope.source>=0 && p->prop("triggerMode")=="Normal";
                 bool scan = span >= 1 && ps.mode == Acquisition::Run && !normal;
-                if (span != ps.recordSpan || ps.coupling != scope.coupling || ps.peak != peak ||
+                // Roll replaces triggered acquisition in slow Auto, but
+                // Normal and Single still acquire complete aligned records.
+                int count = average && !scan ? bench::averageChoices[bench::averageIndex(p->prop("averages"))] : 0;
+                auto props = p->effectiveProps();
+                double delay = scan || scope.source<0 ? 0 : bench::delay(props);
+                std::string when = p->prop("triggerType")=="Pulse" ? p->prop("pulseWhen") : "";
+                double width = when.empty() ? 0 : bench::pulseWidth(props);
+                if (delay!=ps.delay || when!=ps.when || width!=ps.width ||
+                    count != ps.averageTarget || span != ps.recordSpan || ps.coupling != scope.coupling || ps.peak != peak ||
                     ps.scan != scan || ps.normal != normal) ps.clearRecord();
+                ps.delay = delay;
+                ps.when = when;
+                ps.width = width;
                 if (ps.triggerSource!=scope.source || ps.falling!=scope.falling || ps.level!=scope.level) {
+                    if (count || !when.empty()) ps.clearRecord();
                     for (auto& bin : ps.active.history) bin.trigger = -1;
                     ps.active.triggerAt = -1;
                     ps.triggerSource = scope.source;
@@ -475,6 +580,7 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                 }
                 ps.recordSpan = span;
                 ps.coupling = scope.coupling;
+                ps.averageTarget = count;
                 ps.peak = peak;
                 ps.scan = scan;
                 ps.normal = normal;
@@ -572,6 +678,7 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
 
     for (int stepI = 0; stepI < steps; stepI++) {
         double t = time + dt * (stepI + 1);
+        for (auto& supply : supplies) supply.second.advance(t);
         // run each board's program up to this millisecond (inputs see the last solution)
         for (auto* pp : parts) {
             auto it = programs.find(pp->id);
@@ -613,8 +720,9 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                         const auto& dc = supplies.at(p.id);
                         if (!dc.on || ps.B(1)) continue;
                         int lo = Nid(p,"minus"), hi = Nid(p,"plus");
-                        if (ps.B(0)) S.cur(lo,hi,dc.limit);
-                        else S.vsrc(lo,hi,dc.v,.001);
+                        if (ps.B(0)==Backfed) continue;
+                        if (ps.B(0)==CC) S.cur(lo,hi,dc.limit);
+                        else S.vsrc(lo,hi,dc.v,outputR);
                         anySource = true;
                     } else if (m == "sdg1032x") {
                         for (int k=0;k<2;++k) {
@@ -947,9 +1055,16 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                     if (m == "utp1306") {
                         const auto& dc = supplies.at(p.id);
                         int hi = Nid(p,"plus"), lo = Nid(p,"minus");
-                        double delta = dc.v - (V(hi)-V(lo)) - dc.limit*.001;
-                        if (!dc.on || ps.B(1) || hi == FLOAT || lo == FLOAT) setB(ps.B(0),0);
-                        else if (std::abs(delta) > 1e-10) setB(ps.B(0),delta > 0);
+                        double drop = dc.v - (V(hi)-V(lo));
+                        // Always pass through CV between the two clamps. An unloaded
+                        // current stamp alone can yield a huge provisional voltage.
+                        if (!dc.on || ps.B(1) || hi == FLOAT || lo == FLOAT) setB(ps.B(0),CV);
+                        else if (ps.B(0)==Backfed) {
+                            if (drop > 1e-9) setB(ps.B(0),CV);
+                        } else if (ps.B(0)==CC) {
+                            if (drop < dc.limit*outputR-1e-10) setB(ps.B(0),CV);
+                        } else if (drop < -1e-9) setB(ps.B(0),Backfed);
+                        else if (drop > dc.limit*outputR+1e-10) setB(ps.B(0),CC);
                     } else if (m == "led") junction(ps.B(0), Nid(p, "anode"), Nid(p, "cathode"), pv::electricalLedForwardVoltage(p.prop("color")), EM.constant("ron", 15));
                     else if (m == "diode") junction(ps.B(0), Nid(p, "anode"), Nid(p, "cathode"), EM.value("vf", 0.7), EM.constant("ron", 0.2));
                     else if (m == "npn" || m == "pnp") {
@@ -1226,7 +1341,7 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                         const int hi = Nid(p, "plus"), lo = Nid(p, "minus");
                         const bool open = hi == FLOAT || lo == FLOAT;
                         const double v = open ? dc.v : V(hi) - V(lo);
-                        const double i = open ? 0 : ps.B(0) ? dc.limit : (dc.v - v) / .001;
+                        const double i = open ? 0 : dc.current(ps.B(0),v);
                         if (v > dc.ovp + 1e-8) setB(ps.B(1), 1);
                         else if (i > dc.ocp + 1e-7) setB(ps.B(1), 2);
                     }
@@ -1328,11 +1443,13 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                 if (!sweep.recent.empty() && scope.source>=0) {
                     const auto& prev = sweep.recent.back();
                     double a = prev.v[scope.source], b = ps.D(scope.source+4);
-                    if (scope.crosses(a,b)) edge = prev.t+(t-prev.t)*(scope.level-a)/(b-a);
+                    edge = scope.event(ps,prev.t,a,t,b);
                 }
-                if ((ps.mode == Acquisition::Single || ps.normal) && sweep.triggerAt < 0 && !h.empty()) {
+                if ((ps.mode == Acquisition::Single || ps.normal || ps.averageTarget) && sweep.triggerAt < 0 && !h.empty()) {
                     double candidate = scope.source<0 ? t : edge;
-                    if (candidate-h.front().t >= span/2) sweep.triggerAt = candidate;
+                    if (candidate-h.front().t >= ps.pretrigger()) sweep.triggerAt = candidate;
+                    else if (ps.averageTarget && ps.mode==Acquisition::Run && !ps.normal &&
+                             t-h.front().t>=1.5*span) sweep.triggerAt = t-ps.posttrigger();
                 }
                 // Measure on solver samples before display decimation. Neither
                 // the signal generator nor its nominal frequency is consulted.
@@ -1357,8 +1474,17 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                     interval.sum[k] += v[k]*dt;
                 }
                 while (t-h.front().t>2*span) h.pop_front();
-                if (sweep.triggerAt >= 0 && t >= sweep.triggerAt + span/2) {
-                    if (ps.mode == Acquisition::Single) {
+                if (sweep.triggerAt >= 0 && t >= sweep.triggerAt + ps.posttrigger()) {
+                    if (ps.averageTarget) {
+                        ps.averageSweep();
+                        sweep.history.clear();
+                        sweep.recent.clear();
+                        sweep.triggerAt = -1;
+                        if (ps.mode==Acquisition::Single && ps.averageCount==ps.averageTarget) {
+                            ps.mode = Acquisition::Stop;
+                            ps.singleComplete = true;
+                        }
+                    } else if (ps.mode == Acquisition::Single) {
                         ps.mode = Acquisition::Stop;
                         ps.singleComplete = true;
                     } else if (ps.normal) {
@@ -1558,33 +1684,40 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                 res.warnings.push_back(p.label + " " + res.meterText[p.id]);
             } else if (dc.on && hi != FLOAT && lo != FLOAT) {
                 double v = V(hi)-V(lo);
-                double i = ps.B(0) ? dc.limit : (dc.v-v)/.001;
-                snprintf(buf,sizeof buf,"%s %.2fV %.3fA",ps.B(0) ? "CC" : "CV",v,i);
+                double i = dc.current(ps.B(0),v);
+                snprintf(buf,sizeof buf,"%s %.2fV %.3fA",ps.B(0)==Backfed ? "EXT" : ps.B(0)==CC ? "CC" : "CV",v,i);
                 res.meterText[p.id] = buf;
             }
         } else if (m == "tbs1052b") {
             using Trigger = SimResult::TriggerState;
             auto& status = res.scopeStatus[p.id];
             status.peak = ps.peak;
+            status.averageCount = ps.averageCount;
+            status.averageTarget = ps.averageTarget;
             if (ps.mode==Acquisition::Stop) status.trigger = ps.singleComplete ? Trigger::Complete : Trigger::Stop;
             else if (ps.scan) status.trigger = Trigger::Scan;
             else if (ps.active.triggerAt>=0) status.trigger = Trigger::Triggered;
             else if (ps.mode==Acquisition::Run && !ps.normal) status.trigger = Trigger::Auto;
             else if (!ps.active.history.empty() &&
-                     ps.active.recent.back().t-ps.active.history.front().t >= ps.recordSpan/2)
+                     ps.active.recent.back().t-ps.active.history.front().t >= ps.pretrigger())
                 status.trigger = Trigger::Ready;
-            if (ps.normal && !ps.held) continue;
-            const auto& sweep = ps.normal ? *ps.held : ps.active;
+            // A Single acquisition has no display record until the posttrigger
+            // interval is complete. Average may show earlier complete sweeps.
+            if (ps.mode==Acquisition::Single && !ps.averageTarget) continue;
+            bool useHeld = ps.normal || ps.averageTarget;
+            if (useHeld && !ps.held) continue;
+            const auto& sweep = useHeld ? *ps.held : ps.active;
             const auto& h = sweep.history;
             if (h.empty() || Nid(p,"gnd")==FLOAT) continue;
             const auto& scope = windows.at(p.id);
             double span = ps.recordSpan, end = sweep.recent.back().t;
             double start = end-span;
-            if (!ps.scan && sweep.triggerAt >= 0 && end >= sweep.triggerAt+span/2) start = sweep.triggerAt-span/2;
+            if (ps.averageTarget || (!ps.scan && sweep.triggerAt>=0 && end>=sweep.triggerAt+ps.posttrigger()))
+                start = sweep.triggerAt-ps.pretrigger();
             else if (!ps.scan && ps.triggerSource >= 0) {
                 for (auto it=h.rbegin();it!=h.rend();++it) {
-                    if (it->trigger > start+span/2 || it->trigger < h.front().t+span/2) continue;
-                    start = it->trigger-span/2;
+                    if (it->trigger > start+ps.pretrigger() || it->trigger < h.front().t+ps.pretrigger()) continue;
+                    start = it->trigger-ps.pretrigger();
                     if (status.trigger==Trigger::Auto) status.trigger = Trigger::Triggered;
                     break;
                 }
@@ -1596,12 +1729,15 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
             bool connected[] = {Nid(p,"ch1")!=FLOAT,Nid(p,"ch2")!=FLOAT};
             double duration = 0;
             bool limited = false;
+            const double displayDelay = bench::delay(p.effectiveProps());
             for (const auto& point : h) {
                 if (point.t<start || point.t>start+span) continue;
                 double x = ps.scan ? std::fmod((point.t-ps.origin)/span,1.) : (point.t-start)/span;
                 // STOP changes the view around the centre graticule, never
                 // the sampled voltages or the measurement time reference.
-                if (scope.span!=span) x = .5+(x-.5)*span/scope.span;
+                if (!ps.scan && ps.triggerSource>=0)
+                    x = .5+((x-.5)*span+ps.delay-displayDelay)/scope.span;
+                else if (scope.span!=span) x = .5+(x-.5)*span/scope.span;
                 bool visible = x>=0 && x<=1;
                 if (visible) {
                     positions.push_back((float)x);

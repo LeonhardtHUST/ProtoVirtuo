@@ -15,7 +15,7 @@ struct Channel {
     std::string wave;
     double hz, peak, offset, phase, duty, symmetry, load;
     std::vector<double> points;
-    bool enabled = false, invalidArb = false, inverted = false;
+    bool enabled = false, invalidArb = false, inverted = false, trueArb = false;
 
     // Load is a readout calibration. The solver always sees a 50 Ω source.
     double loadFactor() const { return load > 0 ? load / (load + 50) : 1; }
@@ -28,7 +28,14 @@ struct Channel {
             return it == p.end() ? std::string() : it->second;
         };
         wave = get("wave");
-        hz = setting(p, "hz"+suffix, 1000, 1e-6, wave == "Triangle" ? 500e3 : wave == "Arb" ? 6e6 : 30e6);
+        trueArb = wave == "Arb" && get("arbMode") == "TrueArb";
+        if (wave == "Arb") invalidArb = !parsePoints(get("arb"));
+        // TrueArb clocks each of N samples once per cycle. Its limits
+        // are stated in samples/second, unlike the DDS frequency limits.
+        if (trueArb && !invalidArb)
+            hz = setting(p,"hz"+suffix,1000,1e-6/points.size(),30e6/points.size());
+        else
+            hz = setting(p, "hz"+suffix, 1000, 1e-6, wave == "Triangle" ? 500e3 : wave == "Arb" ? 6e6 : 30e6);
         double limit = voltageLimit();
         load = setting(p,"load"+suffix,0,0,100000);
         if (load > 0) load = std::max(load,50.);
@@ -45,23 +52,22 @@ struct Channel {
                                         : .326 + .084*std::min(1.,(hz-10e6)/10e6);
             duty = std::clamp(duty,minimum,1-minimum);
         }
-        enabled = wave == "Sine" || wave == "Square" || wave == "Triangle";
-        if (get("enable") != "On") enabled = false;
-        if (wave != "Arb") return;
-        invalidArb = true;
-        std::string data = get("arb");
+        enabled = get("enable") == "On" && (wave == "Sine" || wave == "Square" || wave == "Triangle" ||
+                                             (wave == "Arb" && !invalidArb));
+    }
+
+    bool parsePoints(const std::string& data) {
         const char* s = data.c_str();
         while (*s) {
             char* end;
             double v = std::strtod(s, &end);
-            if (s == end || !std::isfinite(v) || std::abs(v) > 1 || points.size() >= 16384) return;
+            if (s == end || !std::isfinite(v) || std::abs(v) > 1 || points.size() >= 16384) return false;
             points.push_back(v);
             if (!*end) break;
-            if (*end != ',' || !end[1]) return;
+            if (*end != ',' || !end[1]) return false;
             s = end + 1;
         }
-        invalidArb = points.size() < 2;
-        enabled = !invalidArb && get("enable") == "On";
+        return points.size() >= 2;
     }
 
     double sample(double t) const {
@@ -76,8 +82,9 @@ struct Channel {
             value = x < symmetry ? 2*x/symmetry - 1 : 1 - 2*(x-symmetry)/(1-symmetry);
         } else if (wave == "Arb" && enabled) {
             double pos = x * points.size();
-            size_t i = (size_t)pos;
-            value = points[i] + (pos-i) * (points[(i+1)%points.size()] - points[i]);
+            size_t i = std::min((size_t)pos,points.size()-1);
+            // Zero-order hold represents the ideal DAC between point clocks.
+            value = trueArb ? points[i] : points[i] + (pos-i) * (points[(i+1)%points.size()] - points[i]);
         } else value = std::sin(6.283185307179586 * x);
         const double volts = offset + peak * (std::round((value+1)*8191.5)/8191.5-1);
         return inverted ? -volts : volts;
@@ -86,6 +93,18 @@ struct Channel {
 
 inline double position(const Props& p, int k) { return setting(p,k ? "pos2" : "pos1",0,-4,4); }
 inline double timeDiv(const Props& p) { return setting(p, "timeDiv", .0002, 5e-9, 50); }
+inline constexpr int averageChoices[] = {4,16,64,128};
+inline int averageIndex(const std::string& count) {
+    for (int i=0; i<4; ++i) if (count==std::to_string(averageChoices[i])) return i;
+    return 1; // Default Setup selects 16 acquisitions.
+}
+// The trigger can be anywhere in the visible record. Positive delay
+// displays more of the interval after the trigger.
+inline double delay(const Props& p) {
+    const double half = 5*timeDiv(p);
+    return setting(p,"delay",0,-half,half);
+}
+inline double pulseWidth(const Props& p) { return setting(p,"pulseWidth",.001,33e-9,10.); }
 inline double voltsDiv(const Props& p, int i) { return setting(p, i ? "scale2" : "scale1", 1, .002, 5); }
 inline double volts(const Props& p) { return std::round(100 * setting(p, "voltage", 5, 0, 32))/100; }
 inline double amps(const Props& p) { return std::round(1000 * setting(p, "limit", .5, 0, 6))/1000; }

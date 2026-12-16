@@ -77,8 +77,17 @@ void App::openScope(int pid) {
         double previewLevel = state.knob==3 ? std::clamp(level+dragTicks()*levelStep,-300.,300.) : level;
         auto status = sim.scopeStatus.find(pid);
         bool scan = mode==Mode::Run && span>=1. && !normal;
-        bool peak = span>=.05 && props["acquire"]!="Sample";
-        if (mode==Mode::Stop && status!=sim.scopeStatus.end()) peak = status->second.peak;
+        bool selectedAverage = props["acquire"]=="Average";
+        bool peak = !selectedAverage && span>=.05 && props["acquire"]!="Sample";
+        int index = bench::averageIndex(props["averages"]);
+        int count = 0, target = selectedAverage && !scan ? bench::averageChoices[index] : 0;
+        if (simOn && status!=sim.scopeStatus.end()) {
+            if (mode==Mode::Stop) {
+                peak = status->second.peak;
+                target = status->second.averageTarget;
+            }
+            if (target==status->second.averageTarget) count = status->second.averageCount;
+        }
 
         g.fillRoundRect(box(0,0,536,496),12*s,rgba(12,24,34));
         const auto divider = rgba(50,72,90);
@@ -87,11 +96,31 @@ void App::openScope(int pid) {
         if (simOn && status!=sim.scopeStatus.end() && status->second.trigger!=SimResult::TriggerState::Stop)
             text(72,24,triggerName(status->second.trigger),13,white);
         text(220,24,formatSI(span/10,"s")+"/div",13,white,2);
-        if (key(232,7,108,peak ? "Peak Detect" : "Sample",peak,span>=.05 && !stopped,
-                zh ? "时基为 5 ms/div 或更慢时，切换采样与峰值检测" : "Select Sample or Peak Detect at 5 ms/div or slower"))
-            setPartProp(pid,"acquire",peak ? "Sample" : "Peak Detect");
-        text(516,24,free ? "Free" : props["trigger"]+"  "+props["slope"]+"  "+formatSI(previewLevel,"V"),
-             13,free ? white : colors[source],2);
+        std::string acquire = peak ? "Peak Detect" : "Sample";
+        if (target) acquire = "Avg " + std::to_string(count) + "/" + std::to_string(target);
+        if (key(232,7,108,acquire,peak || target,!stopped,
+                zh ? "点击切换采集模式，平均模式下滚动调整次数。慢扫描暂停平均。" :
+                     "Click to cycle modes. Scroll on Avg to set the count. Scan suspends averaging.")) {
+            setPartProp(pid,"acquire",peak ? "Sample" : (!selectedAverage && !scan) ? "Average" :
+                                       span>=.05 ? "Peak Detect" : "Sample");
+        } else if (!stopped && target) {
+            int steps = ui.wheelSteps("avg-count",box(232,7,108,34));
+            if (steps) setPartProp(pid,"averages",std::to_string(bench::averageChoices[std::clamp(index+steps,0,3)]));
+        }
+        const bool pulse = props["triggerType"]=="Pulse";
+        const bool negative = props["slope"]=="Falling";
+        const auto width = bench::pulseWidth(props);
+        if (key(348,7,78,pulse ? "Pulse" : "Edge",pulse,!free,
+                zh ? "切换边沿和脉宽触发" : "Switch between edge and pulse width triggering"))
+            setPartProp(pid,"triggerType",pulse?"Edge":"Pulse");
+        if (pulse && !free) {
+            auto op = props["pulseWhen"];
+            if (key(432,7,94,op+" "+formatSI(width,"s"),true,true,
+                    zh ? "点击切换比较条件，滚动调整脉宽" : "Click to change comparison. Scroll to set width."))
+                setPartProp(pid,"pulseWhen",op=="="? "!=" : op=="!=" ? "<" : op=="<" ? ">" : "=");
+            int ticks = ui.wheelSteps("pulse-width",box(432,7,94,34));
+            if (ticks) setPartProp(pid,"pulseWidth",formatSI(std::clamp(width*std::pow(10.,ticks/40.),33e-9,10.),"s"));
+        } else text(516,24,free ? "Free" : formatSI(previewLevel,"V"),13,free ? white : colors[source],2);
 
         Rect grid = box(20,52,496,336);
         for (int j=0;j<=10;++j) {
@@ -117,7 +146,14 @@ void App::openScope(int pid) {
             return grid.center().y-float(volts/bench::voltsDiv(props,ch)+bench::position(props,ch))*grid.h/8;
         };
         if (!free && !scan) {
-            float x = grid.center().x;
+            double delay = bench::delay(props);
+            float x = grid.center().x - float(delay/span)*grid.w;
+            int ticks = ui.wheelSteps("horizontal-position",grid);
+            if (ticks) setPartProp(pid,"delay",formatSI(std::clamp(delay+ticks*span/100,-span/2,span/2),"s"));
+            if (ui.hotRect(grid) && in.doubleClick) setPartProp(pid,"delay","0s");
+            // Keep the interaction hint outside the measurement area.
+            if (ui.hovered(grid)) text(20,396,zh ? "滚轮平移 / 双击归零" : "Scroll to pan / Double-click to reset",11,white);
+            if (delay!=0 || ui.hovered(grid)) text(516,396,"H "+formatSI(delay,"s"),11,white,2);
             g.fillConvex({{x-5*s,grid.y-6*s},{x+5*s,grid.y-6*s},{x,grid.y+2*s}},white);
             float y = referenceY(source,previewLevel);
             float right = grid.r()+10*s;
@@ -189,7 +225,7 @@ void App::openScope(int pid) {
             simulator.acquire(pid,stopped ? Mode::Run : Mode::Stop);
         }
         if (key(676,0,100,"Single",mode==Mode::Single,true,
-                zh ? "等待一次触发，完成采集后停止" : "Arm a single acquisition and stop when complete")) {
+                zh ? "完成一次采集序列后停止" : "Arm a single acquisition and stop when complete")) {
             if (!simOn) toggleSim();
             state.autorange = false;
             simulator.acquire(pid,Mode::Single);
@@ -206,7 +242,7 @@ void App::openScope(int pid) {
                    && simOn && trace!=sim.scope.end()) {
             state.nextRange = SDL_GetTicks()+600;
             state.autoset = false;
-            Props next{{"pos1","0"},{"pos2","0"},{"slope","Rising"},{"couple1","DC"},{"couple2","DC"},
+            Props next{{"pos1","0"},{"pos2","0"},{"delay","0s"},{"triggerType","Edge"},{"slope","Rising"},{"couple1","DC"},{"couple2","DC"},
                        {"triggerMode","Auto"},{"trigger",props["display1"]=="Off" && props["display2"]!="Off" ? "CH2" : "CH1"}};
             double lowest = 0;
             for (int k=0;k<2;++k) {
@@ -310,8 +346,8 @@ void App::openScope(int pid) {
             state.autorange = false;
             setPartProps(pid,{{"triggerMode",normal ? "Auto" : "Normal"},{"trigger",free ? "CH1" : props["trigger"]}});
         }
-        if (key(804,412,100,props["slope"],false,!free,
-                zh ? "切换上升沿和下降沿触发" : "Toggle rising or falling edge"))
+        if (key(804,412,100,pulse ? (negative?"Negative":"Positive") : props["slope"],false,!free,
+                zh ? "切换触发边沿或脉冲极性" : "Toggle edge or pulse polarity"))
             setPartProp(pid,"slope",props["slope"]=="Rising"?"Falling":"Rising");
         if (key(556,462,88,"50%",false,canSetMidpoint,
                 zh ? "把触发电平设为触发源峰谷中点" : "Set the level midway between the source peaks")) setMidpoint();

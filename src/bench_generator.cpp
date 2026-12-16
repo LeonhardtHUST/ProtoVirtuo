@@ -116,13 +116,16 @@ void App::openGenerator(int pid) {
                 if (state.parameter == 4 && i != 1) state.parameter = 0;
             }
         }
+        const bool rateMode = signal.trueArb && !signal.invalidArb;
+        const bool showRate = rateMode && !state.period;
+        const bool showPeriod = !rateMode && state.period;
         const char* keys[] = {"hz","vpp","offset","phase",ramp ? "symmetry" : "duty"};
-        const char* labels[] = {state.period ? "Period" : "Frequency",state.levels ? "HighLevel" : "Amplitude",
+        const char* labels[] = {showRate ? "SRate" : showPeriod ? "Period" : "Frequency",state.levels ? "HighLevel" : "Amplitude",
                                 state.levels ? "LowLevel" : "Offset","Phase",ramp ? "Symmetry" : "Duty"};
-        const char* units[] = {state.period ? "s" : "Hz",state.levels ? "V" : "Vpp","V","°","%"};
+        const char* units[] = {showRate ? "Sa/s" : showPeriod ? "s" : "Hz",state.levels ? "V" : "Vpp","V","°","%"};
         const int count = signal.wave == "Square" || ramp ? 5 : 4;
         if (state.parameter >= count) state.parameter = 0;
-        const double values[] = {state.period ? 1/signal.hz : signal.hz,
+        const double values[] = {showRate ? signal.hz*signal.points.size() : showPeriod ? 1/signal.hz : signal.hz,
             factor * (state.levels ? signal.offset + signal.peak : signal.peak*2),
             factor * (state.levels ? signal.offset - signal.peak : signal.offset),
             signal.phase*360, (ramp ? signal.symmetry : signal.duty)*100};
@@ -154,8 +157,11 @@ void App::openGenerator(int pid) {
         if (signal.enabled) {
             const double scale = signal.peak + std::fabs(signal.offset);
             std::vector<Vec2> trace;
-            for (int i=0;i<=256;++i)
-                trace.push_back(box(30+i*224.f/256,156-73*signal.sample(i/(256*signal.hz))/scale,0,0).center());
+            for (int i=0;i<=256;++i) {
+                Vec2 pt = box(30+i*224.f/256,156-73*signal.sample(i/(256*signal.hz))/scale,0,0).center();
+                if (rateMode && i && trace.back().y != pt.y) trace.push_back({pt.x,trace.back().y});
+                trace.push_back(pt);
+            }
             g.polyline(trace,2*s,ink);
         } else text(142,155,"INVALID ARB",15,ink,1);
         const std::string load = signal.load == 0 ? "HiZ" : formatSI(signal.load,"Ω");
@@ -169,7 +175,8 @@ void App::openGenerator(int pid) {
 
         const int i = state.parameter;
         const auto key = keys[i]+n;
-        const bool period = i == 0 && state.period;
+        const bool period = i == 0 && showPeriod;
+        const bool rate = i == 0 && showRate;
         const double v = values[i];
         auto apply = [&](double next) {
             if (!std::isfinite(next) || (period && next <= 0)) return;
@@ -187,7 +194,7 @@ void App::openGenerator(int pid) {
                 }
             }
             auto trial = props;
-            trial[key] = number(period ? 1/next : next);
+            trial[key] = number(period ? 1/next : rate ? next/signal.points.size() : next);
             const bench::Channel adjusted(trial,channel);
             const double stored[] = {adjusted.hz,adjusted.peak*2,adjusted.offset,adjusted.phase*360,
                                      (ramp ? adjusted.symmetry : adjusted.duty)*100};
@@ -215,6 +222,8 @@ void App::openGenerator(int pid) {
             };
             if (period) {
                 unit(0,"s",1); unit(1,"ms",1e-3); unit(2,"µs",1e-6); unit(3,"ns",1e-9);
+            } else if (rate) {
+                unit(0,"MSa/s",1e6); unit(1,"kSa/s",1e3); unit(2,"Sa/s",1); unit(3,"mSa/s",1e-3);
             } else if (i==0) {
                 unit(0,"MHz",1e6); unit(1,"kHz",1e3); unit(2,"Hz",1); unit(3,"mHz",1e-3);
             } else {
@@ -301,8 +310,15 @@ void App::openGenerator(int pid) {
             text(14,416,zh ? "按左箭头退格，按 Esc 取消编辑。" :
                  "Left arrow deletes a digit. Esc cancels the edit.",13,ui.th.textDim);
         } else if (arb) {
-            text(14,379,zh ? "任意波   /   2 到 16384 个采样点，逗号分隔，范围 −1 到 +1" :
-                 "Arb   /   2 – 16384 samples, comma-separated, −1 … +1",13,ui.th.text);
+            text(14,377,zh ? "2–16384 点，逗号分隔，范围 −1 到 +1" :
+                 "2–16384 points, comma-separated, −1 … +1",13,ui.th.text);
+            if (ui.button("gen.dds",box(336,362,64,28),"DDS",BTN_NORMAL,!signal.trueArb))
+                setPartProp(pid,"arbMode"+n,"DDS");
+            if (ui.button("gen.truearb",box(406,362,94,28),"TrueArb",BTN_NORMAL,signal.trueArb)) {
+                state.parameter = state.decade = 0;
+                state.period = false;
+                setPartProp(pid,"arbMode"+n,"TrueArb");
+            }
             auto points = props["arb"+n];
             if (ui.textField("gen.arb"+n,box(12,394,488,36),points)) setPartProp(pid,"arb"+n,points);
         } else {
@@ -312,7 +328,10 @@ void App::openGenerator(int pid) {
         if (ui.button("gen.keypad",box(516,382,106,48),zh ? "数字键盘" : "Keypad",BTN_NORMAL,state.keypad,!state.keypad))
             state.keypad=true;
         if (ui.button("gen.sim",box(630,382,174,48),tr(simOn ? "tb.stop" : "tb.simulate"),BTN_PRIMARY)) toggleSim();
-        text(14,458,zh ? "再按频率键切换周期，再按幅值或偏置键切换高低电平。长按输出键 2 秒切换高阻和 50 Ω 标定。" :
+        if (rateMode)
+            text(14,458,(zh ? "采样率 / 频率   " : "SRate / Frequency   ")+formatSI(signal.hz*signal.points.size(),"Sa/s")+
+                 " = "+formatSI(signal.hz,"Hz")+" × "+std::to_string(signal.points.size()),13,ui.th.textDim);
+        else text(14,458,zh ? "再按频率键切换周期，再按幅值或偏置键切换高低电平。长按输出键 2 秒切换高阻和 50 Ω 标定。" :
              "Press Frequency again for period, Amplitude or Offset for levels. Hold Output 2 s for HiZ / 50 Ω.",13,ui.th.textDim);
     });
 }

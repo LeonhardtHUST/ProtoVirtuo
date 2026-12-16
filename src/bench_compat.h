@@ -8,7 +8,7 @@ namespace bench {
 // descriptor. Never remove fields from the user's snapshot for comparison.
 // Pins, graphics, buses, simulation and all other fields must match byte for byte.
 inline bool historicalInstrumentMatches(const PartInst& saved, const pv::ResourceSnapshot& current) {
-    if (!saved.definition || !current || (saved.type!="tbs1052b" && saved.type!="sdg1032x")) return false;
+    if (!saved.definition || !current || (saved.type!="tbs1052b" && saved.type!="sdg1032x" && saved.type!="utp1306")) return false;
     Json historical = current->projection();
     auto* part = historical.findMember("part");
     auto* variant = historical.findMember("variant");
@@ -33,7 +33,20 @@ inline bool historicalInstrumentMatches(const PartInst& saved, const pv::Resourc
         std::string bytes;
         return historical.canonicalize(bytes) && bytes==saved.definition->canonicalBytes();
     };
+    if (saved.type=="utp1306") return omit("ripple") && exact();
     if (saved.type=="tbs1052b") {
+        // Earlier scopes have no average count and expose only two choices.
+        for (auto key : {"delay","triggerType","pulseWhen","pulseWidth","averages"})
+            if (!omit(key)) return false;
+        for (size_t i=0; i<defs->size(); ++i) {
+            auto* field = defs->findItem(i);
+            if ((*field)["key"].str()!="acquire") continue;
+            Json options = Json::array();
+            options.push("Sample");
+            options.push("Peak Detect");
+            field->set("options",std::move(options));
+        }
+        if (exact()) return true;
         // 50a90ad added acquisition mode. Earlier scopes had neither mode.
         if (!omit("triggerMode")) return false;
         if (exact()) return true;
@@ -43,6 +56,9 @@ inline bool historicalInstrumentMatches(const PartInst& saved, const pv::Resourc
         if (!omit("couple1") || !omit("couple2")) return false;
         for (auto key : {"display1","display2","pos1","pos2"}) if (!omit(key,false)) return false;
     } else {
+        // Older generators use the default DDS interpolation.
+        if (!omit("arbMode1") || !omit("arbMode2")) return false;
+        if (exact()) return true;
         auto* graphics = part->findMember("graphics");
         auto* front = graphics ? graphics->findMember("breadboard") : nullptr;
         if (!front || !front->isArray()) return false;

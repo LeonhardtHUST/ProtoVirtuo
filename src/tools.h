@@ -59,6 +59,7 @@ struct SimResult {
     struct ScopeStatus {
         TriggerState trigger = TriggerState::Armed;
         bool peak = false;
+        int averageCount = 0, averageTarget = 0;
     };
     std::map<int, ScopeStatus> scopeStatus;
     std::map<int, std::string> meterText;     // multimeter display

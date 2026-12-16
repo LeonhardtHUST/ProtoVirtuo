@@ -3,14 +3,14 @@
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 import time
 
 from contract import schema_errors
+from live_parity import live_session, run, success
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness"))
-from mcp_stdio_client import McpStdioClient, isolated_environment
+from mcp_stdio_client import McpStdioClient
 
 
 def assert_trace(data):
@@ -19,6 +19,105 @@ def assert_trace(data):
     assert len(sine["volts"]) == len(dc["volts"]) == 8
     assert abs(sine["frequencyHz"] - 1000) < 1 and abs(sine["vpp"] - 4) < .01, sine
     assert abs(dc["meanV"] - 2) < .01 and "frequencyHz" not in dc, dc
+
+
+def loaded_bench(call, path):
+    """Follow one project from CV/CC regulation through a dual-channel capture."""
+    call("new_design")
+    supply = call("add_part", type="utp1306", properties={"output": "On", "voltage": "5V", "limit": "100mA"})
+    scope = call("add_part", type="tbs1052b", x=3000)
+    load = call("add_part", type="resistor", x=1500, properties={"power": "1W"})
+
+    def connect(source, pin, target, terminal):
+        call("connect", from_part=source["id"], from_pin=pin, to_part=target["id"], to_pin=terminal)
+
+    for pin, channel, leg in [("plus", "ch1", "pin0"), ("minus", "gnd", "pin1")]:
+        connect(supply, pin, load, leg)
+        connect(scope, channel, load, leg)
+    leads = call("get_design")["wires"]
+    assert len(leads)==4 and all(w["style"]=="freehand" for w in leads), leads
+    for ohms, mode, volts, amps in [(100, "CV", 5, .05), (10, "CC", 1, .1)]:
+        call("set_part_properties", part=load["id"], properties={"resistance": f"{ohms}Ω"})
+        for output in ("On", "Off"):
+            call("set_part_properties", part=supply["id"], properties={"output": output})
+            result = call("simulate", seconds=.002)
+            meter = result["meters"][supply["label"]]
+            measured = result["scopes"][scope["label"]]["CH1"]
+            assert meter == (f"{mode} {volts:.2f}V {amps:.3f}A" if output=="On" else "OFF"), meter
+            expected = volts if output=="On" else 0
+            assert all(abs(measured[k]-expected)<.002 for k in ("minV", "maxV")), measured
+
+    # Under current limit, 5 mA RMS across 10 ohms gives 50 mV RMS.
+    call("set_part_properties", part=supply["id"], properties={"output":"On", "ripple":"100Hz"})
+    call("set_part_properties", part=scope["id"], properties={"timeDiv":"2ms"})
+    call("control_scope", part=scope["id"], action="run", seconds=.045)
+    ripple = call("read_scope", part=scope["id"], limit=0)["channels"]["CH1"]
+    assert abs(ripple["vpp"]-.14142)<.002 and abs(ripple["frequencyHz"]-100)<1, ripple
+    for voltage, limit in (("0V", "100mA"), ("5V", "0A")):
+        call("set_part_properties", part=supply["id"], properties={"voltage": voltage, "limit": limit})
+        reading = call("simulate", seconds=.02)["scopes"][scope["label"]]["CH1"]
+        assert max(abs(reading[k]) for k in ("minV", "maxV")) < 1e-6, reading
+    # An externally driven terminal must not sink current into the regulator.
+    other = call("add_part", type="utp1306", x=-3000, properties={"output":"On", "voltage":"3V"})
+    for pin in ("plus", "minus"):
+        connect(other, pin, supply, pin)
+    call("set_part_properties", part=supply["id"], properties={"voltage":"2V", "limit":"100mA", "ripple":"Off"})
+    meters = call("simulate", seconds=.002)["meters"]
+    assert meters[supply["label"]] == "EXT 3.00V 0.000A" and meters[other["label"]] == "CV 3.00V 0.300A", meters
+    call("set_part_properties", part=scope["id"], properties={"timeDiv":"200us"})
+    call("set_part_properties", part=supply["id"], properties={"output":"Off"})
+    # Disconnect the supply before applying AC to the same load and scope.
+    for wire in call("get_design")["wires"]:
+        if wire["from"].split(".")[0] in (supply["label"], other["label"]):
+            call("remove_wire", wire=wire["id"])
+    call("remove_part", part=other["id"])
+    call("set_part_properties", part=load["id"], properties={"resistance": "50Ω"})
+    gen = call("add_part", type="sdg1032x", x=6000, properties={
+        "enable1":"On", "enable2":"On", "wave2":"Square", "vpp1":"2V", "vpp2":"2V"})
+    for pin in ("ch1", "ch2", "gnd"):
+        connect(gen, pin, scope, pin)
+    call("save_design", path=str(path))
+    call("new_design")
+    call("open_design", path=str(path))
+    wires = call("get_design")["wires"]
+    assert len(wires)==5 and all(w["style"]=="freehand" for w in wires), wires
+    call("control_scope", part=scope["id"], action="run", seconds=.005)
+    trace = call("read_scope", part=scope["id"], limit=4096)
+    for name, peak in (("CH1", .5), ("CH2", 1)):
+        y = trace["channels"][name]["volts"]
+        assert len(y)==trace["total"] >= 16
+        assert abs(min(y)+peak)<.03 and abs(max(y)-peak)<.03, (name,min(y),max(y))
+        middle = sum(abs(v)<.7*peak for v in y)/len(y)
+        assert (middle > .25 if name=="CH1" else middle < .125), (name, middle)
+    # A 500 µs positive square pulse ends at 40% of a 2 ms record
+    # when the screen center is 200 µs after the trigger.
+    def capture(**settings):
+        call("set_part_properties", part=scope["id"], properties=settings)
+        call("control_scope", part=scope["id"], action="single", seconds=.006)
+        return call("read_scope", part=scope["id"], limit=4096)
+
+    waiting = capture(triggerType="Pulse", trigger="CH2", pulseWidth="400us", delay="200us")
+    assert waiting["state"] == "single" and waiting["trigger"] == "ready" and not waiting["total"]
+    pulse = capture(pulseWidth="500us")
+    assert abs(pulse["delaySeconds"] - .0002) < 1e-9
+    y = pulse["channels"]["CH2"]["volts"]
+    i = min(range(len(y)), key=lambda i: abs(pulse["x"][i] - .4))
+    assert pulse["trigger"] == "complete" and 4 < i < len(y)-4 and y[i-4] > .9 and y[i+4] < -.9
+    grounded = capture(triggerType="Edge", trigger="CH1", delay="0s", couple2="GND", slope="Falling")
+    y = grounded["channels"]["CH1"]["volts"]
+    assert grounded["trigger"] == "complete" and y[len(y)//2-5] > 0 > y[len(y)//2+5]
+    assert set(grounded["channels"]["CH2"]["volts"]) == {0}
+
+    # Interpolation traverses intermediate voltages, TrueArb holds each sample.
+    call("set_part_properties", part=scope["id"], properties={"couple2":"DC", "trigger":"Free"})
+    for mode in ("DDS", "TrueArb"):
+        call("set_part_properties", part=gen["id"], properties={
+            "enable1":"Off", "wave2":"Arb", "arb2":"0,1,0,-0.25", "arbMode2":mode})
+        call("control_scope", part=scope["id"], action="run", seconds=.005)
+        y = call("read_scope", part=scope["id"], limit=4096)["channels"]["CH2"]["volts"]
+        assert abs(min(y)+.25) < .03 and abs(max(y)-1) < .03, (mode, min(y), max(y))
+        assert any(.3 < v < .7 for v in y) == (mode=="DDS"), mode
+    print("PASS CV/CC, output off, reconnect, reload and matched/unloaded scope channels")
 
 
 def standalone(exe, root):
@@ -35,6 +134,7 @@ def standalone(exe, root):
             assert not schema_errors(descriptors[tool]["outputSchema"], data), (tool, data)
             return data
 
+        loaded_bench(call, root.parent/"loaded.pvt")
         call("load_example", name="Instrument bench")
         call("save_design", path=str(root.parent/"bench.pvt"))
         status = call("bench_status")
@@ -51,7 +151,15 @@ def standalone(exe, root):
         assert call("read_scope", part=osc, offset=4, limit=4)["x"] == trace["x"][4:]
         call("read_scope", part=osc, limit=4097, error=True)
         call("control_scope", part="PS1", action="run", error=True)
-        call("set_part_properties", part=osc, properties={"trigger": "CH2", "level": "9V"})
+        call("set_part_properties", part=osc, properties={"acquire":"Average", "averages":"4"})
+        assert call("control_scope", part=osc, action="single", seconds=.0035)["state"]=="single"
+        partial = call("read_scope", part=osc, limit=0)
+        assert partial["averageCount"]==1 and partial["averageTarget"]==4, partial
+        assert call("control_scope", part=osc, action="step", seconds=.02)["state"]=="stop"
+        averaged = call("read_scope", part=osc, limit=8)
+        assert averaged["acquire"]=="Average" and averaged["averageCount"]==4, averaged
+        assert_trace(averaged)
+        call("set_part_properties", part=osc, properties={"acquire":"Sample", "trigger": "CH2", "level": "9V"})
         assert call("read_scope", part=osc)["total"] == 0
         assert call("control_scope", part=osc, action="single")["state"] == "single"
         assert call("control_scope", part=osc, action="step")["state"] == "single"
@@ -111,53 +219,9 @@ def standalone(exe, root):
 
 
 def live(exe, root):
-    # Public discovery records contain the private bridge token. Only check
-    # for our own process and its target, never print the record.
-    env = isolated_environment(root)
-    env.pop("DE_NO_LIVE")
-    env.update(DISPLAY=os.environ["DISPLAY"], SDL_VIDEO_DRIVER="x11", SDL_RENDER_DRIVER="software")
-    if "XAUTHORITY" in os.environ:
-        env["XAUTHORITY"] = os.environ["XAUTHORITY"]
-    # A GUI on its welcome screen has no project and publishes no bridge.
-    gui = subprocess.Popen([exe, root.parent/"bench.pvt"], env=env, cwd=root)
-    try:
-        record = Path(env["DE_LIVE_DIR"]) / f"{gui.pid}.json"
-        deadline = time.monotonic() + 30
-        while time.monotonic() < deadline:
-            assert gui.poll() is None
-            try:
-                if json.loads(record.read_text()).get("target"):
-                    break
-            except (FileNotFoundError, json.JSONDecodeError):
-                pass
-            time.sleep(.1)
-        else:
-            raise TimeoutError("GUI did not publish an isolated target")
-
-        proxy = root.parent/"proxy"
-        proxy.mkdir()
-        client = isolated_environment(proxy)
-        client.pop("DE_NO_LIVE")
-        client["DE_LIVE_DIR"] = env["DE_LIVE_DIR"]
-
+    with live_session(exe, root, root/"bench.pvt") as (_, _, client, _):
         def call(tool, **args):
-            msg = {"jsonrpc": "2.0", "method": "tools/call", "id": 1,
-                   "params": {"name": tool, "arguments": args}}
-            # Discovery records are rewritten on focus. Retry only a failed
-            # initial attach, before the command could have reached the GUI.
-            until = time.monotonic()+10
-            while True:
-                response = subprocess.run([exe, "--mcp", "--attach"], env=client, cwd=proxy,
-                                          input=json.dumps(msg)+"\n", capture_output=True,
-                                          text=True, timeout=30)
-                if response.returncode == 0:
-                    break
-                if time.monotonic() > until or "no running app to attach to" not in response.stderr:
-                    response.check_returncode()
-                time.sleep(.1)
-            result = json.loads(response.stdout)["result"]
-            assert not result["isError"], (tool, result)
-            return result["structuredContent"]
+            return success(run(exe, client, "--attach", [(tool, args)])[0])
 
         assert call("get_design")["title"] == "Instrument bench"
         assert call("bench_status")["live"]
@@ -183,14 +247,6 @@ def live(exe, root):
         assert call("set_project_mode", mode="multi_view")["mode"] == "multi_view"
         assert call("bench_status")["mode"] == "multi_view"
         print("PASS live GUI acquisition, stopped trace with advancing clock and project mode")
-    finally:
-        if gui.poll() is None:
-            gui.terminate()
-            try:
-                gui.wait(timeout=4)
-            except subprocess.TimeoutExpired:
-                gui.kill()
-                gui.wait()
 
 
 if __name__ == "__main__":
@@ -200,5 +256,4 @@ if __name__ == "__main__":
         os.environ["PV_DOCUMENT_OPERATIONS_DIR"] = str(directory/"operations")
         standalone(binary, directory/"stdio")
         if "--live" in sys.argv:
-            (directory/"gui").mkdir()
-            live(binary, directory/"gui")
+            live(binary, directory)

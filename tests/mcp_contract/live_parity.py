@@ -7,6 +7,7 @@
 --undo needs xdotool and a dedicated display. No account or model is used.
 """
 import argparse
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -95,15 +96,9 @@ def wait_target(app, env):
     raise TimeoutError("GUI did not publish a target")
 
 
-def exercise(args, root):
-    fixture = root / "fixture.pvt"
-    isolated = isolated_environment(root)
-    seed = [("new_design", {"title": "Parity"}), ("save_design", {"path": str(fixture)})]
-    new, saved, *local = run(args.exe, isolated, "--standalone", seed + SCENARIO)
-    success(new)
-    success(saved)
-    _, expected = verify(local, False)
-
+@contextmanager
+def live_session(exe, root, fixture):
+    """Share one isolated SDL session and wait for a successful read before any edits."""
     gui = root / "gui"
     gui.mkdir()
     env = isolated_environment(gui)
@@ -111,7 +106,7 @@ def exercise(args, root):
     env.update(DISPLAY=os.environ["DISPLAY"], SDL_VIDEO_DRIVER="x11", SDL_RENDER_DRIVER="software")
     if "XAUTHORITY" in os.environ:
         env["XAUTHORITY"] = os.environ["XAUTHORITY"]
-    app = subprocess.Popen([args.exe, fixture], cwd=gui, env=env)
+    app = subprocess.Popen([exe, fixture], cwd=gui, env=env)
     try:
         proxy = root / "proxy"
         proxy.mkdir()
@@ -123,12 +118,33 @@ def exercise(args, root):
         while True:
             target = wait_target(app, env)
             try:
-                success(run(args.exe, client, "--attach", [READ])[0])
+                success(run(exe, client, "--attach", [READ])[0])
                 break
             except subprocess.CalledProcessError:
                 if time.monotonic() >= deadline:
                     raise
                 time.sleep(0.1)
+        yield app, env, client, target
+    finally:
+        if app.poll() is None:
+            app.terminate()
+            try:
+                app.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                app.kill()
+                app.wait(timeout=2)
+
+
+def exercise(args, root):
+    fixture = root / "fixture.pvt"
+    isolated = isolated_environment(root)
+    seed = [("new_design", {"title": "Parity"}), ("save_design", {"path": str(fixture)})]
+    new, saved, *local = run(args.exe, isolated, "--standalone", seed + SCENARIO)
+    success(new)
+    success(saved)
+    _, expected = verify(local, False)
+
+    with live_session(args.exe, root, fixture) as (app, env, client, target):
         attached = run(args.exe, client, "--attach", SCENARIO, target)
         before = success(attached[0])
         brief = run(args.exe, client, "--attach", [("get_design", {"summary": True})])[0]
@@ -155,14 +171,6 @@ def exercise(args, root):
             print("PASS: Ctrl+Z restored the original design on fresh attach")
         _, actual = verify(attached, True)
         check(actual == expected, "live and standalone issues or error text differ")
-    finally:
-        if app.poll() is None:
-            app.terminate()
-            try:
-                app.wait(timeout=2)
-            except subprocess.TimeoutExpired:
-                app.kill()
-                app.wait(timeout=2)
     print("PASS: live target, one edit, unchanged state on rejection, read/write issue parity")
 
 

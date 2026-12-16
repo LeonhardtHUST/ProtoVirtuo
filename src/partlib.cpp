@@ -1040,7 +1040,8 @@ void makeBench(PartDef& d, const Props& p) {
         d.propDefs = {{"output","Output",{"Off","On"}},{"voltage","Voltage",{}},{"limit","Limit (A)",{}},
                       {"ovpEnable","OVP",{"Off","On"}},{"ovp","OVP (V)",{}},
                       {"ocpEnable","OCP",{"Off","On"}},{"ocp","OCP (A)",{}},
-                      {"panelLock","Panel lock",{"Off","On"}}};
+                      {"panelLock","Panel lock",{"Off","On"}},
+                      {"ripple","Ripple test (RMS)",{"Off","100Hz","120Hz"}}};
         for (int i=1; i<=3; ++i) {
             const auto n = std::to_string(i);
             d.propDefs.push_back({"m"+n+"V","M"+n+" (V)",{}});
@@ -1062,7 +1063,10 @@ void makeBench(PartDef& d, const Props& p) {
         d.description = "Dual-channel oscilloscope. Connect GND and CH1 or CH2. Start simulation to acquire.";
         d.propDefs = {{"timeDiv","Time/div",{}},{"scale1","CH1 V/div",{}},{"scale2","CH2 V/div",{}},
                       {"couple1","CH1",{"DC","AC","GND"}},{"couple2","CH2",{"DC","AC","GND"}},
-                      {"acquire","Acquire",{"Sample","Peak Detect"}},{"triggerMode","Trigger mode",{"Auto","Normal"}},{"trigger","Trigger",{"CH1","CH2","Free"}},{"slope","Slope",{"Rising","Falling"}},{"level","Level (V)",{}}};
+                      {"acquire","Acquire",{"Sample","Peak Detect","Average"}},{"averages","Averages",{"4","16","64","128"}},
+                      {"delay","Horizontal delay (s)",{}},{"triggerType","Trigger type",{"Edge","Pulse"}},
+                      {"pulseWhen","Pulse width",{"=","!=","<",">"}},{"pulseWidth","Width (s)",{}},
+                      {"triggerMode","Trigger mode",{"Auto","Normal"}},{"trigger","Trigger",{"CH1","CH2","Free"}},{"slope","Slope",{"Rising","Falling"}},{"level","Level (V)",{}}};
         for (int i=-5; i<=5; ++i) b.line(190*i,-1780,190*i,-660,6,rgba(62,82,97));
         for (int i=-4; i<=4; ++i) b.line(-950,-1220+i*140,950,-1220+i*140,6,rgba(62,82,97));
         b.text(0,-550,formatSI(bench::timeDiv(p),"s")+"/div",80,SILK);
@@ -1078,6 +1082,7 @@ void makeBench(PartDef& d, const Props& p) {
             {"wave"+n,"CH"+n,{"Sine","Square","Triangle","Arb"}},
             {"hz"+n,"Hz",{}},{"vpp"+n,"Vpp",{}},{"offset"+n,"Offset (V)",{}},
             {"phase"+n,"Phase (°)",{}},{"duty"+n,"Duty (%)",{}},{"arb"+n,"Arb",{}},
+            {"arbMode"+n,"Arb Mode "+n,{"DDS","TrueArb"}},
             {"load"+n,"Load (Ω)",{}},{"symmetry"+n,"Symmetry (%)",{}},{"polarity"+n,"Polarity",{"Normal","Invert"}}
         });
         bench::Channel ch(p,i);
@@ -1673,11 +1678,13 @@ const std::map<std::string, Gen>& generators() {
         {"hole", {"Mounting Hole", "PCB", {{"diameter", "3.2mm"}}, makeHole}},
         {"test_probe", {"Test Probe", "Tools", {{"color", "Red"}}, makeTestProbe}},
         {"tbs1052b", {"Tektronix TBS1052B", "Tools", {{"timeDiv","200us"},{"scale1","1V"},{"scale2","1V"},{"trigger","CH1"},{"slope","Rising"},{"level","0V"},
-                        {"acquire","Peak Detect"},{"triggerMode","Auto"},{"couple1","DC"},{"couple2","DC"},{"display1","On"},{"display2","On"},{"pos1","0"},{"pos2","0"}}, makeBench}},
+                        {"acquire","Peak Detect"},{"averages","16"},{"delay","0s"},{"triggerType","Edge"},{"pulseWhen","="},{"pulseWidth","1ms"},
+                        {"triggerMode","Auto"},{"couple1","DC"},{"couple2","DC"},{"display1","On"},{"display2","On"},{"pos1","0"},{"pos2","0"}}, makeBench}},
         {"utp1306", {"UNI-T UTP1306", "Tools", {{"output","Off"},{"voltage","5V"},{"limit","500mA"},
-            {"ovpEnable","Off"},{"ovp","32V"},{"ocpEnable","Off"},{"ocp","6A"},{"panelLock","Off"},
+            {"ovpEnable","Off"},{"ovp","32V"},{"ocpEnable","Off"},{"ocp","6A"},{"panelLock","Off"},{"ripple","Off"},
             {"m1V","3.3V"},{"m1A","100mA"},{"m2V","5V"},{"m2A","500mA"},{"m3V","12V"},{"m3A","1A"}}, makeBench}},
         {"sdg1032x", {"SIGLENT SDG1032X", "Tools", {
+            {"arbMode1","DDS"},{"arbMode2","DDS"},
             {"load1","HiZ"},{"load2","HiZ"},{"symmetry1","50"},{"symmetry2","50"},{"polarity1","Normal"},{"polarity2","Normal"},
             {"enable1","Off"},{"enable2","Off"},{"wave1","Sine"},{"hz1","1kHz"},{"vpp1","4V"},{"offset1","0V"},{"phase1","0"},{"duty1","50"},{"arb1","0,1,0,-1"},
             {"wave2","Sine"},{"hz2","1kHz"},{"vpp2","4V"},{"offset2","0V"},{"phase2","0"},{"duty2","50"},{"arb2","0,1,0,-1"}}, makeBench}},

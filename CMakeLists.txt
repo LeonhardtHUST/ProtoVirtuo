@@ -390,6 +390,10 @@ if(NOT CMAKE_CROSSCOMPILING)
         COMMAND "${Python3_EXECUTABLE}" -B
           "${CMAKE_CURRENT_SOURCE_DIR}/tests/mcp_regression_cases/standalone.py" "$<TARGET_FILE:${DE_TARGET}>")
       set_tests_properties(pv_mcp_standalone_regression PROPERTIES TIMEOUT 45)
+      add_test(NAME pv_mcp_bench_e2e
+        COMMAND "${Python3_EXECUTABLE}" -B
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/mcp_contract/bench.py" "$<TARGET_FILE:${DE_TARGET}>")
+      set_tests_properties(pv_mcp_bench_e2e PROPERTIES TIMEOUT 180 LABELS e2e)
       add_test(NAME pv_mcp_contract
         COMMAND "${Python3_EXECUTABLE}" -B
           "${CMAKE_CURRENT_SOURCE_DIR}/tests/mcp_contract/contract.py" "$<TARGET_FILE:${DE_TARGET}>")
