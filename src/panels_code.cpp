@@ -194,7 +194,7 @@ void App::drawCodePanel(Rect r) {
     // own primary button).
     bool enter = (in.key(SDLK_RETURN) || in.key(SDLK_KP_ENTER)) && !ui.hasDialog();
     if ((ui.button("ser-send", Rect(inR.r() + 6 * s, inR.y, 64 * s, inR.h), tr("code.send"), BTN_NORMAL, false, !serialSend.empty()) || (enter && !serialSend.empty())) && simOn) {
-        simulator.serialInput(codePart, serialSend + "\n");
+        activeSimulator().serialInput(codePart, serialSend + "\n");
         serialSend.clear();
     }
 }

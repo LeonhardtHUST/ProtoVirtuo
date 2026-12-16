@@ -73,16 +73,17 @@ static float pinRadius(const PartInst& p, int pin, int v) {
     return 35;
 }
 
-bool App::pinAt(Vec2 s, int& part, int& pin, int exPart, int exPin) {
+bool App::pinAt(Vec2 s, int& part, int& pin, int exPart, int exPin, float magnetPx) {
     Vec2 w = toWorld(s);
     float minPx = (in.touch ? 14.f : 7.f) * ui.s;
-    float best = 1e30f;
+    float best = 1e30f, nearest = magnetPx * ui.s / cam[view].zoom;
+    int nearPart = -1, nearPin = -1;
     part = pin = -1;
     for (int i = (int)doc.parts.size() - 1; i >= 0; i--) {
         const PartInst& p = doc.parts[(size_t)i];
         if (!partShown(p, view)) continue;
         Rect b = p.worldBounds(view);
-        float pad = 80 + minPx / cam[view].zoom;
+        float pad = 80 + std::max(minPx / cam[view].zoom, nearest);
         if (!Rect(b.x - pad, b.y - pad, b.w + 2 * pad, b.h + 2 * pad).contains(w)) continue;
         for (size_t k = 0; k < p.def->pins.size(); k++) {
             if (p.id == exPart && (int)k == exPin) continue;
@@ -91,8 +92,10 @@ bool App::pinAt(Vec2 s, int& part, int& pin, int exPart, int exPin) {
             // Parts in front win over breadboard holes underneath.
             float score = d + (p.def->isBreadboard ? 1000.f : 0.f);
             if (d <= r && score < best) { best = score; part = p.id; pin = (int)k; }
+            if (d < nearest) { nearest = d; nearPart = p.id; nearPin = (int)k; }
         }
     }
+    if (part < 0) { part = nearPart; pin = nearPin; }
     return part >= 0;
 }
 
@@ -458,6 +461,137 @@ bool App::middleButtonPress(Vec2 s) {
     return true;  // empty canvas (or anything else): pan
 }
 
+namespace {
+// Match the existing inspector swatches, ordered by resistor color code.
+constexpr uint32_t wireDigits[] = {
+    rgba(40, 40, 40), rgba(135, 80, 35), rgba(220, 50, 50), rgba(245, 140, 30), rgba(240, 200, 40),
+    rgba(40, 170, 80), rgba(65, 140, 225), rgba(140, 70, 190), rgba(150, 150, 150), rgba(240, 240, 240)
+};
+
+void simplifyRuns(std::vector<Vec2>& pts) {
+    // Remove zero-length legs and redundant collinear points, keeping both ends.
+    size_t n = 0;
+    for (Vec2 p : pts) {
+        if (n && p == pts[n - 1]) continue;
+        if (n >= 2) {
+            Vec2 a = pts[n - 1] - pts[n - 2], b = p - pts[n - 1];
+            if (cross(a, b) == 0 && dot(a, b) > 0) --n;
+        }
+        pts[n++] = p;
+    }
+    if (n >= 2) pts.resize(n);
+}
+}  // namespace
+
+uint32_t App::newWireColor(const Wire& wire) const {
+    uint32_t fallback = wireColorMem[wire.view];
+    if (wire.view != BB || !autoWireColor) return fallback;
+    bool ground = false, supply = false;
+    for (const auto& end : wire.ends) {
+        const PartInst* p = end.attached() ? doc.part(end.part) : nullptr;
+        if (!p || !p->def || end.pin >= (int)p->def->pins.size()) continue;
+        const auto& pin = p->def->pins[(size_t)end.pin];
+        if (p->def->isBreadboard) {
+            // Only the explicitly marked rails. SYB-500 u/l contacts have no polarity.
+            auto rail = pin.id.substr(0, 2);
+            ground |= rail == "tn" || rail == "bn";
+            supply |= rail == "tp" || rail == "bp";
+            continue;
+        }
+        const std::string name = p->def->netProp.empty() ? pin.name : p->prop(p->def->netProp);
+        ground |= pin.id == "minus" || name == "−" || name == "-" || name == "GND" || name == "VSS" ||
+                  name == "0V" || name == "AGND" || name == "DGND" || name == "GROUND";
+        supply |= pin.id == "plus" || name == "+" || name == "VCC" || name == "VDD" || name == "5V" ||
+                  name == "3V3" || name == "3.3V" || name == "VIN" || name == "VBAT" || name == "VBUS" ||
+                  name == "+5V" || name == "+3V3" || name == "+3.3V";
+    }
+    return ground == supply ? fallback : wireDigits[ground ? 0 : 2];
+}
+
+void App::toggleClickRouting() {
+    if (readOnly || drag != DRAG_NONE) return;
+    route = {};
+    clickRouting = !clickRouting;
+    if (clickRouting) setTool(TOOL_SELECT);
+}
+
+void App::routeColorKey(int digit) {
+    if (route.active()) {
+        route.wire.color = wireDigits[digit];
+        route.manualColor = true;  // only remember the new color if the wire is committed
+        return;
+    }
+    std::set<int> ids;
+    for (int id : selWires) {
+        const Wire* w = doc.wire(id);
+        if (w && w->view == BB) ids.insert(id);
+    }
+    if (!ids.empty()) setWireColor(BB, ids, wireDigits[digit]);
+}
+
+void App::routeInput(bool overCanvas) {
+    hover = {};
+    auto& w = route.wire;
+    if (readOnly || doc.revision != route.revision || w.view != view || !wireShown(w) ||
+        in.rightPressed || (in.pressed && !overCanvas) || in.pinching || ui.blocking() || ui.editingText()) {
+        route = {};
+        return;
+    }
+    if (!overCanvas) return;
+    Vec2 target = toWorld(in.mouse);
+    if (snapToGrid) target = snapv(target, gridSize(view) / 2);
+    w.ends[1] = {};
+    int part, pin;
+    if (pinAt(in.mouse, part, pin, -1, -1, 12.f)) {
+        hover.kind = Hit::PIN;
+        hover.part = part;
+        hover.pin = pin;
+        w.ends[1] = {part, pin};
+        target = doc.part(part)->pinPos(pin, view);
+    }
+
+    w.pts.resize(route.fixed.back());
+    const Vec2 last = w.pts.back();
+    if (last.x != target.x && last.y != target.y) {
+        // Turn at the previous click. With no previous leg, take the longer axis first.
+        bool horizontal = w.pts.size() > 1 ? last.x == w.pts[w.pts.size() - 2].x
+                                         : std::fabs(last.x - target.x) >= std::fabs(last.y - target.y);
+        w.pts.push_back(horizontal ? Vec2(target.x, last.y) : Vec2(last.x, target.y));
+    }
+    if (last != target) w.pts.push_back(target);
+    if (!route.manualColor) w.color = newWireColor(w);
+
+    bool enter = in.key(SDLK_RETURN) || in.key(SDLK_KP_ENTER);
+    if (!in.pressed && !enter) return;
+    if (part == w.ends[0].part && pin == w.ends[0].pin) {
+        route = {};
+        return;
+    }
+    if (!w.ends[1].attached() && !enter && !in.doubleClick) {
+        if (last != target) route.fixed.push_back(w.pts.size());
+        return;
+    }
+    if (w.pts.size() >= 2 && w.pts.front() != w.pts.back()) {
+        simplifyRuns(w.pts);
+        checkpoint();
+        w.id = doc.newId();
+        if (supportsFreehand(w.view)) {
+            markWireAttached(doc, w, 0);
+            if (w.ends[1].attached()) markWireAttached(doc, w, 1);
+        }
+        clearSelection();
+        selWires.insert(w.id);
+        if (route.manualColor) {
+            autoWireColor = false;
+            wireColorMem[BB] = w.color;
+            saveWirePrefs(BB);
+        }
+        doc.wires.push_back(std::move(w));
+        changed();
+    }
+    route = {};
+}
+
 void App::startDrag() {
     if (readOnly) { drag = DRAG_PAN; return; }  // viewers can only pan
     Vec2 w = toWorld(in.mouse);
@@ -483,7 +617,7 @@ void App::startDrag() {
             markWireAttached(doc, wr, 0);
             wr.layer = activeLayer;
             wr.width = doc.rules.traceWidth;
-            wr.color = wireColorMem[view];  // the last colour the user picked
+            wr.color = newWireColor(wr);
             doc.wires.push_back(wr);
             dragWire = wr.id;
             dragWireEnd = 1;
@@ -509,11 +643,27 @@ void App::startDrag() {
             drag = DRAG_WIRE_BEND;
             break;
         case Hit::WIRE_SEG: {
-            // Dragging a segment moves the whole wire: inserting a bend point here made
-            // a plain click on a wire change its shape. Bends are added with the middle
-            // button (or a double-click) instead.
             Wire* wr = doc.wire(pressHit.wire);
             if (!wr) { drag = DRAG_NONE; return; }
+            // Slide a single straight run only in click mode. Add short legs
+            // at the ends so neither a pin nor a junction is torn loose.
+            if (!wr->freehand && clickRouting && !in.shift() && (selWires.size() <= 1 || !selWires.count(wr->id))) {
+                size_t i = (size_t)pressHit.index;
+                slideA = wr->pts[i];
+                slideB = wr->pts[i + 1];
+                if ((slideA.x == slideB.x) != (slideA.y == slideB.y)) {
+                    beginEdit();
+                    if (i + 2 == wr->pts.size()) wr->pts.push_back(slideB);
+                    if (i == 0) { wr->pts.insert(wr->pts.begin(), slideA); ++i; }
+                    dragWire = wr->id;
+                    dragBend = (int)i;
+                    drag = DRAG_WIRE_SEG;
+                    clearSelection();
+                    selWires.insert(wr->id);
+                    break;
+                }
+            }
+            // Default mode and multi-selection still move the whole wire.
             if (!selWires.count(wr->id)) {
                 if (in.shift()) {
                     selWires.insert(wr->id);
@@ -638,6 +788,19 @@ void App::finishPointer() {
                 selWires.clear(); selNotes.clear(); selAnnos.clear();
                 break;
             }
+            if (clickRouting && !add && !netPickMode && h.kind == Hit::PIN && !in.doubleClick) {
+                route = {};
+                auto& wire = route.wire;
+                wire.view = view;
+                wire.layer = activeLayer;
+                if (!wireShown(wire)) break;
+                wire.width = traceWidthMem[PCB] > 0 ? traceWidthMem[PCB] : doc.rules.traceWidth;
+                wire.ends[0] = {h.part, h.pin};
+                wire.pts.push_back(doc.part(h.part)->pinPos(h.pin, view));
+                route.fixed.push_back(1);
+                route.revision = doc.revision;
+                break;
+            }
             if (h.kind == Hit::PART || h.kind == Hit::PIN) {
                 if (add) { if (!selParts.erase(h.part)) selParts.insert(h.part); }
                 else { selParts = {h.part}; selWires.clear(); selNotes.clear(); selAnnos.clear(); }
@@ -679,6 +842,7 @@ void App::finishPointer() {
                 wr.ends[0] = {h.rat.pa.part, h.rat.pa.pin};
                 wr.ends[1] = {h.rat.pb.part, h.rat.pb.pin};
                 initializeWireStyle(doc, wr);
+                wr.color = newWireColor(wr);
                 wr.layer = activeLayer;
                 wr.width = doc.rules.traceWidth;
                 doc.wires.push_back(wr);
@@ -700,6 +864,7 @@ void App::finishPointer() {
                     markWireAttached(doc, *wr, dragWireEnd);
                 }
                 wireStroke.clear();
+                if (drag == DRAG_WIRE_NEW) wr->color = newWireColor(*wr);
                 doc.syncWireEnds();
                 float l = 0;
                 for (size_t i = 0; i + 1 < wr->pts.size(); i++) l += dist(wr->pts[i], wr->pts[i + 1]);
@@ -710,6 +875,9 @@ void App::finishPointer() {
             endEdit();
             break;
         }
+        case DRAG_WIRE_SEG:
+            if (Wire* wr = doc.wire(dragWire)) simplifyRuns(wr->pts);
+            [[fallthrough]];
         case DRAG_WIRE_BEND:
             if (Wire* wr = doc.wire(dragWire)) wr->tidy = false;  // laid out by hand now
             changed();
@@ -768,6 +936,7 @@ void App::canvasInput() {
     float s = ui.s;
     bool drawerOpen = compact && (drawerParts || drawerInspector || drawerLayers || drawerAI || drawerNets);
     bool overCanvas = rCanvas.contains(m) && !ui.overBlocking(m) && !(drawerOpen && rRight.contains(m)) &&
+                      !(specBadge.w > 0 && specBadge.contains(m)) &&
                       !(simOn && simNotesRect.contains(m)) &&                    // the overlay's notes toggle
                       !(selBarRect.h > 0 && selBarRect.contains(m));             // the selection action bar
     if (compact && !drawerOpen && !embedMode &&
@@ -793,6 +962,12 @@ void App::canvasInput() {
     if (overCanvas && !ui.blocking() && (in.wheelX != 0 || in.wheelY != 0)) {
         if (in.cmd() || !in.wheelPrecise) zoomAt(std::pow(1.18f, in.wheelY), m);
         else c.pan += quarterTurn({-in.wheelX,in.wheelY},-c.turns)*22*s;
+    }
+    if (tool != TOOL_SELECT) clickRouting = false;
+    if (!clickRouting) route = {};
+    if (route.active()) {
+        routeInput(overCanvas);
+        return;
     }
     // Middle button: by default a bend point on a wire segment, no bend on a bend
     // point, otherwise pan. Settings ▸ Mouse can replace that with a single role.
@@ -1057,6 +1232,17 @@ void App::canvasInput() {
                 changed();
                 break;
             }
+            case DRAG_WIRE_SEG: {
+                Wire* wr = doc.wire(dragWire);
+                if (!wr || dragBend < 0 || dragBend + 1 >= (int)wr->pts.size()) break;
+                Vec2 d = w - pressWorld;
+                if (snapToGrid) d = snapv(slideA + d, gridSize(view) / 2) - slideA;
+                Vec2 offset = slideA.y == slideB.y ? Vec2(0, d.y) : Vec2(d.x, 0);
+                wr->pts[(size_t)dragBend] = slideA + offset;
+                wr->pts[(size_t)dragBend + 1] = slideB + offset;
+                changed();
+                break;
+            }
             case DRAG_WIRE_BEND: {
                 Wire* wr = doc.wire(dragWire);
                 if (wr && dragBend >= 0 && dragBend < (int)wr->pts.size())
@@ -1203,6 +1389,7 @@ std::vector<MenuItem> App::contextMenu(const Hit& h) {
             if (const Wire* wt = doc.wire(wid)) {
                 uint32_t c = wt->color;
                 m.push_back(item(tr("ctx.wire_color_use"), [this, c]() {
+                    if (view == BB) autoWireColor = false;
                     wireColorMem[view] = c;
                     saveWirePrefs(view);
                     changed();  // repaint nothing, but the tool button colour may change
@@ -1840,6 +2027,29 @@ void App::drawCanvas(int v, const Camera& c, Rect vp, bool exporting) {
                 if (d.radius <= 0) continue;
                 g.strokeCircle(S(d.pos), std::max(10 * s, d.radius * z), 3 * s, rgba(255, 60, 60));
                 g.fillCircle(S(d.pos), std::max(10 * s, d.radius * z), rgba(255, 60, 60, 50));
+            }
+        }
+        if (clickRouting && !readOnly && tool == TOOL_SELECT) {
+            if (route.active() && route.wire.pts.size() > 1) drawWire(route.wire);
+            std::string hint = tr(!route.active() ? "route.ready" : in.touch ? "route.touch" : "route.draft");
+            float px = 12 * s;
+            float available = std::max(0.f, vp.w - 40 * s);
+            hint = g.ellipsize(hint, px, available);
+            const float hintWidth = g.textWidth(hint, px);
+            const auto colors = view == BB && !in.touch ? tr("route.colors") : std::string();
+            const float extra = g.textWidth(colors, px) + 20 * s;
+            const bool showColors = !colors.empty() && hintWidth + extra <= available;
+            float width = hintWidth + 24 * s + (showColors ? extra : 0);
+            const bool hasBar = !selParts.empty() || !selWires.empty() || !selNotes.empty() || !selAnnos.empty() ||
+                                !selPins.empty() || selectionModifierMode() != 0;
+            Rect pill(vp.center().x - width / 2, vp.b() - (hasBar ? 84 : 42) * s, width, 28 * s);
+            g.fillRoundRect(pill, 14 * s, rgba(40, 40, 46, 225));
+            float start = pill.x + 12 * s, middle = pill.center().y;
+            g.text({start, middle}, hint, px, rgba(255, 255, 255));
+            if (showColors) {
+                float divider = start + hintWidth + 10 * s;
+                g.line({divider, middle - 7 * s}, {divider, middle + 7 * s}, s, rgba(255, 255, 255, 120));
+                g.text({divider + 10 * s, middle}, colors, px, rgba(255, 255, 255));
             }
         }
         // hovered pin / wire target

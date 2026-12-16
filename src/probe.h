@@ -4,10 +4,9 @@
 // `simulate` snapshot cannot: min/max/mean, frequency, duty cycle and a small
 // waveform sparkline per watched signal.
 //
-// Ported from upstream designElectronics (src/probe.h, MIT, © Nesara Hippla):
-// the living-spec half of that feature (Document::specs, checkSpecs, stressSpecs)
-// is not ported yet, so this header carries probes only.
+// Ported from upstream designElectronics (src/probe.h, MIT, © Nesara Hippla).
 #pragma once
+#include <functional>
 #include <set>
 #include <string>
 #include <vector>
@@ -23,9 +22,11 @@ struct Trace {
     double duty = 0;             // fraction of time above the midpoint
     int cycles = 0;
     std::string wave;            // sparkline, e.g. "▁▁██▁▁██"
+    std::string error;           // missing or non-finite reading
 };
 
 struct ProbeRun {
+    bool solveFailed = false;
     std::vector<Trace> traces;
     std::vector<std::string> damaged, warnings;
 };
@@ -43,10 +44,33 @@ struct SpecResult {
     std::string measured;     // "1.98 Hz", "0–8.9 V", "overloaded: LED1"
     std::string wave;         // sparkline of the same run
     std::vector<float> shape; // ~48 points 0–1, for drawing the waveform
-    double value = 0;         // the number the check compares (Hz, fraction, volts …)
+    double value = 0;         // the number the check compares (Hz, percent, volts …)
+    double minimum = 0;       // range checks also compare the minimum of the trace
     std::string unit;         // of `value`: " Hz", "%", " V", ""
 };
 std::string specDescribe(const Spec& s);  // "LED1 blinks at 1.5–2.5 Hz"
 // Check every spec of the design with one simulation run.
 std::vector<SpecResult> checkSpecs(const Document& doc, const Connectivity& c);
 std::string fmtValue(double v, const std::string& unit);  // "2.13 Hz"
+
+// Grouped tolerance sweep. Each part keeps its own tolerance magnitude, but
+// components in the same group move together. Includes the nominal case.
+struct StressResult {
+    std::string axes, note;
+    int corners = 0, total = 0;
+    std::vector<SpecResult> nominal;
+    struct Per {
+        bool holds = false;  // true only if every requested measurement passed
+        bool error = false;
+        int samples = 0;
+        double lo = 0, hi = 0;
+        std::string unit;
+        std::string failsAt, failMeasured;  // first measured failure
+        std::string errorAt, errorMessage;  // first inconclusive measurement
+    };
+    std::vector<Per> specs;
+};
+// Execute one case per call. Returns true when finished. Keep doc unchanged
+// and both arguments alive until the caller completes or discards the scan.
+std::function<bool()> makeStressScan(const Document& doc, StressResult& result);
+StressResult stressSpecs(const Document& doc);

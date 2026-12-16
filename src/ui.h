@@ -165,6 +165,7 @@ public:
     float beginScroll(const std::string& id, Rect r, float contentH);
     void endScroll();
     void scrollTo(const std::string& id, float y) { scrollY_[hashId(id)] = y; }  // clamped on the next beginScroll
+    float scrollPos(const std::string& id) { return scrollY_[hashId(id)]; }
     bool scrollDragging() const { return scrollDrag_; }
 
     // overlays

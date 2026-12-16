@@ -6,7 +6,9 @@ Run against a native binary built from the same checkout:
 # Black-box protocol/schema contract (stdio, isolated data dirs, no network).
 python3 -B tests/mcp_contract/contract.py build/ProtoVirtuo
 python3 -B tests/mcp_contract/discovery.py build/ProtoVirtuo
-ctest --test-dir build -R '^pv_mcp_bench_e2e$' --no-tests=error --output-on-failure
+
+# All native end-to-end scenarios, including loopback transport on Python 3.10+.
+ctest --test-dir build -L e2e --no-tests=error --output-on-failure
 xvfb-run -a -s '-screen 0 1440x960x24 -dpi 96 -nolisten tcp' python3 -B tests/mcp_contract/bench.py build/ProtoVirtuo --live
 
 # Normal GUI, separate X11 display, live tool calls and real Ctrl+Z.
@@ -17,6 +19,10 @@ xvfb-run -a -s '-screen 0 1440x960x24 -dpi 96 -nolisten tcp' python3 -B tests/mc
 # session-hook runner; it opens no SDL window and no socket).
 python3 -B tests/mcp_contract/run.py build
 ```
+
+`pv_mcp_vep` builds a project with both virtual parts, reads the drill and copper files from the exported Gerber ZIP, then checks the BOM and netlist after reopening the project. It tests how the same circuit behaves with and without a driver. `pv_vep_transport` runs the SDK and gateway against real solver processes. Use `-L e2e -LE loopback` for the offline subset.
+
+`pv_mcp_contract` reopens a board with a hand-placed bend. It reads the saved paths before and after opting in to reroute manual wires. The command service test checks the internal hooks, revision counters and connectivity partitions.
 
 `pv_mcp_bench_e2e` drives the native executable through stdio. It checks default wire styles, a loaded supply in CV and CC, ripple and reverse drive, then rewires the same project, saves and reopens it, and measures two scope channels, triggering and arbitrary waveforms. The electrical suite retains solver timing, protection latches and invalid input tests. The optional `--live` run also checks a real GUI clock and frozen samples through the same isolated attachment fixture as `live_parity.py`.
 

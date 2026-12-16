@@ -19,8 +19,7 @@ redo after an intervening edit.
 
 The suite also proves the T14A contract regression: the frozen twenty-three tools
 keep their names, order, descriptors and successful payload shapes, and the T14A
-oracle still passes once its name list is extended by exactly these new tools
-(the pending owner update is documented in README.md).
+oracle also checks the tools added since T14A.
 
 Usage:
     python3 tests/mcp_resource_cases/cases.py <path-to-designElectronics>
@@ -45,8 +44,9 @@ LEGACY_TOOLS = [
     "run_drc", "export",
 ]
 
-# The T14B surface, in the order the ToolSpec table appends it.
+# The extended native tool surface, in the order the ToolSpec table appends it.
 NEW_TOOLS = [
+    "measure", "look", "add_spec", "remove_spec", "check_specs", "tidy_wires",
     "library_list", "library_get", "library_validate", "library_plan_import",
     "library_commit_import", "library_export", "library_remove",
     "get_library_settings", "set_library_settings",
@@ -55,11 +55,12 @@ NEW_TOOLS = [
     "assembly_bundle_capture", "assembly_bundle_insert",
     "undo_transaction", "redo_transaction", "analyze_placement",
     "get_wire", "set_wire_style",
-    "bench_status", "set_project_mode", "attach_probe", "control_scope", "read_scope",
+    "bench_status", "set_project_mode", "attach_probe", "control_scope", "read_scope", "vep",
 ]
 
 # Tools that only look: their readOnlyHint must be true and they never write.
 NEW_READ_ONLY = {
+    "measure", "look", "check_specs",
     "library_list", "library_get", "library_validate", "library_plan_import",
     "get_library_settings", "catalog_bundle_build", "catalog_bundle_analyze",
     "catalog_bundle_uninstall_plan", "assembly_bundle_capture", "analyze_placement",
@@ -975,29 +976,10 @@ def scenario_t14a_regression(deck):
     if not contract.is_file():
         check(False, f"missing the T14A contract oracle at {contract}")
         return
-    unpatched = subprocess.run([sys.executable, "-B", str(contract), deck.executable],
-                               capture_output=True, text=True, timeout=300)
-    legacy_failures = [line for line in unpatched.stdout.splitlines() if line.startswith("FAIL:")]
-    check(bool(legacy_failures), "the frozen-name oracle does notice the appended tools")
-    for line in legacy_failures:
-        check("tool names/order changed" in line or "readOnlyHint" in line or
-              "contract assertion(s) failed" in line,
-              f"the T14A oracle fails on something other than the sanctioned append: {line}")
-    patched = deck.workspace / "contract_extended.py"
-    source = contract.read_text()
-    source = source.replace('    "run_drc", "export",\n]',
-                            '    "run_drc", "export",\n' + "".join(f'    "{name}",\n' for name in NEW_TOOLS) + "]",
-                            1)
-    source = source.replace("READ_ONLY = {",
-                            "READ_ONLY = {\n" + "".join(f'    "{name}",\n' for name in sorted(NEW_READ_ONLY)), 1)
-    patched.write_text(source)
-    extended = subprocess.run([sys.executable, "-B", str(patched), deck.executable],
-                              capture_output=True, text=True, timeout=300)
-    check(extended.returncode == 0,
-          f"the extended T14A contract passes: {extended.stdout[-3000:]}{extended.stderr[-2000:]}")
-    check("PASS:" in extended.stdout, "the extended T14A contract reports PASS")
-    print(f"    T14A oracle: {len(legacy_failures)} sanctioned name/read-only differences, "
-          f"extended run PASS")
+    result = subprocess.run([sys.executable, "-B", str(contract), deck.executable],
+                            capture_output=True, text=True, timeout=300)
+    check(result.returncode == 0 and "PASS:" in result.stdout,
+          f"the T14A contract passes: {result.stdout[-3000:]}{result.stderr[-2000:]}")
 
 
 # ---------------------------------------------------------------------------

@@ -395,14 +395,26 @@ Simulator::Acquisition Simulator::acquisition(int id) const {
 }
 void Simulator::serialInput(int partId, const std::string& text) { impl_->pendingSerialIn[partId] += text; }
 
-SimResult Simulator::step(const Document& doc, const Connectivity& conn, const std::set<int>& pressed, double seconds, bool live) {
+SimResult Simulator::step(const Document& doc, const Connectivity& conn, const std::set<int>& pressed, double seconds, bool live,
+                          const pv::vep::Window& ports) {
     SimResult res;
     res.ran = true;
     int nets = conn.numNets();
     res.netVoltage.assign((size_t)nets, 0);
+    res.measuredNets.resize((size_t)nets);
 
     std::vector<const PartInst*> parts;
-    for (auto& p : doc.parts) if (p.def && !p.def->sim.empty()) parts.push_back(&p);
+    using pv::vep::Mode;
+    std::set<int> coupled;
+    for (const auto& p : doc.parts) {
+        if (!p.def || p.def->sim.empty()) continue;
+        if (p.virtualElectrical()) {
+            auto entry = ports.find(p.id);
+            if (entry == ports.end()) continue;  // offline, even for node counting
+            if (entry->second.mode != Mode::Observe) coupled.insert(p.id);
+        }
+        parts.push_back(&p);
+    }
 
     // ---- electrical islands and per-island references (T09) ----
     //
@@ -415,7 +427,7 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
     // which is the contract's "one common step schedule and per-island reference
     // constraints": no element bridges two islands, so no current can flow
     // between them.
-    pv::ElectricalIslandPlan islands = pv::planElectricalIslands(doc, conn);
+    pv::ElectricalIslandPlan islands = pv::planElectricalIslands(doc, conn, coupled);
     std::set<int> refNets = islands.referenceNets;
     int gnd = islands.primaryReference;  // kept for gndNet / return-path compatibility
     if (islands.islands.empty()) {
@@ -438,12 +450,31 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
     }
 
     // ---- nodes: nets touched by ≥2 simulated pins (others float harmlessly) ----
-    std::map<int, int> pinsPerNet;
+    std::map<int, int> pinsPerNet, observers;
     for (auto* p : parts)
-        for (size_t i = 0; i < p->def->pins.size(); i++) pinsPerNet[conn.netOf(p->id, (int)i)]++;
+        for (size_t i = 0; i < p->def->pins.size(); i++) {
+            const int net = conn.netOf(p->id, (int)i);
+            ++pinsPerNet[net];
+            if (p->virtualElectrical() && !coupled.count(p->id)) ++observers[net];
+        }
     std::unordered_map<int, int> nodeOf;
     for (auto& kv : pinsPerNet)
         if (kv.first >= 0 && !refNets.count(kv.first) && kv.second >= 2) { int id = (int)nodeOf.size(); nodeOf[kv.first] = id; }
+    // A 1 nS numerical shunt is itself a 1 GΩ load. Keep the existing
+    // stabilizer on pre-existing nodes outside actively coupled islands.
+    std::vector<double> shunt(nodeOf.size(), 1e-9);
+    for (auto [net, count] : observers) {
+        auto node = nodeOf.find(net);
+        if (node != nodeOf.end() && pinsPerNet[net] - count == 1) shunt[node->second] = 1e-16;
+    }
+    for (int id : coupled) {
+        auto it = islands.partIsland.find(id);
+        if (it == islands.partIsland.end()) continue;
+        for (int net : islands.islands[it->second].nets) {
+            auto node = nodeOf.find(net);
+            if (node != nodeOf.end()) shunt[node->second] = 1e-16;
+        }
+    }
     const int FLOAT = -2;
     auto nodeOfPin = [&](const PartInst& p, int pin) -> int {
         if (pin < 0 || pin >= (int)p.def->pins.size()) return FLOAT;
@@ -462,6 +493,36 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
         const pv::DefinitionRef ref = p->definition ? p->definition->ref() : pv::DefinitionRef{};
         electricalCache.resolve(ref, *p->def, p->props, ir, report, false);
         electrical[p->id] = std::move(ir);
+    }
+    // Resolve pin roles once, before updating any clocked state. An imported
+    // definition may store the same electrical roles in a different order.
+    struct PortNodes { int first, second, ref; };
+    std::map<int, PortNodes> portNodes;
+    for (const auto& [id, port] : ports) {
+        const auto* p = doc.part(id);
+        const bool pair = port.mode == Mode::TwoPort;
+        int island = -1;
+        auto contact = [&](const char* role) {
+            const int pin = electrical.at(id).pinIndex(role);
+            if (pin < 0) return FLOAT;
+            const int net = conn.netOf(id, pin);
+            auto owner = islands.netIsland.find(net);
+            if (owner == islands.netIsland.end() || pinsPerNet[net] < 2 || observers[net] == pinsPerNet[net])
+                return FLOAT;
+            if (island < 0) island = owner->second;
+            return island == owner->second ? nodeOfPin(*p, pin) : FLOAT;
+        };
+        if (p && p->virtualElectrical() && pair == (p->def->sim == "vep_twoport") && electrical.at(id).valid) {
+            PortNodes nodes{contact(pair ? "plus1" : "plus"), pair ? contact("plus2") : -1,
+                            contact(pair ? "com" : "minus")};
+            if (nodes.first != FLOAT && nodes.second != FLOAT && nodes.ref != FLOAT) {
+                portNodes.emplace(id, nodes);
+                continue;
+            }
+        }
+        res.solveFailed = true;
+        res.message = "VEP: invalid, floating or unrelated reference at part " + std::to_string(id);
+        return res;
     }
     // Nets a part model stamps against its own island reference (used by the
     // per-part current replay: KCL holds per island, not per document).
@@ -668,14 +729,14 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
     const bool shortedBattery = n == 0 && std::any_of(parts.begin(), parts.end(), [&](const PartInst* p) {
         return p->def->sim == "battery" && Nid(*p, "plus") == -1 && Nid(*p, "minus") == -1;
     });
-    if (n == 0 && !anyCode && supplies.empty() && !shortedBattery) {
+    if (n == 0 && !anyCode && supplies.empty() && !shortedBattery && ports.empty()) {
         res.message = parts.empty() ? "Nothing to simulate yet — add a battery or a board and some parts." : "Simulating (nothing is connected yet)";
         time += seconds;
         return res;
     }
 
     auto& ST = impl_->st;
-    bool dynamic = false;
+    bool dynamic = !ports.empty();  // a static VEP window may be shorter than 1 ms
 
     // ---- programs on boards: compile when the code changes ----
     auto& programs = impl_->programs;
@@ -771,7 +832,7 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
             int iter;
             for (iter = 0; iter < 60; iter++) {
                 S.init(n);
-                for (int i = 0; i < n; i++) S.cond(i, -1, 1e-9);
+                for (int i = 0; i < n; i++) S.cond(i, -1, shunt[i]);
                 anySource = false;
                 // -------------------- STAMP --------------------
                 for (auto* pp : parts) {
@@ -782,7 +843,19 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                     const pv::ElectricalModelIR& EM = electrical[p.id];
                     auto& ps = ST[p.id];
                     S.owner = p.id;  // every stamp of this model belongs to this part
-                    if (m == "resistor") S.cond(Nid(p, "pin0"), Nid(p, "pin1"), 1 / EM.value("resistance", 220));
+                    if (p.virtualElectrical()) {
+                        const auto& port = ports.at(p.id);
+                        const auto [hi, lo, ref] = portNodes.at(p.id);
+                        if (port.mode == Mode::TwoPort) {
+                            S.cond(hi, ref, port.y[0]);
+                            S.vccs(hi, ref, lo, ref, port.y[1], 0);
+                            S.vccs(lo, ref, hi, ref, port.y[2], 0);
+                            S.cond(lo, ref, port.y[3]);
+                        } else if (port.mode != Mode::Observe) {
+                            S.vsrc(ref, hi, port.voltage, port.resistance);
+                            anySource = true;
+                        }
+                    } else if (m == "resistor") S.cond(Nid(p, "pin0"), Nid(p, "pin1"), 1 / EM.value("resistance", 220));
                     else if (m == "potentiometer") {
                         double r = EM.value("resistance", 10000);
                         double w = std::clamp(EM.value("wiper", 50) / 100.0, 0.0, 1.0);
@@ -1425,6 +1498,7 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                 }
             }
             finalIters = iter;
+            if (!ports.empty() && iter == 60) solveFailed = true;
             if (solveFailed) break;
 
             // -------------------- clocked (edge) updates --------------------
@@ -1648,8 +1722,33 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
     time += dt * steps;
 
     if (solveFailed) {
+        res.solveFailed = true;
         res.message = tr("sim.no_solution");
         return res;
+    }
+
+    // Measure each branch before the net-current replay combines pins. A
+    // shorted source, for instance, can have v=0 and a non-zero branch current.
+    for (const auto& [id, port] : ports) {
+        const auto [hi, lo, ref] = portNodes.at(id);
+        pv::vep::Reading r;
+        r.v = V(hi) - V(ref);
+        if (port.mode == Mode::TwoPort) {
+            r.v2 = V(lo) - V(ref);
+            r.i = port.y[0] * r.v + port.y[1] * r.v2;
+            r.i2 = port.y[2] * r.v + port.y[3] * r.v2;
+        } else if (port.mode != Mode::Observe) {
+            r.i = (r.v - port.voltage) / port.resistance;
+            if (port.mode == Mode::Line) r.outgoing = 2 * r.v - port.voltage;
+        }
+        if (!std::isfinite(r.v) || !std::isfinite(r.i) || !std::isfinite(r.v2) ||
+            !std::isfinite(r.i2) || !std::isfinite(r.outgoing)) {
+            res.ports.clear();
+            res.solveFailed = true;
+            res.message = "VEP: non-finite result at part " + std::to_string(id);
+            return res;
+        }
+        res.ports.emplace(id, r);
     }
 
     // ---- per-part currents (used by the return-path analysis) ----
@@ -1698,7 +1797,12 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
         res.currentsValid = true;
     }
     res.message = !anySource ? tr("sim.no_power") : (finalIters >= 59 ? tr("sim.unstable") : tr("sim.simulating"));
-    for (auto& kv : nodeOf) res.netVoltage[(size_t)kv.first] = x[(size_t)kv.second];
+    for (const auto& kv : nodeOf) {
+        res.netVoltage[(size_t)kv.first] = x[(size_t)kv.second];
+        res.measuredNets[(size_t)kv.first] = true;
+    }
+    for (int net : refNets)
+        if (net >= 0 && net < nets && pinsPerNet[net] >= 2) res.measuredNets[(size_t)net] = true;
     impl_->lastNetV.clear();
     for (auto& kv : nodeOf) impl_->lastNetV[kv.first] = x[(size_t)kv.second];
     res.time = time;

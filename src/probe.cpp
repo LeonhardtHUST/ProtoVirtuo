@@ -1,9 +1,6 @@
 // ProtoVirtuo — probes (signals over time). See probe.h.
 //
-// Ported from upstream designElectronics src/probe.cpp (MIT, © Nesara Hippla),
-// trimmed to the probe path: the living-spec/stress half needs Document::specs
-// and the per-part reading vocabulary (simQuantities), which this fork does not
-// carry yet.
+// Ported from upstream designElectronics src/probe.cpp (MIT, © Nesara Hippla).
 #include "probe.h"
 
 #include <algorithm>
@@ -12,7 +9,9 @@
 #include <cstdio>
 #include <map>
 
+#include "bench.h"
 #include "partlib.h"
+#include "resources/electrical_model.h"
 #include "tools.h"
 
 namespace {
@@ -64,8 +63,21 @@ bool resolve(const Document& doc, const Connectivity& c, const std::string& ref,
         if (t.net < 0) { if (err) *err = ref + " isn't connected to anything"; return false; }
         return true;
     }
-    if (const PartInst* p = partByLabel(doc, ref)) { t.part = p->id; return true; }
-    for (int n = 0; n < c.numNets(); n++) if (c.netName(n) == ref) { t.net = n; return true; }
+    if (const PartInst* p = partByLabel(doc, ref)) {
+        // An off LED or relay legitimately has no entry in the sparse result.
+        // A bare reference to a resistor, for example, has no such reading.
+        const std::string model = p->def ? p->def->sim : "";
+        if (model == "led" || model == "seg7" || model == "rgbled") t.unit = "brightness";
+        else if (model == "motor" || model == "buzzer" || model == "relay") t.unit = "activity";
+        else {
+            if (err) *err = ref + " has no brightness/activity reading; select a pin or a net for voltage";
+            return false;
+        }
+        t.part = p->id;
+        return true;
+    }
+    t.net = c.netByName(ref);
+    if (t.net >= 0) return true;
     if (err) *err = "unknown signal '" + ref + "': use a part label (\"LED1\"), a pin (\"U1.OUT\") or a net name";
     return false;
 }
@@ -134,7 +146,7 @@ ProbeRun probe(const Document& doc, const Connectivity& c, const std::vector<std
     for (size_t i = 0; i < refs.size(); i++) {
         Trace t;
         t.ref = refs[i];
-        resolve(doc, c, refs[i], targets[i], nullptr);
+        resolve(doc, c, refs[i], targets[i], &t.error);
         t.unit = targets[i].net >= 0 ? "V" : targets[i].unit;
         run.traces.push_back(t);
     }
@@ -144,10 +156,16 @@ ProbeRun probe(const Document& doc, const Connectivity& c, const std::vector<std
     settle = std::clamp(settle, 0.0, 10.0);
     std::set<int> damaged;
     std::set<std::string> warnings;
-    for (double tt = 0; tt < settle - 1e-9; tt += 0.02) sim.step(doc, c, pressed, std::min(0.02, settle - tt));
+    for (double tt = 0; tt < settle - 1e-9; tt += 0.02) {
+        if (sim.step(doc, c, pressed, std::min(0.02, settle - tt)).solveFailed) {
+            run.solveFailed = true;
+            break;
+        }
+    }
     int n = (int)std::lround(seconds / dt);
-    for (int k = 0; k < n; k++) {
+    for (int k = 0; k < n && !run.solveFailed; k++) {
         SimResult r = sim.step(doc, c, pressed, dt);
+        if (r.solveFailed) { run.solveFailed = true; break; }
         for (int id : r.damaged) damaged.insert(id);
         for (auto& w : r.warnings) warnings.insert(w);
         for (size_t i = 0; i < targets.size(); i++) {
@@ -165,6 +183,11 @@ ProbeRun probe(const Document& doc, const Connectivity& c, const std::vector<std
                     v = m;
                     if (t.unit.empty()) t.unit = "brightness";
                 }
+            }
+            if ((g.net >= 0 && (g.net >= (int)r.measuredNets.size() || !r.measuredNets[(size_t)g.net])) ||
+                !std::isfinite(v)) {
+                t.error = t.ref + ": missing or non-finite signal";
+                v = 0;
             }
             t.v.push_back(v);
         }
@@ -222,6 +245,11 @@ std::vector<SpecResult> checkSpecs(const Document& doc, const Connectivity& c) {
         const Spec& s = doc.specs[i];
         SpecResult& r = out[i];
         if (r.error) continue;
+        if (run.solveFailed) {
+            r.error = true;
+            r.measured = "simulation failed";
+            continue;
+        }
         auto inRange = [&](double v) { return v >= s.lo - 1e-9 && (s.hi <= 0 || v <= s.hi + 1e-9); };
         if (s.check == "no_damage") {
             r.pass = run.damaged.empty();
@@ -230,6 +258,11 @@ std::vector<SpecResult> checkSpecs(const Document& doc, const Connectivity& c) {
             continue;
         }
         const Trace& t = run.traces[index[s.signal]];
+        if (!t.error.empty()) {
+            r.error = true;
+            r.measured = t.error;
+            continue;
+        }
         std::string unitStr = t.unit == "V"               ? " V"
                               : (t.unit.empty() || t.unit == "brightness" || t.unit == "activity") ? ""
                               : (t.unit == "%")        ? "%"
@@ -264,6 +297,7 @@ std::vector<SpecResult> checkSpecs(const Document& doc, const Connectivity& c) {
             r.measured = fmt(t.mean, u);
         } else if (s.check == "range") {
             r.pass = t.min >= s.lo - 1e-6 && t.max <= s.hi + 1e-6;
+            r.minimum = t.min;
             r.value = t.max;
             r.unit = u;
             r.measured = fmt(t.min, "") + "–" + fmt(t.max, u);
@@ -278,4 +312,173 @@ std::vector<SpecResult> checkSpecs(const Document& doc, const Connectivity& c) {
         }
     }
     return out;
+}
+
+namespace {
+
+// A group shares a direction, not a magnitude. For example, a 1% and a 5%
+// resistor move by 1% and 5% respectively in the same case.
+struct SweepAxis {
+    const char* name;
+    const char* property;
+    struct Item {
+        size_t index;
+        double value, pct;
+    };
+    std::vector<Item> items;
+    double minPct = 100, maxPct = 0;
+
+    std::string describe(const char* sign) const {
+        char text[72];
+        if (minPct == maxPct) std::snprintf(text, sizeof text, "%s %s%g%%", name, sign, minPct);
+        else std::snprintf(text, sizeof text, "%s %s(%g–%g%%)", name, sign, minPct, maxPct);
+        return text;
+    }
+};
+
+double tolerancePct(const std::string& text, double fallback) {
+    if (text.empty()) return fallback;
+    const char* p = text.c_str();
+    auto skipSpace = [](const char*& s) { while (std::isspace((unsigned char)*s)) ++s; };
+    skipSpace(p);
+    if (text.compare(p - text.c_str(), 2, "±") == 0) p += 2;
+    else if (text.compare(p - text.c_str(), 3, "+/-") == 0) p += 3;
+    char* end = nullptr;
+    double pct = std::strtod(p, &end);
+    if (end == p || !std::isfinite(pct)) return -1;
+    p = end;
+    skipSpace(p);
+    if (*p == '%') ++p;
+    skipSpace(p);
+    return *p ? -1 : pct;
+}
+
+void appendField(std::string& text, const std::string& field) {
+    if (!text.empty()) text += ", ";
+    text += field;
+}
+
+}  // namespace
+
+std::function<bool()> makeStressScan(const Document& doc, StressResult& result) {
+    result = {};
+    result.specs.resize(doc.specs.size());
+    if (doc.specs.empty()) return [] { return true; };
+
+    SweepAxis resistance{"R", "resistance", {}}, capacitance{"C", "capacitance", {}}, supply{"V", "voltage", {}};
+    for (size_t i = 0; i < doc.parts.size(); ++i) {
+        const auto& part = doc.parts[i];
+        if (!part.def) continue;
+        const auto& model = part.def->sim;
+        SweepAxis* axis;
+        double fallback = 10;
+        if (model == "resistor") {
+            axis = &resistance;
+            fallback = 5;
+        } else if (model == "capacitor") {
+            axis = &capacitance;
+            if (part.type.find("electrolytic") != std::string::npos) fallback = 20;
+        } else if (model == "battery" || (model == "utp1306" && part.prop("output") == "On")) {
+            axis = &supply;
+        } else {
+            if (model == "inductor") result.note = "L excluded: the real-time solver uses only series resistance.";
+            continue;
+        }
+
+        // Use the same frozen definition, parameters and defaults as the solver.
+        // Invalid input cannot establish that all the cases pass.
+        pv::ElectricalModelIR ir;
+        pv::ValidationReport report;
+        const double pct = tolerancePct(part.prop("tolerance"), fallback);
+        if (pct < 0 || pct >= 100 || !pv::resolveElectricalModel(*part.def, part.props, ir, report)) {
+            for (auto& row : result.specs) {
+                row.error = true;
+                row.errorAt = part.label;
+                row.errorMessage = pct < 0 || pct >= 100 ? "invalid tolerance (expected 0 to <100%)" : "invalid electrical parameters";
+            }
+            return [] { return true; };
+        }
+        const double value = model == "utp1306" ? bench::volts(part.effectiveProps()) : ir.value(axis->property);
+        if (pct == 0 || value == 0) continue;
+        axis->items.push_back({i, value, pct});
+        axis->minPct = std::min(axis->minPct, pct);
+        axis->maxPct = std::max(axis->maxPct, pct);
+    }
+    for (auto axis : {&resistance, &capacitance, &supply})
+        if (!axis->items.empty()) appendField(result.axes, axis->describe("±"));
+
+    // Nominal plus 2 R × 2 C × 3 supply combinations, at most 13 cases.
+    struct Case { int r, c, v; };
+    std::vector<Case> cases{{0, 0, 0}};
+    const std::vector<int> fixed{0}, ends{-1, 1}, levels{-1, 0, 1};
+    for (int r : resistance.items.empty() ? fixed : ends)
+        for (int c : capacitance.items.empty() ? fixed : ends)
+            for (int v : supply.items.empty() ? fixed : levels)
+                if (r || c || v) cases.push_back({r, c, v});
+    result.total = (int)cases.size();
+    Connectivity conn;
+    conn.buildForProject(doc);
+    return [&doc, &result, candidate = doc, conn = std::move(conn), cases = std::move(cases),
+            resistance = std::move(resistance), capacitance = std::move(capacitance), supply = std::move(supply)]() mutable {
+        if (result.corners == result.total) return true;
+        const auto [r, c, v] = cases[(size_t)result.corners];
+        std::string label, invalid;
+        auto set = [&](const SweepAxis& axis, int direction) {
+            if (direction) appendField(label, axis.describe(direction > 0 ? "+" : "−"));
+            for (const auto& item : axis.items) {
+                auto& part = candidate.parts[item.index];
+                if (!direction) {
+                    part.props = doc.parts[item.index].props;
+                    continue;
+                }
+                char scaled[48];
+                std::snprintf(scaled, sizeof scaled, "%.17g", item.value * (1 + direction * item.pct / 100));
+                part.props[axis.property] = scaled;
+                // A silently clamped corner is not a tested corner.
+                pv::ElectricalModelIR ir;
+                pv::ValidationReport report;
+                if (!pv::resolveElectricalModel(*part.def, part.props, ir, report))
+                    invalid = part.label + ": outside model limits";
+            }
+        };
+        set(resistance, r);
+        set(capacitance, c);
+        set(supply, v);
+        if (label.empty()) label = "nominal";
+        ++result.corners;
+        auto measured = invalid.empty() ? checkSpecs(candidate, conn) : std::vector<SpecResult>{};
+        for (size_t i = 0; i < result.specs.size(); ++i) {
+            auto& row = result.specs[i];
+            if (!invalid.empty() || measured[i].error) {
+                if (!row.error) {
+                    row.error = true;
+                    row.errorAt = label;
+                    row.errorMessage = invalid.empty() ? measured[i].measured : invalid;
+                }
+                continue;
+            }
+            const auto& m = measured[i];
+            const double low = doc.specs[i].check == "range" ? m.minimum : m.value;
+            row.lo = row.samples ? std::min(row.lo, low) : low;
+            row.hi = row.samples ? std::max(row.hi, m.value) : m.value;
+            row.unit = m.unit;
+            ++row.samples;
+            if (!m.pass && row.failsAt.empty()) {
+                row.failsAt = label;
+                row.failMeasured = m.measured;
+            }
+        }
+        if (result.corners == 1) result.nominal = std::move(measured);
+        if (result.corners < result.total) return false;
+        for (auto& row : result.specs)
+            row.holds = !row.error && row.samples == result.corners && row.failsAt.empty();
+        return true;
+    };
+}
+
+StressResult stressSpecs(const Document& doc) {
+    StressResult result;
+    auto advance = makeStressScan(doc, result);
+    while (!advance()) {}
+    return result;
 }

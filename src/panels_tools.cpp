@@ -6,6 +6,7 @@
 // bands, the value and the printed marking always agree (see colorcode.h).
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 #include "app.h"
 #include "colorcode.h"
@@ -43,7 +44,7 @@ std::vector<MenuItem> App::toolsMenu() {
     simulation.label = tr("menu.tools.simulation");
     simulation.children = {
         command(tr(simOn ? "menu.routing.stop_sim" : "menu.routing.start_sim"), [this]() { toggleSim(); }, !startScreen && !readOnly),
-        command(tr("menu.tools.restart_sim"), [this]() { restartSimulation(); }, !startScreen && !readOnly && simOn),
+        command(tr("menu.tools.restart_sim"), [this]() { restartSimulation(); }, !startScreen && !readOnly && simOn && !vepClock),
         command(tr("menu.tools.simulation_details"), [this]() { openSimulationDetails(); }),
         MenuItem::sep(),
         command(tr(liveWiring ? "menu.tools.live_wiring_off" : "menu.tools.live_wiring"), [this]() { toggleLiveWiring(); },
@@ -52,11 +53,77 @@ std::vector<MenuItem> App::toolsMenu() {
                 !startScreen && !readOnly),
     };
     m.push_back(std::move(simulation));
+    m.push_back(command(tr("spec.title"), [this]() { openSpecSheet(); }, !startScreen && !readOnly));
+    m.push_back(command(tr("vep.title"), [this]() { openVepSheet(); }, !startScreen));
     return m;
 }
 
+void App::openVepSheet() {
+    ui.scrollTo("vep-ports", 0);
+    ui.openSheet("vep", tr("vep.title"), 650, 480, [this](Rect body) {
+        const float s = ui.s;
+        const float w = body.w - 14 * s;
+        const bool active = vep.active() && !vep.stale(doc);
+        auto value = [](double x) {
+            char text[40];
+            std::snprintf(text, sizeof text, "%.7g", x);
+            return std::string(text);
+        };
+        std::vector<std::pair<std::string, uint32_t>> rows;
+        if (active) {
+            rows.emplace_back(trf("vep.clock", {std::to_string(vep.tick), value(vep.tick * vep.period),
+                                                value(vep.period)}), ui.th.accent);
+            rows.emplace_back(tr(vep.paused ? "vep.paused" : "vep.waiting"), ui.th.textDim);
+            if (vep.delayTicks) rows.emplace_back(trf("vep.delay", {value(vep.delayTicks * vep.period)}), ui.th.text);
+        } else {
+            if (vep.failed) rows.emplace_back(tr("vep.failed"), ui.th.danger);
+            rows.emplace_back(tr("vep.offline"), ui.th.textDim);
+        }
+        bool any = false;
+        for (const auto& p : doc.parts) {
+            if (!p.virtualElectrical()) continue;
+            any = true;
+            const auto it = vep.bindings.find(p.id);
+            std::string title = p.label + "  #" + std::to_string(p.id) + "   " +
+                tr(p.def->sim == "vep_twoport" ? "part.vep_twoport.title" : "part.vep_terminal.title");
+            if (!active || it == vep.bindings.end()) {
+                rows.emplace_back(title + "  -  " + tr("vep.open"), ui.th.textDim);
+                continue;
+            }
+            using pv::vep::Mode;
+            const auto mode = it->second.mode;
+            title += "  -  " + tr(mode == Mode::Observe ? "vep.observe" : mode == Mode::Source ? "vep.source"
+                                   : mode == Mode::Line ? "vep.line" : "vep.network");
+            if (it->second.resistance > 0) title += "  " + value(it->second.resistance) + " Ω";
+            rows.emplace_back(title, ui.th.text);
+            const auto sample = sim.ports.find(p.id);
+            if (vep.tick && sample != sim.ports.end()) {
+                const auto& r = sample->second;
+                std::string data = (mode == Mode::TwoPort ? "V1 = " : "V = ") + value(r.v) + " V";
+                if (mode != Mode::Observe) data += (mode == Mode::TwoPort ? "   /   I1 = " : "   /   I = ") + value(r.i) + " A";
+                if (mode == Mode::Line) data += "   /   b = " + value(r.outgoing) + " V";
+                if (mode == Mode::TwoPort) data += "   /   V2 = " + value(r.v2) + " V   /   I2 = " + value(r.i2) + " A";
+                rows.emplace_back(data, ui.th.accent);
+            }
+        }
+        if (!any) rows.emplace_back(tr("vep.empty"), ui.th.text);
+        if (active) {
+            body.h -= 52 * s;
+            if (ui.button("vep-stop", Rect(body.x, body.b() + 12 * s, body.w, 40 * s), tr("vep.stop"), BTN_PRIMARY))
+                vep.stop();
+        }
+        float height = 0;
+        for (const auto& row : rows)
+            height += ui.wrappedText(Rect(0, 0, w, 0), row.first, row.second, 15 * s, false) + 14 * s;
+        float y = body.y + ui.beginScroll("vep-ports", body, height);
+        for (const auto& row : rows)
+            y += ui.wrappedText(Rect(body.x, y, w, 0), row.first, row.second, 15 * s) + 14 * s;
+        ui.endScroll();
+    });
+}
+
 void App::restartSimulation() {
-    if (startScreen || readOnly || !simOn) return;
+    if (startScreen || readOnly || !simOn || vepClock) return;
     bool wasRunning = simOn;
     simulator.reset();
     sim = SimResult();

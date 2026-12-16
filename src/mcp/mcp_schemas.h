@@ -6,7 +6,7 @@
 // and the legacy attach policy. Effect traits never appear in the descriptor.
 //
 // The input schemas are real JSON Schema documents (a bounded subset: type,
-// properties, required, additionalProperties, items, enum). `validateArguments`
+// properties, required, additionalProperties, items, enum, array bounds, object conditionals). `validateArguments`
 // enforces them at runtime; unknown fields and wrong value types are rejected
 // instead of being coerced to defaults.
 #pragma once
@@ -197,7 +197,7 @@ inline Json wireSamples() {
 }
 
 inline Json wireStyleChoice() {
-    return enumProp("string","Auto inherits the latest wire at the starting pin. Unwired probes and instruments default to freehand, other parts to routed. "
+    return enumProp("string","Auto follows the last wire on the starting pin in this view. Probes, instruments and VEP pins start freehand. Other pins start routed. "
                      "Stroke samples imply freehand and require one explicit non-PCB view.",{"auto","freehand","routed"});
 }
 
@@ -417,16 +417,39 @@ inline const std::vector<ToolSpec>& toolSpecs() {
         add("remove_part", "Delete a part.", objectSchema({{"part", partRef}}, {"part"}),
             outputSchema({{"removed", prop("string", "Removed part label")}}), kDocumentWrite);
 
+        Json pair = arrayOf("string", "Two endpoints, e.g. [\"R1.pin1\", \"LED1.anode\"]");
+        pair.set("minItems", 2);
+        pair.set("maxItems", 2);
+        Json wires = arrayOfSchema(pair, "Pairs of part.pin strings. All pairs must be valid.");
+        wires.set("minItems", 1);
+        wires.set("maxItems", 256);
+        const Json views = uniqueStringArray("Any of breadboard, schematic, pcb");
+        const Json color = prop("string", "Breadboard wire colour, e.g. #dc3232");
+        Json connect = objectSchema({{"from_part", partRef}, {"from_pin", pinRef}, {"to_part", partRef},
+                                     {"to_pin", pinRef}, {"wires", wires}, {"views", views}, {"color", color},
+                                     {"style", wireStyleChoice()}, {"points",wireSamples()}});
+        // Keep all fields discoverable at the top level. A batch cannot also supply single-wire endpoints.
+        Json batch = Json::object();
+        Json required = Json::array();
+        required.push("wires");
+        batch.set("required", required);
+        connect.set("if", batch);
+        connect.set("then", objectSchema({{"wires", wires}, {"views", views}, {"color", color}, {"style",wireStyleChoice()}}));
+        Json single = Json::object();
+        Json endpoints = Json::array();
+        for (auto key : {"from_part", "from_pin", "to_part", "to_pin"}) endpoints.push(key);
+        single.set("required", endpoints);
+        connect.set("else", single);
+        Json resultTypes = Json::array();
+        resultTypes.push("string");
+        resultTypes.push("array");
+        Json connected = propOf(resultTypes, "Single pin pair, or ordered list of pairs with final net names for a batch");
+        connected.set("items", prop("string", "Connected pin pair and net"));
         add("connect",
-            "Connect two pins with a wire. Connections made in any view count in all views; views without a wire show ratsnest "
-            "lines. Defaults to breadboard, plus schematic in multi-view projects (use autoroute for PCB traces).",
-            objectSchema({{"from_part", partRef}, {"from_pin", pinRef}, {"to_part", partRef}, {"to_pin", pinRef},
-                          {"views", uniqueStringArray("Any of breadboard, schematic, pcb")},
-                          {"style",wireStyleChoice()}, {"points",wireSamples()},
-                          {"color", prop("string", "Breadboard wire colour, e.g. #dc3232")}},
-                         {"from_part", "from_pin", "to_part", "to_pin"}),
-            outputSchema({{"connected", prop("string", "The connected pin pair")},
-                          {"net", prop("string", "Net name after the connection")}}),
+            "Connect two pins with from_part, from_pin, to_part and to_pin, or supply wires as 1–256 pairs of "
+            "part.pin strings for one atomic edit. Shared views and color apply to every pair. Defaults to "
+            "breadboard, plus schematic in multi-view projects (use autoroute for PCB traces).",
+            connect, outputSchema({{"connected", connected}, {"net", prop("string", "Net name for a single wire")}}),
             kDocumentWrite);
 
         add("remove_wire", "Delete a wire by id (see get_design wires).",
@@ -532,11 +555,23 @@ inline const std::vector<ToolSpec>& toolSpecs() {
         add("check_specs",
             "Check every living spec of the design against the simulator: pass/FAIL, the measured value and a waveform per "
             "spec, plus a summary. Use it after changing values or wiring to see whether the design still does what was asked.",
-            objectSchema({}),
-            outputSchema({{"summary", prop("string", "How many specs pass")},
-                          {"specs", prop("array", "Per spec: description, pass, measured, waveform")},
-                          {"note", prop("string", "Present when the design has no specs")}}),
+            objectSchema({{"tolerances", prop("boolean", "Also scan grouped R, C and DC supply tolerances (up to 13 "
+                                              "cases including nominal). Each group moves together. Default false.")}}),
+            outputSchema({{"summary", prop("string", "How many specs pass at nominal values")},
+                          {"specs", prop("array", "Per spec: description, pass, measured, waveform and optional tolerance "
+                                         "with holds, range, first failure and measurement errors")},
+                          {"note", prop("string", "Empty design hint or limits of the tolerance scan")}}),
             kLongCompute);
+
+        add("tidy_wires",
+            "Re-route attached wires in one view as right-angle runs, preserving connectivity. Skips hand-bent wires "
+            "unless include_manual is true. A change is one undo step.",
+            objectSchema({{"view", prop("string", "breadboard (default), schematic or pcb")},
+                          {"include_manual", prop("boolean", "Also replace manually placed bends (default false)")}}),
+            outputSchema({{"tidied", prop("integer", "Wires for which the router found a path")},
+                          {"wires_in_view", prop("integer", "Total wires in the requested view")},
+                          {"note", prop("string", "Why some wires were left alone")}}),
+            kDocumentWrite | kLongCompute);
 
         return t;
     }();
@@ -1146,6 +1181,40 @@ inline const std::vector<ToolSpec>& allToolSpecs() {
                           {"analysis",prop("object","Selected measurements, cursors, math values or FFT dBV bins and binHz. Serial frames have channel, start/end (screen fractions), startSeconds/endSeconds relative to trigger, data bytes and error. I2C adds address, read and ack (address first). SPI reports unsigned words per data channel. CAN and LIN return address (ID), CAN extended/remote/length/crc/ack and LIN checksum. total counts all decoded frames.")},
                           {"channels",prop("object","CH1 through CH2 or CH4. Each record includes volts, voltsPerDiv, minV, maxV, meanV, vpp and optional frequencyHz. SDS also reports visible and positionDiv.")}}),
             {kNoEffects}});
+        const auto portId = prop("integer", "Virtual part id from vep list");
+        Json bindings = arrayOfSchema(objectSchema({
+            {"part", portId},
+            {"mode", enumProp("string", "Terminal or common-return network", {"observe","source","line","twoport"})},
+            {"resistance_ohm", prop("number", "Required for source or line, 0.001 to 1e9 ohms")}},
+            {"part","mode"}), "One binding per virtual component");
+        bindings.set("minItems", 1);
+        bindings.set("maxItems", 128);
+        Json matrix = arrayOf("number", "Passive row-major [Y11,Y12,Y21,Y22] in S");
+        matrix.set("minItems", 4);
+        matrix.set("maxItems", 4);
+        Json inputs = arrayOfSchema(objectSchema({
+            {"part", portId}, {"a_V", prop("number", "Line incident wave")},
+            {"e_V", prop("number", "Source open-circuit voltage")}, {"y_S", matrix}}, {"part"}),
+            "One input per non-observer");
+        inputs.set("maxItems", 128);
+        all.push_back({"vep",
+            "List virtual ports, start with step_s and bindings, step with epoch, tick and inputs, "
+            "inspect status or stop with epoch. Positive current enters the port. Edits end the session.",
+            objectSchema({{"action", enumProp("string", "Session operation", {"list","start","status","step","pause","resume","stop"})},
+                          {"delay_ticks",prop("integer","Optional line delay for display only, maintained by the client")},
+                          {"bindings", bindings}, {"step_s", prop("number", "Window in seconds, 1e-9 to 0.01")},
+                          {"epoch", prop("string","Session id returned by start")},
+                          {"tick", prop("integer","Next window, starting at 0")}, {"inputs", inputs}}, {"action"}),
+            strictOutput({{"paused",prop("boolean","Clock paused")},{"active",prop("boolean","Clock bound")}, {"epoch",prop("string","Session id")},
+                          {"tick",prop("integer","Next window")}, {"step_s",prop("number","Window in seconds")},
+                          {"time_s",prop("number","Committed simulation time")},
+                          {"ports",arrayOfSchema(objectOutput({{"part",portId},{"label",prop("string","Part label")},
+                              {"kind",prop("string","vep_terminal or vep_twoport")}},{"part","label","kind"}),"Available parts")},
+                          {"samples",arrayOfSchema(objectOutput({{"part",portId},{"v_V",prop("number","Port voltage")},
+                              {"i_A",prop("number","Current into port")},{"b_V",prop("number","Outgoing wave")},
+                              {"v2_V",prop("number","Second voltage")},{"i2_A",prop("number","Second current")}},
+                              {"part","v_V"}),"End-of-window readings")}}),
+            {kBenchControl | kLongCompute}});
         return all;
     }();
     return specs;
@@ -1243,6 +1312,10 @@ inline bool validateValue(const Json& value, const Json& schema, const std::stri
 
 inline bool validateObject(const Json& value, const Json& schema, const std::string& argument, const std::string& pointer,
                            SchemaViolation* violation) {
+    if (schema.has("if")) {
+        const bool matches = validateValue(value, schema["if"], argument, pointer, nullptr);
+        if (!validateValue(value, schema[matches ? "then" : "else"], argument, pointer, violation)) return false;
+    }
     const Json& properties = schema["properties"];
     // required
     for (const auto& required : schema["required"].items()) {
@@ -1280,6 +1353,16 @@ inline bool validateObject(const Json& value, const Json& schema, const std::str
 
 inline bool validateArray(const Json& value, const Json& schema, const std::string& argument, const std::string& pointer,
                           SchemaViolation* violation) {
+    if ((schema.has("minItems") && value.size() < (size_t)schema["minItems"].i()) ||
+        (schema.has("maxItems") && value.size() > (size_t)schema["maxItems"].i())) {
+        if (violation) {
+            violation->argument = argument;
+            violation->pointer = pointer;
+            violation->message = "invalid number of items in argument '" + argument + "' (expected " +
+                schema["minItems"].dump() + " to " + schema["maxItems"].dump() + ")";
+        }
+        return false;
+    }
     const Json& unique = schema["uniqueItems"];
     if (unique.type() == Json::Bool && unique.boolean()) {
         const auto& values = value.items();

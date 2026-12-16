@@ -35,6 +35,16 @@
       "note": "Ideal source behind a style-dependent internal resistance."
     },
     {
+      "sim": "vep_terminal",
+      "model": "vep_terminal",
+      "note": "Virtual signal and return pair. Session bindings are transient."
+    },
+    {
+      "sim": "vep_twoport",
+      "model": "vep_twoport",
+      "note": "Virtual two-port network with a shared return. Session bindings are transient."
+    },
+    {
       "sim": "utp1306",
       "model": "utp1306",
       "note": "Adjustable DC bench supply with switchable output and current limiting."

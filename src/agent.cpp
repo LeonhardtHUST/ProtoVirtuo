@@ -112,6 +112,13 @@ std::string describeTool(std::string name, const Json& in) {
         if (name.rfind(pre, 0) == 0) { name = name.substr(std::strlen(pre)); break; }
     auto S = [&](const char* k) { return in[k].isString() ? in[k].str() : in[k].isNull() ? std::string() : in[k].dump(-1); };
     if (name == "add_part") return trf("agent.adding", {S("type")});
+    if (name == "connect" && in["wires"].isArray()) return trf("agent.batch", {std::to_string(in["wires"].size())});
+    if (name == "tidy_wires") return tr("agent.tidy");
+    if (name == "look") return tr("agent.look");
+    if (name == "measure") return tr("agent.measure");
+    if (name == "add_spec") return tr("agent.add_spec");
+    if (name == "remove_spec") return tr("agent.remove_spec");
+    if (name == "check_specs") return tr(in["tolerances"].boolean() ? "agent.stress" : "agent.check_specs");
     if (name == "connect") return trf("agent.wiring", {S("from_part"), S("from_pin"), S("to_part"), S("to_pin")});
     if (name == "place_on_breadboard") return trf("agent.plugging", {S("part"), S("hole")});
     if (name == "set_part_properties") return in["properties"].has("code") ? trf("agent.writing_program", {S("part")}) : trf("agent.updating", {S("part")});
@@ -267,6 +274,7 @@ void App::ensureAgentBridge() {
             SDL_Log("document operations: %s", st.operations->ledgerLoadError().c_str());
     }
     st.session = std::make_unique<McpSession>(&doc);
+    st.session->bindVep(vep);
     st.session->bindBench(simulator, sim, simOn, simRev, [this]() { toggleSim(); });
     st.session->beforeEdit = [this]() { checkpoint(); };
     st.session->afterEdit = [this]() {
@@ -720,6 +728,7 @@ void App::startAgent(const std::string& prompt) {
         return;
     }
     st.process = proc;
+    agentStartTicks = SDL_GetTicks();
     st.running = true;
     auto stp = agent;
     Uint64 started = SDL_GetTicks();

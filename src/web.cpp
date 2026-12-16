@@ -194,6 +194,8 @@ Json webStateJson() {
         appJson.set("view", app->view);
         appJson.set("parts", (double)app->doc.parts.size());
         appJson.set("wires", (double)app->doc.wires.size());
+        appJson.set("specs", (double)app->doc.specs.size());
+        appJson.set("scanCases", app->specStress.corners);
         appJson.set("revision", (double)app->doc.revision);
         appJson.set("savedRevision", (double)app->savedRevision);
         appJson.set("dirty", app->dirty());

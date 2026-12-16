@@ -8,6 +8,7 @@
 #include "commands/command_service.h"
 #include "doc.h"
 
+namespace pv::vep { struct Session; }
 class Simulator;
 struct SimResult;
 
@@ -16,6 +17,7 @@ public:
     // live = nullptr: the session owns its own design (standalone server).
     explicit McpSession(Document* live = nullptr);
     ~McpSession();
+    void bindVep(pv::vep::Session& session);
     void bindBench(Simulator& solver, const SimResult& frame, const bool& on,
                    const int& revision, std::function<void()> start);
     // Run one tool; returns its text result and whether it failed.

@@ -102,7 +102,7 @@ private:
     Menu::Strings lines;
     int cursor = -1, linkStart = -1, status = 0, usb = 0, address = 1;
     std::time_t clockOffset = 0;
-    const char* tr(const char* en,const char* zh) const { return chinese()?zh:en; }
+    const char* menuText(const char* en,const char* zh) const { return chinese()?zh:en; }
     void show(Menu& m,Page next) {
         page = next;
         notice.clear();
@@ -111,10 +111,10 @@ private:
         m.key = -1;
     }
     void back(Menu& m,Page parent) {
-        if (m.button(4,tr("Back","返回"))) show(m,parent);
+        if (m.button(4,menuText("Back","返回"))) show(m,parent);
     }
     void more(Menu& m,Page next,bool second) {
-        if (m.button(4,tr("- more -","更多"),second?"2 / 2":"1 / 2")) show(m,next);
+        if (m.button(4,menuText("- more -","更多"),second?"2 / 2":"1 / 2")) show(m,next);
     }
     static std::string pad(int n) {
         return (n<10?"0":"")+std::to_string(n);
@@ -145,20 +145,20 @@ private:
         const std::string time = pad(t.tm_hour)+":"+pad(t.tm_min);
         bool changed = false;
         if (page==Clock) {
-            m.title = tr("Date/Time","日期时间");
-            if (m.button(0,tr("Date","日期"),date)) show(m,Date);
-            if (m.button(1,tr("Time","时间"),time)) show(m,Time);
+            m.title = menuText("Date/Time","日期时间");
+            if (m.button(0,menuText("Date","日期"),date)) show(m,Date);
+            if (m.button(1,menuText("Time","时间"),time)) show(m,Time);
             back(m,Options);
         } else if (page==Date) {
-            m.title = tr("Date","日期");
-            changed |= field(0,tr("Day","日"),day,1,days());
-            changed |= field(1,tr("Month","月"),month,1,12);
-            changed |= field(2,tr("Year","年"),year,2013,2045);
+            m.title = menuText("Date","日期");
+            changed |= field(0,menuText("Day","日"),day,1,days());
+            changed |= field(1,menuText("Month","月"),month,1,12);
+            changed |= field(2,menuText("Year","年"),year,2013,2045);
             back(m,Clock);
         } else {
-            m.title = tr("Time","时间");
-            changed |= field(0,tr("Hour","时"),t.tm_hour,0,23);
-            changed |= field(1,tr("Minute","分"),t.tm_min,0,59);
+            m.title = menuText("Time","时间");
+            changed |= field(0,menuText("Hour","时"),t.tm_hour,0,23);
+            changed |= field(1,menuText("Minute","分"),t.tm_min,0,59);
             back(m,Clock);
         }
         if (changed) {
@@ -168,14 +168,14 @@ private:
             t.tm_isdst = -1;
             auto chosen = std::mktime(&t);
             if (chosen!=std::time_t(-1)) clockOffset = chosen-now;
-            else notice = tr("Date unavailable","无法设置该日期");
+            else notice = menuText("Date unavailable","无法设置该日期");
         }
-        heading = tr("Set Date and Time","设置日期和时间");
-        lines = {date,time+":"+pad(t.tm_sec),tr("Simulated clock","仿真时钟")};
+        heading = menuText("Set Date and Time","设置日期和时间");
+        lines = {date,time+":"+pad(t.tm_sec),menuText("Simulated clock","仿真时钟")};
     }
     void systemStatus(Menu& m,const Props& props) {
-        const char* titles[] = {tr("Horizontal","水平"),tr("Vertical","垂直"),tr("Trigger","触发"),tr("Misc","其他")};
-        m.title = tr("Status","系统状态");
+        const char* titles[] = {menuText("Horizontal","水平"),menuText("Vertical","垂直"),menuText("Trigger","触发"),menuText("Misc","其他")};
+        m.title = menuText("Status","系统状态");
         for (int i=0;i<4;i++) if (m.button(i,titles[i])) status = i;
         back(m,More);
         heading = titles[status];
@@ -184,117 +184,117 @@ private:
             return it==props.end() ? std::string("--") : localized(it->second);
         };
         if (status==0) {
-            lines = {tr("Scale    ","时基    ")+value("timeDiv")+"/div",
-                     tr("Position    ","位置    ")+value("delay"),
-                     tr("Acquire    ","采集    ")+value("acquire"),
-                     tr("Averages    ","平均次数    ")+value("averages")};
+            lines = {menuText("Scale    ","时基    ")+value("timeDiv")+"/div",
+                     menuText("Position    ","位置    ")+value("delay"),
+                     menuText("Acquire    ","采集    ")+value("acquire"),
+                     menuText("Averages    ","平均次数    ")+value("averages")};
         } else if (status==1) {
             for (auto n : {std::string("1"),std::string("2")}) {
                 lines.push_back("CH"+n+"   "+value("display"+n)+"   "+value("scale"+n)+"/div   "+value("couple"+n));
-                lines.push_back(tr("Position    ","位置    ")+value("pos"+n)+" div   "+value("fine"+n));
-                lines.push_back("BW   "+value("bw"+n)+tr("    Invert   ","    反相   ")+value("invert"+n));
+                lines.push_back(menuText("Position    ","位置    ")+value("pos"+n)+" div   "+value("fine"+n));
+                lines.push_back("BW   "+value("bw"+n)+menuText("    Invert   ","    反相   ")+value("invert"+n));
             }
         } else if (status==2) {
-            lines = {tr("Type    ","类型    ")+value("triggerType"),
-                     tr("Mode    ","模式    ")+value("triggerMode"),
-                     tr("Source    ","信号源    ")+value("trigger"),
-                     tr("Slope    ","斜率    ")+value("slope"),
-                     tr("Level    ","电平    ")+value("level")};
-            if (value("triggerType")==tr("Pulse","脉冲")) lines.push_back(value("pulseWhen")+" "+value("pulseWidth"));
+            lines = {menuText("Type    ","类型    ")+value("triggerType"),
+                     menuText("Mode    ","模式    ")+value("triggerMode"),
+                     menuText("Source    ","信号源    ")+value("trigger"),
+                     menuText("Slope    ","斜率    ")+value("slope"),
+                     menuText("Level    ","电平    ")+value("level")};
+            if (value("triggerType")==menuText("Pulse","脉冲")) lines.push_back(value("pulseWhen")+" "+value("pulseWidth"));
         } else {
-            lines = {"Tektronix   TBS1052B",tr("Simulation / V4.06 reference","仿真 / 参考固件 V4.06"),
-                     tr("Serial number    --","序列号    --"),tr("Rear USB    ","后置 USB    ")+usbModes()[usb],
-                     tr("GPIB address    ","GPIB 地址    ")+std::to_string(address),
-                     tr("No physical adapters","未连接实际适配器")};
+            lines = {"Tektronix   TBS1052B",menuText("Simulation / V4.06 reference","仿真 / 参考固件 V4.06"),
+                     menuText("Serial number    --","序列号    --"),menuText("Rear USB    ","后置 USB    ")+usbModes()[usb],
+                     menuText("GPIB address    ","GPIB 地址    ")+std::to_string(address),
+                     menuText("No physical adapters","未连接实际适配器")};
         }
     }
     Menu::Strings usbModes() const {
-        return {tr("Auto Detect","自动检测"),tr("Printer","打印机"),tr("Computer","计算机")};
+        return {menuText("Auto Detect","自动检测"),menuText("Printer","打印机"),menuText("Computer","计算机")};
     }
     void settings(Menu& m,const Props& props) {
-        m.title = tr("Utility","辅助功能");
+        m.title = menuText("Utility","辅助功能");
         switch (page) {
         case Main: {
-            if (m.button(0,tr("Display","显示"))) show(m,Display);
+            if (m.button(0,menuText("Display","显示"))) show(m,Display);
             Menu::Strings langs{"English","Français","Deutsch","Italiano","Español","Português","Русский",
                                 "简体中文","繁體中文","한국어","日本語"};
             int i = int(std::find(langs.begin(),langs.end(),language)-langs.begin());
-            if (m.choose(1,tr("Language","语言"),langs,i)) {
+            if (m.choose(1,menuText("Language","语言"),langs,i)) {
                 if (i==0 || i==7) language = langs[i];
-                else notice = tr("Simulation supports English and Simplified Chinese","仿真仅支持英文和简体中文");
+                else notice = menuText("Simulation supports English and Simplified Chinese","仿真仅支持英文和简体中文");
             }
-            if (m.button(2,tr("Do Self Cal","执行自校准"))) show(m,Cal);
-            if (m.button(3,tr("Probe Check","探头检查"))) show(m,Probe);
+            if (m.button(2,menuText("Do Self Cal","执行自校准"))) show(m,Cal);
+            if (m.button(3,menuText("Probe Check","探头检查"))) show(m,Probe);
             more(m,More,false);
             break;
         }
         case More:
-            if (m.button(0,tr("File Utilities","文件功能"))) m.open("File Utilities");
-            if (m.button(1,tr("Options","选项"))) show(m,Options);
-            if (m.button(2,tr("System Status","系统状态"))) { status = 0; show(m,Status); }
+            if (m.button(0,menuText("File Utilities","文件功能"))) m.open("File Utilities");
+            if (m.button(1,menuText("Options","选项"))) show(m,Options);
+            if (m.button(2,menuText("System Status","系统状态"))) { status = 0; show(m,Status); }
             more(m,Main,true);
             break;
         case Display: {
-            m.title = tr("Display","显示");
+            m.title = menuText("Display","显示");
             int type = int(dots), mode = int(xy);
             const int duration[] = {0,1,2,5,-1};
             int persist = int(std::find(duration,duration+5,persistence)-duration);
-            if (m.choose(0,tr("Type","类型"),{tr("Vectors","矢量"),tr("Dots","点")},type)) dots = type!=0;
-            if (m.choose(1,tr("Persist","余辉"),{tr("Off","关"),"1 s","2 s","5 s",tr("Infinite","无限")},persist))
+            if (m.choose(0,menuText("Type","类型"),{menuText("Vectors","矢量"),menuText("Dots","点")},type)) dots = type!=0;
+            if (m.choose(1,menuText("Persist","余辉"),{menuText("Off","关"),"1 s","2 s","5 s",menuText("Infinite","无限")},persist))
                 persistence = duration[persist];
-            if (m.choose(2,tr("Format","格式"),{"YT","XY"},mode)) xy = mode!=0;
-            backlight = std::clamp(backlight+m.adjust(3,tr("Backlight","亮度"),std::to_string(backlight)+"%"),1,100);
+            if (m.choose(2,menuText("Format","格式"),{"YT","XY"},mode)) xy = mode!=0;
+            backlight = std::clamp(backlight+m.adjust(3,menuText("Backlight","亮度"),std::to_string(backlight)+"%"),1,100);
             back(m,Main);
             break;
         }
         case Cal:
-            heading = tr("Self Calibration","自校正");
-            lines = {tr("No physical oscilloscope connected.","未连接实体示波器。"),
-                     tr("This simulation cannot calibrate hardware.","仿真无法执行硬件校正。")};
-            if (m.button(0,tr("OK","确定"))) notice = tr("Calibration unavailable","无法执行校正");
-            if (m.button(4,tr("Cancel","取消"))) show(m,Main);
+            heading = menuText("Self Calibration","自校正");
+            lines = {menuText("No physical oscilloscope connected.","未连接实体示波器。"),
+                     menuText("This simulation cannot calibrate hardware.","仿真无法执行硬件校正。")};
+            if (m.button(0,menuText("OK","确定"))) notice = menuText("Calibration unavailable","无法执行校正");
+            if (m.button(4,menuText("Cancel","取消"))) show(m,Main);
             break;
         case Probe:
-            heading = tr("Voltage Probe Check","电压探头检查");
-            lines = {tr("PROBE COMP is not a simulated source.","未模拟 PROBE COMP 校准信号。"),
-                     tr("Probe compensation cannot be verified.","无法验证探头补偿状态。")};
-            if (m.button(0,tr("More Info","更多信息"))) m.open("Help");
-            if (m.button(4,tr("Done","完成"))) show(m,Main);
+            heading = menuText("Voltage Probe Check","电压探头检查");
+            lines = {menuText("PROBE COMP is not a simulated source.","未模拟 PROBE COMP 校准信号。"),
+                     menuText("Probe compensation cannot be verified.","无法验证探头补偿状态。")};
+            if (m.button(0,menuText("More Info","更多信息"))) m.open("Help");
+            if (m.button(4,menuText("Done","完成"))) show(m,Main);
             break;
         case Status: systemStatus(m,props); break;
         case Options:
-            m.title = tr("Options","选项");
-            m.choose(0,tr("Rear USB Port","后置 USB 端口"),usbModes(),usb);
-            if (m.button(1,tr("Printer Setup","打印机设置"))) show(m,Printer);
-            if (m.button(2,tr("GPIB Setup","GPIB 设置"))) show(m,Gpib);
-            if (m.button(3,tr("Date/Time","日期时间"))) show(m,Clock);
-            if (m.button(4,tr("Error Log","错误日志"))) show(m,Errors);
+            m.title = menuText("Options","选项");
+            m.choose(0,menuText("Rear USB Port","后置 USB 端口"),usbModes(),usb);
+            if (m.button(1,menuText("Printer Setup","打印机设置"))) show(m,Printer);
+            if (m.button(2,menuText("GPIB Setup","GPIB 设置"))) show(m,Gpib);
+            if (m.button(3,menuText("Date/Time","日期时间"))) show(m,Clock);
+            if (m.button(4,menuText("Error Log","错误日志"))) show(m,Errors);
             break;
         case Printer:
-            m.title = tr("Printer Setup","打印机设置");
-            m.choose(0,tr("Print Button","打印键"),{tr("Prints","打印"),tr("Saves All","保存全部"),tr("Saves Image","保存图像")},printAction);
-            if (m.button(1,tr("Ink Saver","省墨"),inkSaver?tr("On","开"):tr("Off","关"))) inkSaver = !inkSaver;
-            m.choose(2,tr("Layout","布局"),{tr("Portrait","纵向"),tr("Landscape","横向")},layout);
-            m.choose(3,tr("File Format","文件格式"),{"Bmp","Jpg"},imageFormat);
+            m.title = menuText("Printer Setup","打印机设置");
+            m.choose(0,menuText("Print Button","打印键"),{menuText("Prints","打印"),menuText("Saves All","保存全部"),menuText("Saves Image","保存图像")},printAction);
+            if (m.button(1,menuText("Ink Saver","省墨"),inkSaver?menuText("On","开"):menuText("Off","关"))) inkSaver = !inkSaver;
+            m.choose(2,menuText("Layout","布局"),{menuText("Portrait","纵向"),menuText("Landscape","横向")},layout);
+            m.choose(3,menuText("File Format","文件格式"),{"Bmp","Jpg"},imageFormat);
             back(m,Options);
-            if (printAction==0) m.prompt = tr("No printer connected","未连接打印机");
+            if (printAction==0) m.prompt = menuText("No printer connected","未连接打印机");
             break;
         case Gpib: {
-            m.title = tr("GPIB Setup","GPIB 设置");
-            int v = m.pick(0,tr("Address","地址"),range(1,30),address-1);
+            m.title = menuText("GPIB Setup","GPIB 设置");
+            int v = m.pick(0,menuText("Address","地址"),range(1,30),address-1);
             if (v>=0) address = 1+v;
-            m.prompt = tr("No TEK-USB-488 adapter","未连接 TEK-USB-488 适配器");
+            m.prompt = menuText("No TEK-USB-488 adapter","未连接 TEK-USB-488 适配器");
             back(m,Options);
             break;
         }
         case Clock: case Date: case Time: clockMenu(m); break;
         case Errors: {
-            heading = m.title = tr("Error Log","错误日志");
-            lines = {tr("No hardware log available.","没有硬件日志。"),tr("Power Cycle    --","电源周期    --")};
-            const char* labels[] = {tr("Page Up","上一页"),tr("Page Down","下一页"),
-                                    tr("First Page","首页"),tr("Last Page","末页")};
+            heading = m.title = menuText("Error Log","错误日志");
+            lines = {menuText("No hardware log available.","没有硬件日志。"),menuText("Power Cycle    --","电源周期    --")};
+            const char* labels[] = {menuText("Page Up","上一页"),menuText("Page Down","下一页"),
+                                    menuText("First Page","首页"),menuText("Last Page","末页")};
             for (int i=0;i<4;++i)
-                if (m.button(i,labels[i])) notice = tr("No hardware log available","没有硬件日志");
+                if (m.button(i,labels[i])) notice = menuText("No hardware log available","没有硬件日志");
             back(m,Options);
             break;
         }
@@ -346,7 +346,7 @@ private:
     int topic = 7, indexPos = 0, link = 0;
     std::vector<int> history;
     std::string returnTo;
-    std::string title(int i) const { return tr(topics[i].title,topics[i].chineseTitle); }
+    std::string title(int i) const { return menuText(topics[i].title,topics[i].chineseTitle); }
     void help(Menu& m) {
         if (active!="Help") {
             returnTo = m.last=="Help" ? "" : m.last;
@@ -365,41 +365,41 @@ private:
             history.clear();
             link = indexPos = 0;
         }
-        m.title = tr("Help","帮助");
-        bool follow = m.button(0,tr("Show Topic","显示主题")) || m.push;
+        m.title = menuText("Help","帮助");
+        bool follow = m.button(0,menuText("Show Topic","显示主题")) || m.push;
         auto visit = [&](int next) {
             if (history.size()==64) history.erase(history.begin());
             history.push_back(topic);
             topic = next;
             link = 0;
         };
-        if (m.button(4,tr("Exit","退出"))) { m.open(returnTo); return; }
+        if (m.button(4,menuText("Exit","退出"))) { m.open(returnTo); return; }
         if (topic<0) {
             int delta = m.ticks;
-            if (m.button(1,tr("Page Up","上一页"))) delta = -perPage;
-            if (m.button(2,tr("Page Down","下一页"))) delta = perPage;
+            if (m.button(1,menuText("Page Up","上一页"))) delta = -perPage;
+            if (m.button(2,menuText("Page Down","下一页"))) delta = perPage;
             indexPos = std::clamp(indexPos+delta,0,topicCount-1);
             if (follow) visit(indexPos);
         } else {
             link = std::clamp(link+m.ticks,0,1);
             if (follow) visit(link ? 7 : topics[topic].next);
-            if (m.button(1,tr("Index","索引"))) visit(-1);
-            if (m.button(2,tr("Help on Help","帮助系统"))) visit(7);
+            if (m.button(1,menuText("Index","索引"))) visit(-1);
+            if (m.button(2,menuText("Help on Help","帮助系统"))) visit(7);
         }
-        if (m.button(3,tr("Back","返回")) && !history.empty()) {
+        if (m.button(3,menuText("Back","返回")) && !history.empty()) {
             topic = history.back();
             history.pop_back();
             link = 0;
         }
         if (topic<0) {
-            heading = tr("Index","索引");
+            heading = menuText("Index","索引");
             int start = (indexPos/perPage)*perPage;
             for (int i=start;i<std::min(topicCount,start+perPage);i++) lines.push_back(title(i));
             cursor = indexPos-start;
             linkStart = 0;
         } else {
             heading = title(topic);
-            std::string body = tr(topics[topic].text,topics[topic].chineseText);
+            std::string body = menuText(topics[topic].text,topics[topic].chineseText);
             for (size_t start=0;start<body.size();) {
                 size_t end = body.find('\n',start);
                 lines.push_back(body.substr(start,end-start));

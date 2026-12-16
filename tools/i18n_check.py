@@ -103,22 +103,24 @@ def scan_source():
     used = {}
     plurals = {}
     literals = set()
-    for name in sorted(os.listdir(SRC_DIR)):
-        if not name.endswith((".cpp", ".h")):
-            continue
-        path = os.path.join(SRC_DIR, name)
-        with open(path, "r", encoding="utf-8") as f:
-            raw = f.read()
-        code = strip_comments(raw)
-        literals.update(LITERAL_RE.findall(raw))
-        for lineno, line in enumerate(code.splitlines(), 1):
-            for fn, key in CALL_RE.findall(line):
-                if key.startswith("_meta"):
-                    continue
-                if fn == "n":
-                    plurals.setdefault(key, []).append((name, lineno))
-                else:
-                    used.setdefault(key, []).append((name, lineno))
+    for base, _, files in os.walk(SRC_DIR):
+        for name in sorted(files):
+            if not name.endswith((".cpp", ".h", ".inc", ".inl")):
+                continue
+            path = os.path.join(base, name)
+            name = os.path.relpath(path, SRC_DIR)
+            with open(path, "r", encoding="utf-8") as f:
+                raw = f.read()
+            code = strip_comments(raw)
+            literals.update(LITERAL_RE.findall(raw))
+            for lineno, line in enumerate(code.splitlines(), 1):
+                for fn, key in CALL_RE.findall(line):
+                    if key.startswith("_meta"):
+                        continue
+                    if fn == "n":
+                        plurals.setdefault(key, []).append((name, lineno))
+                    else:
+                        used.setdefault(key, []).append((name, lineno))
     return used, plurals, literals
 
 

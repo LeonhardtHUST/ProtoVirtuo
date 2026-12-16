@@ -246,8 +246,10 @@ int tidyWires(Document& doc, int view, const std::set<int>* only) {
     int n = 0;
     for (auto& o : order) {
         Wire* w = doc.wire(o.second);
-        w->tidy = true;
-        if (routeOne(doc, conn, *w)) n++;
+        if (routeOne(doc, conn, *w)) {
+            w->tidy = true;
+            n++;
+        }
     }
     return n;
 }

@@ -995,6 +995,59 @@ void makeMotor(PartDef& d, const Props& p) {
     silkRect(pc, -100, -90, 300, 180);
 }
 
+// Simulation sockets have no physical footprint. Keep the signal pins first
+// and the shared return last in both the saved definition and the solver.
+void makeVirtualElectrical(PartDef& d, const Props&) {
+    const bool pair = d.type == "vep_twoport";
+    d.sim = d.type;
+    d.views = (1u << BB) | (1u << SCH);
+    d.labelPrefix = pair ? "VY" : "VT";
+    d.title = pair ? "VEP Two-Port Network" : "VEP Terminal";
+    d.description = pair
+        ? "Connect 1+ and 2+ to the two signals and COM to their shared return. Open until a VEP session binds the network."
+        : "Connect + to the signal and - to its return. Open until a VEP session binds the terminal.";
+    if (pair) {
+        addPin(d, "plus1", "1+", {0, 0}, {0, 0}, {});
+        addPin(d, "plus2", "2+", {400, 0}, {800, 0}, {});
+        addPin(d, "com", "COM", {200, 0}, {400, 500}, {});
+    } else {
+        addPin(d, "plus", "+", {0, 0}, {0, 0}, {});
+        addPin(d, "minus", "-", {200, 0}, {0, 200}, {});
+    }
+
+    G b{d.gfx[BB]};
+    const float span = pair ? 400.f : 200.f;
+    const auto accent = rgba(93, 237, 207);
+    b.rect(-100, -340, span + 200, 430, rgba(28, 48, 66), INK, 8, 36);
+    b.rect(-75, -315, span + 150, 114, rgba(12, 28, 42), 0, 0, 18);
+    b.text(-42, -258, pair ? "VEP  2P" : "VEP", 64, accent, 0);
+    b.polyline({{span - 94, -258}, {span - 56, -258}, {span - 34, -293},
+                {span - 7, -225}, {span + 10, -258}, {span + 44, -258}}, 10, accent);
+    for (const auto& pin : d.pins) {
+        const float x = pin.pos[BB].x;
+        const auto rim = pin.id == "plus2" ? rgba(83, 181, 255) :
+                         (pin.id == "com" || pin.id == "minus") ? rgba(199, 207, 216) : rgba(255, 111, 99);
+        b.text(x, -128, pin.name, 60, SILK);
+        b.circle(x, 0, 60, INK, rim, 20);
+        b.circle(x, 0, 27, rgba(8, 12, 16), rgba(228, 188, 93), 9);
+    }
+
+    G s{d.gfx[SCH]};
+    s.rect(200, -100, 400, 400, SILK, INK, SW);
+    s.line(0, 0, 200, 0, SW, INK);
+    s.text(236, 0, d.pins[0].name, 56, INKTXT, 0);
+    s.text(400, 100, "VEP", 70, INKTXT);
+    if (pair) {
+        s.line(600, 0, 800, 0, SW, INK);
+        s.text(564, 0, "2+", 56, INKTXT, 2);
+        s.line(400, 300, 400, 500, SW, INK);
+        s.text(400, 226, "COM", 48, INKTXT);
+    } else {
+        s.line(0, 200, 200, 200, SW, INK);
+        s.text(236, 200, "-", 56, INKTXT, 0);
+    }
+}
+
 void makeTestProbe(PartDef& d, const Props& p) {
     d.title = "Test Probe";
     d.description = "Place TIP on a pin, then drag a wire from the LEAD socket. Rotate around the tip with R.";
@@ -1119,7 +1172,7 @@ void makeBench(PartDef& d, const Props& p) {
         for (int i=-4; i<=4; ++i) b.line(-950,-1220+i*140,950,-1220+i*140,6,rgba(62,82,97));
         b.text(0,-550,formatSI(bench::timeDiv(p),"s")+"/div",80,SILK);
         if (hd) {
-            const auto colors=std::array{yellow,pink,cyan,green};
+            const uint32_t colors[] = {yellow, pink, cyan, green};
             for (int i=0;i<4;++i)
                 b.text(-750+500*i,-1860,std::to_string(i+1)+" "+formatSI(bench::voltsDiv(p,i),"V"),68,colors[i]);
         } else for (int i=0;i<2;++i)
@@ -1750,6 +1803,8 @@ const std::map<std::string, Gen>& generators() {
         {"pcb_board", {"PCB", "PCB", {{"width", "80"}, {"height", "50"}, {"layers", "two layers (double-sided)"}}, makeBoard}},
         {"via", {"Via", "PCB", {}, makeVia}},
         {"hole", {"Mounting Hole", "PCB", {{"diameter", "3.2mm"}}, makeHole}},
+        {"vep_terminal", {"VEP Terminal", "Tools", {}, makeVirtualElectrical}},
+        {"vep_twoport", {"VEP Two-Port Network", "Tools", {}, makeVirtualElectrical}},
         {"test_probe", {"Test Probe", "Tools", {{"color", "Red"}}, makeTestProbe}},
         {"sds824xhd", {"SIGLENT SDS824X HD", "Tools", [] {
             Props values{{"timeDiv","200us"},{"trigger","CH1"},{"slope","Rising"},{"level","0V"},
@@ -1959,6 +2014,8 @@ const std::vector<LibEntry>& partLibrary() {
         add("sds824xhd", "SIGLENT SDS824X HD");
         add("utp1306", "UNI-T UTP1306");
         add("sdg1032x", "SIGLENT SDG1032X");
+        add("vep_terminal", "VEP Terminal");
+        add("vep_twoport", "VEP Two-Port Network");
         for (auto& e : catalogEntries()) if (!isDataType(e.type)) v.push_back(e);  // data parts replace catalog ones
         for (auto& e : dataEntries()) v.push_back(e);
         return v;

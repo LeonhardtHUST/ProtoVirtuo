@@ -370,6 +370,54 @@
       "notes": "Piezo buzzer as a 170 Ohm load."
     },
     {
+      "model": "vep_terminal",
+      "model_version": 1,
+      "dynamic": false,
+      "simulates": true,
+      "legacy_alias": false,
+      "roles": [
+        {
+          "role": "plus",
+          "required": true
+        },
+        {
+          "role": "minus",
+          "required": true
+        }
+      ],
+      "pin_param_keys": [],
+      "item_kinds": [],
+      "params": [],
+      "constants": {},
+      "notes": "Simulation-only VEP terminal. Open circuit without a session binding."
+    },
+    {
+      "model": "vep_twoport",
+      "model_version": 1,
+      "dynamic": false,
+      "simulates": true,
+      "legacy_alias": false,
+      "roles": [
+        {
+          "role": "plus1",
+          "required": true
+        },
+        {
+          "role": "plus2",
+          "required": true
+        },
+        {
+          "role": "com",
+          "required": true
+        }
+      ],
+      "pin_param_keys": [],
+      "item_kinds": [],
+      "params": [],
+      "constants": {},
+      "notes": "VEP admittance network with a common return. Open circuit without a session binding."
+    },
+    {
       "model": "utp1306",
       "model_version": 1,
       "dynamic": false,

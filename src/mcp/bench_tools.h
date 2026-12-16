@@ -9,6 +9,7 @@
 #include "sds_decode.h"
 #include "connectivity_graph.h"
 #include "tools.h"
+#include "vep_session.h"
 #include <functional>
 #include <utility>
 
@@ -34,6 +35,10 @@ class BenchSession {
     const int* liveRevision_ = nullptr;
     const bool* liveOn_ = nullptr;
     std::function<void()> start_;
+    const vep::Session* virtualClock_ = nullptr;
+    bool external(const Document& doc) const {
+        return virtualClock_ && virtualClock_->active() && !virtualClock_->stale(doc);
+    }
 
 public:
     void bind(Simulator& solver, const SimResult& frame, const bool& on, const int& revision,
@@ -45,14 +50,26 @@ public:
         start_ = std::move(start);
     }
 
+    void useClock(const vep::Session& clock) {
+        virtualClock_ = &clock;
+        if (!live()) {
+            revision_ = -1;
+            result_ = {};
+        }
+    }
     bool live() const { return liveOn_ != nullptr; }
     const SimResult* frame(const Document& doc) const {
+        if (external(doc)) {
+            if (virtualClock_->frame) return &*virtualClock_->frame;
+            if (!live() || !virtualClock_->tick) return nullptr;
+        }
         if (live()) return *liveOn_ && *liveRevision_ == doc.revision ? frame_ : nullptr;
         return epoch_ == doc.epoch() && revision_ == doc.revision ? frame_ : nullptr;
     }
     const char* state(const Document& doc, int id) const {
-        if (live() ? !*liveOn_ : !frame(doc)) return "idle";
-        switch (simulator_->acquisition(id)) {
+        if (!external(doc) && (live() ? !*liveOn_ : !frame(doc))) return "idle";
+        auto* solver = external(doc) ? virtualClock_->solver.get() : simulator_;
+        switch (solver->acquisition(id)) {
             case Simulator::Acquisition::Run: return "run";
             case Simulator::Acquisition::Single: return "single";
             case Simulator::Acquisition::Stop: return "stop";

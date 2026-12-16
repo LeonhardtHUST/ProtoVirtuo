@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "doc.h"
+#include "vep.h"
 
 // ---- PCB autorouter (grid A*, two layers with vias) ----
 struct RouteResult {
@@ -44,6 +45,9 @@ struct SimResult {
     bool ran = false;
     std::string message;
     double time = 0;                          // simulated seconds
+    bool solveFailed = false;
+    std::map<int, pv::vep::Reading> ports;
+    std::vector<bool> measuredNets;           // zero in netVoltage can also mean an unsolved node
     std::vector<double> netVoltage;           // per global net
     std::map<int, float> brightness;          // LED part id -> 0..1 (above 1 = overdriven)
     std::map<int, uint32_t> glow;             // RGB LED part id -> mixed colour
@@ -106,7 +110,8 @@ public:
     void forceTrigger(int partId);
     void serialInput(int partId, const std::string& text);  // type into a board's Serial port
     // Advance the circuit by `seconds` of simulated time (1 ms steps, capped per call).
-    SimResult step(const Document& doc, const Connectivity& conn, const std::set<int>& pressedButtons, double seconds, bool live = false);
+    SimResult step(const Document& doc, const Connectivity& conn, const std::set<int>& pressedButtons, double seconds, bool live = false,
+                   const pv::vep::Window& ports = {});
     double time = 0;
 
 private:

@@ -1443,6 +1443,9 @@ void simulationMenuTests(int& failures) {
     findSimulation().children[2].action();
     check(app.ui.sheetOpen("simulation-details"), "Tools opens the read-only simulation details sheet", failures);
     app.ui.closeSheet();
+    app.openVepSheet();
+    check(app.ui.sheetOpen("vep") && !app.vep.active(), "inspecting virtual ports does not bind a clock", failures);
+    app.ui.closeSheet();
     findSimulation().children[0].action();
     check(!app.simOn, "the same Tools command stops an active simulation", failures);
     app.startScreen = true;
@@ -3376,6 +3379,14 @@ void toolTests(int& failures) {
         c2.loadWirePrefs();
         check(c2.wireColorMem[BB] == red && c2.wireColorMem[PCB] == rgba(40, 170, 80),
               "the remembered colours are read back on the next start", failures);
+        check(!c2.autoWireColor, "manual breadboard colour overrides automatic colour after restart", failures);
+        b.autoWireColor = true;
+        b.saveWirePrefs(BB);
+        c2.loadWirePrefs();
+        check(c2.autoWireColor, "automatic wire colour can be re-enabled with a remembered colour", failures);
+        b.setWireColor(BB, wid, red);
+        c2.loadWirePrefs();
+        check(!c2.autoWireColor, "choosing the same colour still overrides automatic colour", failures);
         // the eyedropper: take a wire's colour without repainting anything
         b.setWireColor(BB, wid, rgba(65, 140, 225));
         check(b.wireColorMem[BB] == rgba(65, 140, 225), "the eyedropper colour becomes the new-wire colour", failures);
@@ -4181,6 +4192,11 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
         if (g_shot.sim) g_app->simOn = true;
     }
     if (!g_shot.out.empty()) {
+        // Both ordinary AI screenshots and recordings must use the test command.
+        if (!g_agentCmd.empty()) {
+            g_app->agentKind = "custom";
+            g_app->agentCustomCommand = g_agentCmd;
+        }
         if (g_shot.fontSize != 0) g_app->setUIFontSize(g_shot.fontSize);
         g_app->search = g_shot.search;
         if (g_shot.w > 0) {
@@ -4258,6 +4274,8 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
         else if (g_shot.sheet == "settings") g_app->openSettingsSheet();
         else if (g_shot.sheet == "about") g_app->showAbout();
         else if (g_shot.sheet == "licenses") openSourceLicenses(g_app->ui);
+        else if (g_shot.sheet == "vep") g_app->openVepSheet();
+        else if (g_shot.sheet == "specs") g_app->openSpecSheet();
         else if (g_shot.sheet == "simulation") g_app->openSimulationDetails();
         else if (g_shot.sheet == "upload")
             for (auto& p : g_app->doc.parts)
@@ -4353,7 +4371,6 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
                 app->frameTap = [](SDL_Surface* s) { g_ui.frame(s); };
                 app->rightTab = 3;
                 app->detectAgents();
-                if (!g_agentCmd.empty()) { app->agentKind = "custom"; app->agentCustomCommand = g_agentCmd; }
                 S.t0 = now;
             }
             bool running = false, detected = false;

@@ -107,7 +107,7 @@ struct TekScope {
     }
     void run(Mode mode) {
         if (!app.simOn) app.toggleSim();
-        app.simulator.acquire(pid,mode);
+        app.activeSimulator().acquire(pid,mode);
     }
     bool visible(int k) const {
         return k==2 ? mathOn : props.at(k?"display2":"display1")!="Off";
@@ -227,7 +227,7 @@ struct TekScope {
         f.mark(502,179,505,181,1,F::ink);
         if (press(543,178,"Save",F::plastic,"Recall")) menu.open("Save/Recall");
         if (press(585,178,"Default",F::plastic,"Setup")) recallDefaults();
-        if (press(627,178,"Single",app.simulator.acquisition(pid)==Mode::Single?F::lime:F::plastic)) {
+        if (press(627,178,"Single",app.activeSimulator().acquisition(pid)==Mode::Single?F::lime:F::plastic)) {
             autorange=0; run(Mode::Single);
         }
         if (press(543,202,"Function",F::dark)) menu.open("Function");
@@ -275,7 +275,7 @@ struct TekScope {
         if (lev.press && !stopped && !scan && !channels[trig].empty())
             set("level",formatSI((readings[trig].low+readings[trig].high)*.5,"V"));
         if (lev.ticks) set("level",num(std::clamp(bench::setting(props,"level",0,-300,300)+lev.ticks*.1*scale(trig),-300.,300.),6)+"V");
-        if (press(627,310,"Force Trig") && !stopped && !scan) app.simulator.forceTrigger(pid);
+        if (press(627,310,"Force Trig") && !stopped && !scan) app.activeSimulator().forceTrigger(pid);
         auto& usb=functions.usb;
         Rect port=f.rect(389,367,24,10);
         if (f.ui.hotRect(port) && f.in.released && port.contains(f.in.pressPos)) note(usb.toggle());
@@ -772,7 +772,7 @@ struct TekScope {
         const auto* p=app.doc.part(pid);
         if (!p || p->type!="tbs1052b" || app.readOnly) { app.ui.closeInstrumentWindow(); return; }
         props=p->effectiveProps();
-        auto mode=app.simulator.acquisition(pid);
+        auto mode=app.activeSimulator().acquisition(pid);
         stopped=!app.simOn || mode==Mode::Stop;
         span=10*bench::timeDiv(props); delay=bench::delay(props);
         trig=props["trigger"]=="CH2";

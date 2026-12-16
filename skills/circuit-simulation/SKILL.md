@@ -14,3 +14,9 @@ Start with `get_design {}` to confirm the target, labels and existing requiremen
 - If the server offers bench tools, for a TBS1052B acquisition identify the instrument with `bench_status {}`. Use `read_scope` to inspect a record. Starting or stopping acquisition through `control_scope` changes instrument state. For requested acquisitions the GUI advances its own clock, while standalone can use `step` to advance. A fresh `measure` simulation cannot reproduce a captured trace.
 
 If frequency is missing, inspect the waveform, resolve the signal and extend the observation window to cover several cycles when feasible (maximum 30 seconds). If still inconclusive, report that limitation. Distinguish simulated measurements from physical hardware performance.
+
+## Virtual electrical ports
+
+When the user requests external signals, use `vep {"action":"list"}` to find virtual part IDs. Ordinary snapshots and measurements leave these ports open. Check signal and return wiring first. A live session takes over the simulation clock. Start only when requested and stop your own session when done.
+
+For a loaded terminal with ID 7, a finite 50 Ω source uses `vep {"action":"start","step_s":0.000001,"bindings":[{"part":7,"mode":"source","resistance_ohm":50}]}`. Substitute the returned epoch and next tick in `vep {"action":"step","epoch":"E","tick":0,"inputs":[{"part":7,"e_V":5}]}`. Current is positive into the port. Report both the measured voltage and signed current. Use `vep {"action":"status"}` after an uncertain response. Never advance a guessed tick. End with `vep {"action":"stop","epoch":"E"}`. Editing the project invalidates the session.

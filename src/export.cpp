@@ -578,7 +578,12 @@ static std::string csvField(const std::string& s) {
 std::string exportBomCsv(const Document& doc) {
     struct Row { std::string title, props; std::vector<std::string> labels; };
     std::map<std::string, Row> rows;
+    std::set<int> virtualParts;
     for (auto& p : doc.parts) {
+        if (p.virtualElectrical()) {
+            virtualParts.insert(p.id);
+            continue;
+        }
         if (!p.def || p.def->isBoard || p.type == "via" || !p.def->netProp.empty() || p.type == "multimeter") continue;
         std::string props;
         for (auto& kv : mergedProps(p.type, p.props)) {
@@ -599,7 +604,11 @@ std::string exportBomCsv(const Document& doc) {
         o += std::to_string(kv.second.labels.size()) + "," + csvField(labels) + "," + csvField(kv.second.title) + "," + csvField(kv.second.props) + "\n";
     }
     int bbWires = 0;
-    for (auto& w : doc.wires) if (w.view == BB) bbWires++;
+    for (const auto& w : doc.wires) {
+        if (w.view != BB) continue;
+        if (virtualParts.count(w.ends[0].part) || virtualParts.count(w.ends[1].part)) continue;
+        ++bbWires;
+    }
     if (bbWires) o += std::to_string(bbWires) + ",\"\",\"Jumper wire\",\"\"\n";
     return o;
 }
@@ -615,7 +624,7 @@ std::string exportNetlistXml(const Document& doc, const Connectivity& conn) {
         std::vector<PinRef> pins;
         for (auto& pr : conn.netPins(n)) {
             const PartInst* p = doc.part(pr.part);
-            if (p && !p->def->isBreadboard && p->def->netProp.empty()) pins.push_back(pr);
+            if (p && !p->virtualElectrical() && !p->def->isBreadboard && p->def->netProp.empty()) pins.push_back(pr);
         }
         if (pins.size() < 2) continue;
         o += "  <net name=\"" + esc(conn.netName(n)) + "\">\n";

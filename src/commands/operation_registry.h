@@ -288,6 +288,7 @@ inline const char* documentCommandId(const std::string& tool) {
         {"place_on_breadboard", "document.place_on_breadboard"},
         {"remove_part", "document.remove_part"},
         {"connect", "document.connect"},
+        {"tidy_wires", "document.tidy_wires"},
         {"remove_wire", "document.remove_wire"},
         {"autoroute", "document.autoroute"},
         {"add_spec", "document.add_spec"},

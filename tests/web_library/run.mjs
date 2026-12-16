@@ -263,7 +263,16 @@ async function main() {
       check('boot: app reports ready after the pre-run FS population', false, error.message);
       throw error;
     }
-    const bootInfo = await info();
+    // The loader can start its first IndexedDB flush between two CDP calls.
+    // Wait for that transient state to settle, still rejecting terminal errors.
+    const settledInfo = (target) => target.waitFor(
+      `(() => {
+        const info = JSON.parse(Module.ccall('de_web_storage_info','string',[],[]));
+        return info.storage.state === 'flushing' ? false : info;
+      })()`,
+      { timeoutMs: 30000, description: 'the library to finish its startup flush' },
+    );
+    const bootInfo = await settledInfo(page);
     check('boot: store is mounted and the library root exists', bootInfo.storage.state === 'ready', bootInfo.storage.state);
     check('boot: page mounted the same data dir SDL reported', bootInfo.storage.root.startsWith(bootInfo.storage.dataRoot), {
       root: bootInfo.storage.root,
@@ -393,7 +402,7 @@ async function main() {
       check('reload: the app comes back after a same-context reload', false, error.message);
     }
     if (reloaded) {
-      const afterReload = await info();
+      const afterReload = await settledInfo(page);
       check('reload: the app comes back after a same-context reload', afterReload.storage.state === 'ready', afterReload.storage.state);
       check(
         'reload: the imported part is still in the library',
@@ -545,6 +554,64 @@ async function main() {
     }
 
     // ---------------------------------------------- 8. download and reopen it
+    // Exercise the same click routing and requirement editor as the native app.
+    // Start with a single half+ board and no connections.
+    const routeFixture = JSON.parse(fs.readFileSync(path.join(REPO, 'examples/LED_with_battery.dez'), 'utf8'));
+    routeFixture.parts = routeFixture.parts.filter(p => p.label === 'BB1');
+    routeFixture.resources = routeFixture.resources.filter(r => r.id === 'breadboard-half-plus');
+    routeFixture.wires = [];
+    routeFixture.notes = [];
+    routeFixture.title = 'Routing and specs';
+    fs.writeFileSync(path.join(site, 'app/routing.pvt'), JSON.stringify(routeFixture));
+    const editor = await openPage();
+    await editor.navigate(`${appUrl}#src=routing.pvt`, { waitUntil: 'load' });
+    const routeInfo = await editor.waitForAppReady({ timeoutMs: 90000 });
+    check('route: fixture opened', routeInfo.app.title === routeFixture.title && routeInfo.app.wires === 0, routeInfo.app);
+    await connection.send('Emulation.setDeviceMetricsOverride',
+      { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false }, editor.sessionId);
+    await editor.waitFor('document.querySelector("canvas").height === 800');
+    const click = async (x, y) => {
+      for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+        await connection.send('Input.dispatchMouseEvent',
+          { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1 }, editor.sessionId);
+        await sleep(100);
+      }
+    };
+    const press = async (name, code, vk) => {
+      for (const type of ['rawKeyDown', 'keyUp']) {
+        await connection.send('Input.dispatchKeyEvent',
+          { type, key: name, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk }, editor.sessionId);
+        await sleep(100);
+      }
+    };
+    await click(800, 600);
+    await press('0', 'Digit0', 48);
+    await click(260, 24);
+    await click(300, 64);
+    await click(147, 188);
+    await click(147, 103);
+    await click(609, 103);
+    await editor.screenshot(path.join(shots, 'route-preview.png'));
+    check('route: draft is outside the document', (await info(editor)).app.wires === 0);
+    await click(609, 260);
+    await editor.screenshot(path.join(shots, 'route-committed.png'));
+    check('route: clicked endpoints committed one wire', (await info(editor)).app.wires === 1);
+    await click(325, 24);
+    await click(365, 140);
+    await click(455, 205);
+    await editor.screenshot(path.join(shots, 'spec-picker.png'));
+    await click(450, 411);
+    await click(870, 315);
+    await editor.screenshot(path.join(shots, 'spec-added.png'));
+    await click(840, 369);
+    await editor.waitFor(`JSON.parse(Module.ccall('de_web_storage_info','string',[],[])).app.scanCases > 0`,
+      { timeoutMs: 20000, description: 'tolerance scan completed' });
+    const scanned = (await info(editor)).app;
+    check('specs: a manual requirement is checked', scanned.specs === 1 && scanned.scanCases === 1, scanned);
+    await editor.screenshot(path.join(shots, 'spec-scanned.png'));
+    await press('Escape', 'Escape', 27);
+    await editor.screenshot(path.join(shots, 'spec-badge.png'));
+
     const seedDesign = path.join(REPO, 'docs/contracts/examples/project.v4.json');
     fs.copyFileSync(seedDesign, path.join(site, 'app/seed.dez'));
     const designPage = await openPage();

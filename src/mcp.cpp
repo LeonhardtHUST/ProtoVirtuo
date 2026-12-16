@@ -45,6 +45,7 @@
 #include "live.h"
 #include "mcp.h"
 #include "mcp/bench_tools.h"
+#include "mcp/vep_tools.h"
 #include "bench_compat.h"
 #include "wire_path.h"
 #include "mcp/mcp_bundle_tools.h"
@@ -252,6 +253,8 @@ public:
     Json handle(const Json& msg, bool& reply);
     static const Json& tools();
     pv::mcp::BenchSession benchSession;
+    pv::vep::Session standaloneVep;
+    pv::vep::Session* vep = &standaloneVep;
     // Transport metadata of the tools/call being served (target binding and the
     // caller's idempotency key). Set by handle(), read by the proxy forwarder.
     const std::optional<pv::DocumentTarget>& pendingTarget() const { return pendingTarget_; }
@@ -448,9 +451,9 @@ private:
         return arr;
     }
     // The specs checked against one simulation run: pass/FAIL, measured value, waveform.
-    Json specsCheckedJson() const {
-        Connectivity c = projectConn();
-        const auto res = checkSpecs(doc_, c);
+    Json specsCheckedJson(bool tolerances) const {
+        auto sweep = tolerances ? stressSpecs(doc_) : StressResult{};
+        const auto res = sweep.nominal.empty() ? checkSpecs(doc_, projectConn()) : std::move(sweep.nominal);
         Json arr = Json::array();
         int pass = 0;
         for (size_t i = 0; i < doc_.specs.size(); i++) {
@@ -464,12 +467,39 @@ private:
             if (res[i].error) o.set("error", true);
             o.set("measured", res[i].measured);
             if (!res[i].wave.empty()) o.set("waveform", res[i].wave);
+            if (tolerances) {
+                const auto& row = sweep.specs[i];
+                Json scan = Json::object();
+                scan.set("axes", sweep.axes);
+                scan.set("cases", sweep.corners);
+                scan.set("samples", row.samples);
+                scan.set("holds", row.holds);
+                if (row.samples && s.check != "no_damage") {
+                    scan.set("min", row.lo);
+                    scan.set("max", row.hi);
+                    scan.set("unit", row.unit);
+                }
+                if (!row.failsAt.empty()) {
+                    scan.set("fails_at", row.failsAt);
+                    scan.set("measured_there", row.failMeasured);
+                }
+                if (row.error) {
+                    scan.set("error_at", row.errorAt);
+                    scan.set("error", row.errorMessage);
+                }
+                o.set("tolerance", scan);
+            }
             if (!s.note.empty()) o.set("note", s.note);
             arr.push(o);
             if (res[i].pass) pass++;
         }
         Json out = Json::object();
         out.set("summary", std::to_string(pass) + "/" + std::to_string(doc_.specs.size()) + " specs pass");
+        if (tolerances) {
+            std::string note = "Summary and pass are nominal. See tolerance.holds for the grouped scan including nominal.";
+            if (!sweep.note.empty()) note += " " + sweep.note;
+            out.set("note", note);
+        }
         out.set("specs", arr);
         return out;
     }
@@ -710,8 +740,7 @@ private:
             markWireAttached(d,w,0);
             markWireAttached(d,w,1);
         }
-        d.wires.push_back(w);
-        d.touch();
+        d.wires.push_back(std::move(w));
     }
 
     static std::string text(const Json& j) { return j.dump(); }
@@ -1172,6 +1201,17 @@ Json Server::callImpl(const std::string& name, const Json& a) {
         result.set("lead","lead");
         return result;
     }
+    if (name == "vep") {
+        try {
+            auto result = pv::mcp::vepCall(*vep, doc_, a, newInstanceId);
+            if (a["action"].str() == "start") benchSession.useClock(*vep);
+            return result;
+        } catch (const pv::mcp::VepError& e) {
+            failIssue(e.code, e.pointer, e.message);
+        }
+    }
+    if (name == "control_scope" && vep->active() && !vep->stale(doc_))
+        failIssue("VEP_BUSY", "/arguments", "Stop the VEP clock before controlling acquisition");
     if (name == "bench_status") {
         if (a.has("board")!=a.has("hole"))
             failIssue("INVALID_ARGUMENTS","/arguments","Supply board and hole together.");
@@ -1552,31 +1592,109 @@ Json Server::callImpl(const std::string& name, const Json& a) {
     if (name == "connect") {
         if (a.has("points") && (a["views"].size()!=1 || a.has("wires")))
             failIssue("INVALID_ARGUMENTS","/arguments/points","Specify one connection in one explicit view for stroke samples.");
-        PartInst& pa = findPart(a["from_part"]);
-        PartInst& pb = findPart(a["to_part"]);
-        int ia = findPin(pa, a["from_pin"]), ib = findPin(pb, a["to_pin"]);
         std::vector<int> views;
         if (a["views"].isArray()) {
-            for (auto& v : a["views"].items()) views.push_back(viewFromName(v.str()));
+            for (auto& v : a["views"].items()) {
+                const int view = viewFromName(v.str());
+                if (std::find(views.begin(), views.end(), view) != views.end()) fail("duplicate view " + v.str());
+                views.push_back(view);
+            }
         } else {
             if (doc_.multiView) views.push_back(SCH);
             views.push_back(BB);
         }
-        const int paId = pa.id, pbId = pb.id;
-        std::vector<int> wiredViews;
-        for (int v : views)
-            if (doc_.part(paId)->inView(v) && doc_.part(pbId)->inView(v)) wiredViews.push_back(v);
-        if (wiredViews.empty()) fail("no requested view supports both parts");
-        uint32_t color = parseColor(a["color"].str("#418ce1"));
+        // Resolve every endpoint before staging. Keep only stable IDs across commit.
+        struct Connection {
+            PinRef from, to;
+            std::vector<int> views;
+        };
+        std::vector<Connection> plan;
+        const bool batch = a.has("wires");
+        const size_t count = batch ? a["wires"].size() : 1;
+        for (size_t i = 0; i < count; ++i) {
+            auto endpoint = [&](size_t side) -> PinRef {
+                if (!batch) {
+                    const auto& part = findPart(a[side ? "to_part" : "from_part"]);
+                    return {part.id, findPin(part, a[side ? "to_pin" : "from_pin"])};
+                }
+                const auto token = a["wires"][i][side].str();
+                const auto dot = token.find('.');
+                try {
+                    if (dot == 0 || dot == std::string::npos || dot + 1 == token.size())
+                        failIssue("INVALID_ENDPOINT", "", "use part.pin, e.g. R1.pin1");
+                    const auto& part = findPart(token.substr(0, dot));
+                    return {part.id, findPin(part, token.substr(dot + 1))};
+                } catch (ToolError& error) {
+                    error.pointer = "/wires/" + std::to_string(i) + "/" + std::to_string(side);
+                    error.msg = "wires[" + std::to_string(i) + "][" + std::to_string(side) + "]: " + error.msg;
+                    throw;
+                }
+            };
+            Connection wire{endpoint(0), endpoint(1), {}};
+            const auto* from = doc_.part(wire.from.part);
+            const auto* to = doc_.part(wire.to.part);
+            for (int v : views)
+                if (from->inView(v) && to->inView(v)) wire.views.push_back(v);
+            if (wire.views.empty())
+                failIssue("DOMAIN_REJECTED", batch ? "/wires/" + std::to_string(i) : "/views",
+                          "no requested view supports both parts");
+            plan.push_back(std::move(wire));
+        }
+        const uint32_t color = parseColor(a["color"].str("#418ce1"));
         stage(pv::CommandKind::Connect, [&](Document& d) {
-            for (int v : wiredViews) addWire(d, v, *d.part(paId), ia, *d.part(pbId), ib, color, a);
+            for (const auto& w : plan)
+                for (int v : w.views) addWire(d, v, *d.part(w.from.part), w.from.pin, *d.part(w.to.part), w.to.pin, color, a);
+            d.touch();
         });
-        Connectivity c = std::find(wiredViews.begin(), wiredViews.end(), BB) != wiredViews.end() ? projectConn() : conn();
-        const PartInst* A = doc_.part(paId);
-        Json j = Json::object();
-        j.set("connected", pinRefName({paId, ia}) + " ↔ " + pinRefName({pbId, ib}));
-        j.set("net", c.netName(c.netOf(A->id, ia)));
-        return j;
+        // A later pair may merge two earlier nets. Report the final names for all pairs.
+        std::optional<Connectivity> physical, logical;
+        Json result = Json::object(), pairs = Json::array();
+        for (const auto& w : plan) {
+            const bool usePhysical = !doc_.multiView && std::find(w.views.begin(), w.views.end(), BB) != w.views.end();
+            auto& c = usePhysical ? physical : logical;
+            if (!c) c = usePhysical ? projectConn() : conn();
+            const auto pair = pinRefName(w.from) + " ↔ " + pinRefName(w.to);
+            const auto net = c->netName(c->netOf(w.from.part, w.from.pin));
+            if (batch) pairs.push(pair + "  (" + net + ")");
+            else {
+                result.set("connected", pair);
+                result.set("net", net);
+            }
+        }
+        if (batch) result.set("connected", std::move(pairs));
+        return result;
+    }
+    if (name == "tidy_wires") {
+        const int view = viewFromName(a["view"].str(), BB);
+        const bool includeManual = a["include_manual"].boolean();
+        int total = 0, tidied = 0;
+        std::set<int> eligible;
+        for (const Wire& w : doc_.wires) {
+            if (w.view != view) continue;
+            ++total;
+            if (w.freehand || !w.ends[0].attached() || !w.ends[1].attached()) continue;
+            if (!includeManual && !w.tidy && !w.autorouted && w.pts.size() > 2) continue;
+            eligible.insert(w.id);
+        }
+        stage(pv::CommandKind::TidyWires, [&](Document& d) {
+            if (eligible.empty()) return;
+            Connectivity before, after;
+            before.build(d);
+            tidied = tidyWires(d, view, &eligible);
+            after.build(d);
+            // samePartition compares both global roots and each physical view,
+            // including breadboard-only contacts even in a multi-view design.
+            if (!before.samePartition(after))
+                failIssue("CONNECTIVITY_CHANGED", "/view", "tidying would change a connection in this design");
+            d.touch();
+        });
+        Json result = Json::object();
+        result.set("tidied", tidied);
+        result.set("wires_in_view", total);
+        if (tidied < total)
+            result.set("note", std::to_string(total - (int)eligible.size()) + " skipped (manual bends or unattached), " +
+                       std::to_string((int)eligible.size() - tidied) + " without a route");
+        return result;
     }
     if (name == "remove_wire") {
         int id = a["wire"].i();  // validated as an int
@@ -1710,7 +1828,11 @@ Json Server::callImpl(const std::string& name, const Json& a) {
         Json j = Json::object();
         j.set("watched_seconds", std::clamp(secs, 0.05, 30.0));
         Json sig = Json::object();
-        for (auto& t : run.traces) sig.set(t.ref, traceJson(t));
+        if (run.solveFailed) fail("simulation failed");
+        for (auto& t : run.traces) {
+            if (!t.error.empty()) fail(t.error);
+            sig.set(t.ref, traceJson(t));
+        }
         j.set("signals", sig);
         if (!run.damaged.empty()) {
             Json d = Json::array();
@@ -1781,7 +1903,7 @@ Json Server::callImpl(const std::string& name, const Json& a) {
             j.set("note", "The design has no specs yet: add one with add_spec.");
             return j;
         }
-        return specsCheckedJson();
+        return specsCheckedJson(a["tolerances"].boolean());
     }
     if (name == "autoroute") {
         bool hasBoard = false;
@@ -2080,6 +2202,9 @@ McpSession::McpSession(Document* live) {
     impl_ = std::make_unique<Impl>(live);
 }
 McpSession::~McpSession() = default;
+void McpSession::bindVep(pv::vep::Session& session) {
+    impl_->server->vep = &session;
+}
 void McpSession::bindBench(Simulator& solver, const SimResult& frame, const bool& on,
                            const int& revision, std::function<void()> start) {
     impl_->server->benchSession.bind(solver,frame,on,revision,std::move(start));

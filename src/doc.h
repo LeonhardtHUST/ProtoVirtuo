@@ -21,7 +21,7 @@ pv::ResourceValidationOptions documentResourceOptions();
 // accepted on save; only the default changes.
 constexpr const char* kFileExt = ".pvt";
 constexpr const char* kLegacyFileExt = ".dez";
-constexpr const char* kAppVersion = "1.0.0";
+constexpr const char* kAppVersion = "1.1.0";
 
 // A user-given name on one pin. Pins that carry the same name are one net even
 // without a wire between them — a schematic-style net label. Names are matched
@@ -70,6 +70,7 @@ struct PartInst {
     // The rear socket sits above the circuit. Only the tip can touch a pin
     // below it. Both ends accept explicitly attached wires.
     int scopeChannels() const { return type=="sds824xhd" ? 4 : type=="tbs1052b" ? 2 : 0; }
+    bool virtualElectrical() const { return def && (def->sim == "vep_terminal" || def->sim == "vep_twoport"); }
     bool benchInstrument() const { return type == "utp1306" || scopeChannels() || type == "sdg1032x"; }
     bool raisedSocket(int v, int pin) const { return v == BB && pin == 1 && type == "test_probe"; }
     Vec2 pinPos(int pin, int view) const { return place[view].apply(def->pins[pin].pos[view]); }

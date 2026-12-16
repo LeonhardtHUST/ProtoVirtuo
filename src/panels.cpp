@@ -211,11 +211,16 @@ std::vector<MenuItem> App::routingMenu() {
         widths.push_back(item(tr(widthKeys[i]), [this, v]() { doc.rules.traceWidth = v; changed(); }, "", true, std::fabs(doc.rules.traceWidth - v) < 0.1f));
     }
     return {
+        item(tr("menu.routing.click"), [this]() { toggleClickRouting(); }, "Shift+W", !readOnly, clickRouting),
         item(tr("wire.freehand"), [this]() {
             bool enable = !drawFreehand;
+            clickRouting = false;
+            route = {};
             setTool(TOOL_SELECT);
             drawFreehand = enable;
         }, "Alt + Drag", !readOnly && supportsFreehand(view), drawFreehand),
+        item(tr("menu.routing.auto_color"), [this]() { autoWireColor = !autoWireColor; saveWirePrefs(BB); }, "", view == BB, autoWireColor),
+        MenuItem::sep(),
         item(tr("menu.routing.tidy"), [this]() { tidyCommand(); }, "T"),
         item(tr("menu.routing.tidy_auto"), [this]() { autoTidy = !autoTidy; }, "", true, autoTidy),
         MenuItem::sep(),
@@ -1178,7 +1183,7 @@ void App::drawToolbar() {
     }
     // Drawing tools: one button per tool, the active one highlighted. Esc (or the
     // select button) leaves the tool and returns to plain selection.
-    tools.push_back({"t-sel", "select", tr("tb.select"), [this]() { setTool(TOOL_SELECT); }, tool == TOOL_SELECT,
+    tools.push_back({"t-sel", "select", tr("tb.select"), [this]() { clickRouting = false; setTool(TOOL_SELECT); }, tool == TOOL_SELECT && !clickRouting,
                      true, tr("tip.tool_select")});
     tools.push_back({"t-rect", "rect", tr("tb.rect"), [this]() { setTool(TOOL_RECT); }, tool == TOOL_RECT, true, tr("tip.tool_rect")});
     tools.push_back({"t-line", "line", tr("tb.line"), [this]() { setTool(TOOL_LINE); }, tool == TOOL_LINE, true, tr("tip.tool_line")});
@@ -1293,7 +1298,7 @@ void App::drawCanvasOverlay() {
     Rect c = rCanvas;
     bool empty = true;
     for (auto& p : doc.parts) if (p.inView(view) && !p.def->isBoard && !p.def->isBreadboard) { empty = false; break; }
-    if (empty && !readOnly) {
+    if (empty && !readOnly && !clickRouting) {
         std::string hint = tr(compact ? "overlay.hint_tap" : "overlay.hint_drag");
         float w = g.textWidth(hint, 15 * s) + 36 * s;
         Rect r(c.center().x - w / 2, c.y + 18 * s, w, 38 * s);
@@ -1302,10 +1307,12 @@ void App::drawCanvasOverlay() {
         g.text(r.center(), hint, 15 * s, ui.th.textDim, 1);
     }
     drawToolHint();
+    drawSpecBadge();
     float y = c.y + 12 * s;
     simNotesRect = Rect();
     if (simOn) {
         std::string msg = sim.message.empty() ? tr("overlay.simulating") : sim.message;
+        if (vepClock) msg = trf("vep.overlay", {std::to_string(vep.tick)});
         float w = g.textWidth(msg, 13.5f * s) + 44 * s;
         Rect r(c.x + 12 * s, y, w, 30 * s);
         g.fillRoundRect(r, 15 * s, rgba(28, 116, 222, 235));

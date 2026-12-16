@@ -46,6 +46,7 @@ enum class CommandKind {
     AttachProbe,
     SetProjectMode,
     SetWireStyle,
+    TidyWires,
 };
 
 // A command outcome. Applied/NoOp are successful; the rest are failures.
@@ -65,6 +66,7 @@ inline const char* commandName(CommandKind kind) noexcept {
         case CommandKind::PlaceOnBreadboard: return "document.place_on_breadboard";
         case CommandKind::RemovePart: return "document.remove_part";
         case CommandKind::Connect: return "document.connect";
+        case CommandKind::TidyWires: return "document.tidy_wires";
         case CommandKind::RemoveWire: return "document.remove_wire";
         case CommandKind::Autoroute: return "document.autoroute";
         case CommandKind::AddSpec: return "document.add_spec";

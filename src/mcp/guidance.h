@@ -13,7 +13,7 @@ namespace pv::mcp {
 inline constexpr char workflow[] =
     "Identify target with get_design (summary:true for orientation). list_parts finds types. get_part_info lists pins. "
     "Before placement use analyze_placement. Use simulate for snapshots, measure for timing/PWM, check_specs for requirements, look for live views. "
-    "Where available, bench_status inspects instruments. After autoroute verify run_drc and unrouted nets. Preview imports via library_plan_import or catalog_bundle_analyze. Preview subcircuits with assembly_bundle_insert. "
+    "Use vep to bind virtual ports and step external signals. Where available, bench_status inspects instruments. After autoroute verify run_drc and unrouted nets. Preview imports via library_plan_import or catalog_bundle_analyze. Preview subcircuits with assembly_bundle_insert. "
     "Save/export only on request. Report evidence and uncertainty.";
 
 // Select one concrete suggestion from the actual result, including negative
@@ -53,6 +53,8 @@ inline std::string_view suggestion(const std::string& name, const Json& result, 
         if (!result["parts"].size()) return "Try a shorter type or title in list_parts. library_list searches installed resources.";
         return "get_part_info accepts a returned type ID and optional properties to resolve its exact pinout.";
     }
+    if (name == "add_part" && (result["type"].str() == "vep_terminal" || result["type"].str() == "vep_twoport"))
+        return "Wire the signal and return pins first. Use vep action list, start, step and stop. Ordinary simulation leaves virtual ports open.";
     if (name == "control_scope") {
         if (result["budgetLimited"].boolean() && !live)
             return "Check advancedSeconds. Continue acquisition with control_scope action step before read_scope if needed.";

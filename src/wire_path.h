@@ -7,7 +7,7 @@ inline bool supportsFreehand(int view) { return view == BB || view == SCH; }
 // The starting terminal decides the default. Connecting the other end to
 // an instrument must not change a route already drawn from a component.
 inline bool defaultFreehand(const PartInst& start) {
-    return start.benchInstrument() || start.type == "test_probe";
+    return start.benchInstrument() || start.type == "test_probe" || start.virtualElectrical();
 }
 
 // World units (mil). The two terminal positions are exact, even for a

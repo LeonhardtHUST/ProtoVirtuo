@@ -17,6 +17,7 @@
 #include "keys.h"
 #include "probe.h"
 #include "tools.h"
+#include "vep_session.h"
 #include "ui.h"
 #include "wiregrid.h"
 #ifdef PV_NATIVE_STORAGE
@@ -53,6 +54,7 @@ enum DragMode {
     DRAG_WIRE_NEW,
     DRAG_WIRE_END,
     DRAG_WIRE_BEND,
+    DRAG_WIRE_SEG,     // slide one straight run perpendicular to itself
     DRAG_RUBBER,
     DRAG_NOTE_RESIZE,
     DRAG_ANNO,         // moving or resizing an annotation (dragAnnoHandle picks which)
@@ -168,6 +170,20 @@ public:
     Vec2 lastMouse;
     bool middleDrag = false;   // the drag in progress was started with the middle button
     int wireTargetPart = -1, wireTargetPin = -1;
+    Vec2 slideA, slideB;
+    bool clickRouting = false, autoWireColor = true;
+    // A draft never enters the document, even during autosave or a live MCP read.
+    struct RouteDraft {
+        Wire wire;
+        std::vector<size_t> fixed;  // number of points retained after each click
+        int revision = -1;
+        bool manualColor = false;
+        bool active() const { return !fixed.empty(); }
+    } route;
+    void toggleClickRouting();
+    void routeInput(bool overCanvas);
+    void routeColorKey(int digit);
+    uint32_t newWireColor(const Wire& wire) const;
 
     // Cache behind wireEndConnected(): mutable because drawing is const.
     mutable WireGrid wireGridCache;
@@ -207,6 +223,10 @@ public:
     Rect simNotesRect;          // where that toggle was drawn (the canvas ignores clicks there)  // canvas overlay: "not simulated" notes expanded
     SimResult sim;
     Simulator simulator;
+    pv::vep::Session vep;
+    bool vepClock = false;
+    Simulator& activeSimulator() { return vep.active() ? *vep.solver : simulator; }
+    void openVepSheet();
     Uint64 lastSimTicks = 0;
     int simRev = -1;
     std::set<int> simPressed;
@@ -459,6 +479,21 @@ public:
     std::vector<SpecResult> specRes;
     int specRev = -1;              // doc.revision the cached results describe
     Uint64 specDueAt = 0;          // SDL_GetTicks() deadline for the next check
+    std::string specEpoch;
+    Rect specBadge;
+    StressResult specStress;
+    void updateSpecResults();
+    void openSpecSheet();
+    void drawSpecBadge();
+    struct ChatLayout;
+    std::shared_ptr<ChatLayout> chatLayout;
+    std::set<size_t> aiToolOpen;
+    size_t aiSelA = 0, aiSelB = 0;
+    bool aiSelecting = false, aiSelAllReq = false;
+    std::string aiSelText;
+    Rect aiListRect;
+    float aiPrevMax = 0, aiPrevTotal = 0;
+    Uint64 agentStartTicks = 0;
     std::string agentKind = "claude", agentCustomCommand, agentInput;
     bool drawerAI = false;
     size_t agentSeen = 0;  // messages already scrolled to
@@ -554,7 +589,7 @@ public:
     // Screen-space minimum (6 px, 14 on touch) folded into world units, never
     // thinner than the shape itself.
     float hitRadius(int v, float visualHalfWorld) const;
-    bool pinAt(Vec2 screen, int& part, int& pin, int excludePart, int excludePin);
+    bool pinAt(Vec2 screen, int& part, int& pin, int excludePart, int excludePin, float magnetPx = 0);
     void startDrag();
     // Middle button on the canvas: add a bend point on a wire segment, remove one on a
     // bend point, otherwise pan. Returns true when the canvas should start panning.

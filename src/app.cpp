@@ -473,9 +473,13 @@ void App::confirmDiscard(std::function<void()> then) {
 // A new/loaded design starts with nothing running: no simulation, no net selection,
 // no return-path overlay. Called from every path that replaces the document.
 void App::resetCircuitUiState() {
+    vep.stop();
+    vepClock = false;
     drawFreehand = false;
     ui.clearInstruments();
     for (auto& c : cam) c.turns = 0;
+    route = {};
+    clickRouting = false;
     connRev = -1;
     if (!doc.multiView) setView(BB);
     simOn = false;
@@ -1020,7 +1024,7 @@ std::vector<std::string> App::shortcutLines() const {
         lines.push_back(trf("shortcut.entry", {actionLabel(a), chordToText(binds.chord[i])}));
     }
     lines.push_back(std::string());
-    lines.push_back(tr("shortcut.10"));
+    lines.push_back(tr("shortcut.10") + "  " + tr("shortcut.route"));
     lines.push_back(tr("shortcut.11"));
     lines.push_back(tr("shortcut.14"));  // add / remove a bend point, on the canvas
     lines.push_back(tr("shortcut.12"));
@@ -1609,6 +1613,8 @@ void App::runDrc() {
 }
 
 void App::toggleSim() {
+    if (vep.active()) vep.stop();
+    vepClock = false;
     simOn = !simOn;
     if (simOn) serialLog.clear();  // like resetting the board
     simRev = -1;
@@ -1626,6 +1632,7 @@ void App::toggleSim() {
 // "Powered wiring": the simulation runs while the design is edited, so adding or
 // moving a wire shows its effect (voltages, glowing parts, current flow) immediately.
 void App::toggleLiveWiring() {
+    if (vep.active()) { openVepSheet(); return; }
     liveWiring = !liveWiring;
     if (liveWiring) {
         if (!simOn) {
@@ -1685,6 +1692,7 @@ void App::refreshReturnPath() {
 void App::setView(int v) {
     if (v != BB && !doc.multiView) { ui.toast(tr("toast.multi_view")); return; }
     if (v == view) return;
+    route = {};
     cancelAnnoTool();
     view = v;
     ui.clearFocus();
@@ -1696,10 +1704,31 @@ void App::handleShortcuts() {
         spaceRotatePending = false;
         return;
     }
+    if (route.active()) {
+        if (in.key(SDLK_ESCAPE)) { route = {}; return; }
+        if (in.key(SDLK_BACKSPACE) || in.key(SDLK_DELETE)) {
+            route.fixed.pop_back();
+            if (!route.active()) route = {};
+            return;
+        }
+        if (in.cmd()) route = {};
+    }
     if (in.pressed || in.down || in.middleDown || in.rightDown || drag != DRAG_NONE) spaceRotatePending = false;
     if (spaceRotatePending && !spaceDown) {
         spaceRotatePending = false;
         if (view == SCH && tool == TOOL_SELECT) rotateSelection(spaceRotateDirection);
+    }
+    // A chat text selection takes precedence over copying canvas objects.
+    if ((compact ? drawerAI : rightTab == 3) && in.cmd() && !in.shift()) {
+        if (in.key(SDLK_C) && !aiSelText.empty()) {
+            SDL_SetClipboardText(aiSelText.c_str());
+            ui.toast(tr("ai.copied"));
+            return;
+        }
+        if (in.key(SDLK_A) && (aiListRect.contains(in.mouse) || !aiSelText.empty())) {
+            aiSelAllReq = true;
+            return;
+        }
     }
     // The rebindable table comes first, and an action it handles ends the frame's
     // keyboard work. Unbinding an action therefore really disables it: the keys that
@@ -1707,10 +1736,25 @@ void App::handleShortcuts() {
     int act = actionFor(binds, in);
     if (act >= 0) {
         spaceRotatePending = false;
+        route = {};
+        if (act == (int)Action::ToolSelect) clickRouting = false;
         runAction((Action)act);
         return;
     }
     bool c = in.cmd(), sh = in.shift();
+    if (!c && !(in.mods & SDL_KMOD_ALT) && drag == DRAG_NONE) {
+        if (sh && in.key(SDLK_W)) { toggleClickRouting(); return; }
+        // Plain 0 always fits the viewport. Ctrl+1/2/3 still switch views.
+        if (view == BB && (route.active() || (!selWires.empty() && selParts.empty() &&
+            selAnnos.empty() && selNotes.empty() && selPins.empty()))) {
+            for (auto key : in.keys) {
+                if ((!sh && key >= SDLK_1 && key <= SDLK_9) || (sh && key == SDLK_0)) {
+                    routeColorKey((int)(key - SDLK_0));
+                    return;
+                }
+            }
+        }
+    }
     if (tool == TOOL_SELECT && !selParts.empty() && in.key(SDLK_SPACE) &&
         !c && !(in.mods & SDL_KMOD_ALT) && !in.down && !in.pressed && drag == DRAG_NONE &&
         binds.chord[(int)Action::Rotate] == defaultBindings().chord[(int)Action::Rotate]) {
@@ -1935,16 +1979,45 @@ SDL_AppResult App::iterate() {
         std::lock_guard<std::mutex> lk(pendingMutex);
         work.swap(pending);
     }
+    if (vep.active()) {
+        vep.pressed = simPressed;
+        vep.solver->scopeNoiseEnabled = simulator.scopeNoiseEnabled;
+        vep.solver->scopeNoisePercent = simulator.scopeNoisePercent;
+    }
     for (auto& f : work) f();
     if (quitNow) return SDL_APP_SUCCESS;
 
     ensureConn();
     stepVideoExport();  // Export ▸ Video: renders a slice of frames off-screen
-    if (simOn) {
+    // VEP advances only on explicit communication windows. Never interleave
+    // display-frame steps or re-apply serial output while waiting for input.
+    if (vep.stale(doc)) {
+        vep.stop();
+        ui.toast(tr("vep.edited"));
+    }
+    if (vepClock != vep.active()) {
+        vepClock = vep.active();
+        simOn = vepClock;
+        liveWiring = false;
+        simulator.reset();
+        sim = {};
+        simRev = -1;
+        lastSimTicks = 0;
+        simPressed.clear();
+        serialLog.clear();
+        returnPathRev = -1;
+    }
+    if (simOn && (!vepClock || vep.frame)) {
         Uint64 now = SDL_GetTicks();
         double dtReal = lastSimTicks ? std::clamp((now - lastSimTicks) / 1000.0, 0.001, 0.06) : 0.016;
         lastSimTicks = now;
-        sim = simulator.step(doc, conn, simPressed, dtReal, true);
+        if (vepClock) {
+            sim = std::move(*vep.frame);
+            vep.frame.reset();
+            returnPathRev = -1;
+        } else {
+            sim = simulator.step(doc, conn, simPressed, dtReal, true);
+        }
         for (auto& kv : sim.serial) {  // Serial Monitor
             std::string& log = serialLog[kv.first];
             log += kv.second;

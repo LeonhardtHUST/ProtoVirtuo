@@ -199,9 +199,9 @@ struct SdsScope {
     void run(Mode mode) {
         frame=-1; direction=0;
         if (!app.simOn && mode!=Mode::Stop) app.toggleSim();
-        app.simulator.acquire(pid,mode);
+        app.activeSimulator().acquire(pid,mode);
     }
-    bool stopped() const { return !app.simOn || app.simulator.acquisition(pid)==Mode::Stop; }
+    bool stopped() const { return !app.simOn || app.activeSimulator().acquisition(pid)==Mode::Stop; }
     void activate(int k,bool close) {
         if (on(k) && active==k && close) {
             set("show"+n(k),"Off");
@@ -387,7 +387,7 @@ struct SdsScope {
         key(988,359,42,"Setup",F::trim,"TRIGGER");
         key(988,393,42,"Auto",led(props["triggerMode"]=="Auto"),"Auto");
         key(988,427,42,"Normal",led(props["triggerMode"]=="Normal"),"Normal");
-        key(988,460,42,"Single",led(app.simulator.acquisition(pid)==Mode::Single),"Single");
+        key(988,460,42,"Single",led(app.activeSimulator().acquisition(pid)==Mode::Single),"Single");
         static const float dials[][3]={{701,289,18},{793,371,25},{892,371,25},{793,500,18},{892,500,18},{992,500,18}};
         static const char* hints[]={"Intensity / Select","V/div / Variable","Time/div / Zoom","Position / Zero","Delay / Zero","Level / 50%"};
         encoder=0; select=false;

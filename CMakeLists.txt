@@ -1,9 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
-# Product identity: the binary/app is ProtoVirtuo 1.0.0. The bundle identifier and
-# the release asset filenames deliberately keep their designElectronics values (see
-# docs/BRAND_RENAME.md): the id carries macOS/iOS update and preference identity, and
-# the asset names are quoted by existing download links.
-project(ProtoVirtuo VERSION 1.0.0 LANGUAGES C CXX)
+# Preserve the original Apple bundle identifier for upgrades and preferences.
+project(ProtoVirtuo VERSION 1.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -101,6 +98,7 @@ set(DE_SOURCES
   src/live.cpp
   src/agent.cpp
   src/panels_ai.cpp
+  src/panels_specs.cpp
   src/partdata.cpp
   src/partmodels.cpp
   src/app_fritzing.cpp
@@ -389,7 +387,17 @@ if(NOT CMAKE_CROSSCOMPILING)
       add_test(NAME pv_mcp_standalone_regression
         COMMAND "${Python3_EXECUTABLE}" -B
           "${CMAKE_CURRENT_SOURCE_DIR}/tests/mcp_regression_cases/standalone.py" "$<TARGET_FILE:${DE_TARGET}>")
-      set_tests_properties(pv_mcp_standalone_regression PROPERTIES TIMEOUT 45)
+      set_tests_properties(pv_mcp_standalone_regression PROPERTIES TIMEOUT 45 LABELS e2e)
+      add_test(NAME pv_mcp_vep
+        COMMAND "${Python3_EXECUTABLE}" -B
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/mcp_contract/vep.py" "$<TARGET_FILE:${DE_TARGET}>")
+      set_tests_properties(pv_mcp_vep PROPERTIES TIMEOUT 120 LABELS e2e)
+      if(Python3_VERSION VERSION_GREATER_EQUAL "3.10")
+        add_test(NAME pv_vep_transport
+          COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/sdk/vep/test_vep.py" "$<TARGET_FILE:${DE_TARGET}>")
+        set_tests_properties(pv_vep_transport PROPERTIES TIMEOUT 180 LABELS "e2e;loopback")
+      endif()
       add_test(NAME pv_mcp_bench_e2e
         COMMAND "${Python3_EXECUTABLE}" -B
           "${CMAKE_CURRENT_SOURCE_DIR}/tests/mcp_contract/bench.py" "$<TARGET_FILE:${DE_TARGET}>")
@@ -397,7 +405,11 @@ if(NOT CMAKE_CROSSCOMPILING)
       add_test(NAME pv_mcp_contract
         COMMAND "${Python3_EXECUTABLE}" -B
           "${CMAKE_CURRENT_SOURCE_DIR}/tests/mcp_contract/contract.py" "$<TARGET_FILE:${DE_TARGET}>")
-      set_tests_properties(pv_mcp_contract PROPERTIES TIMEOUT 180)
+      set_tests_properties(pv_mcp_contract PROPERTIES TIMEOUT 180 LABELS e2e)
+      add_test(NAME pv_spec_tolerances
+        COMMAND "${Python3_EXECUTABLE}" -B
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/mcp_contract/spec_tolerances.py" "$<TARGET_FILE:${DE_TARGET}>")
+      set_tests_properties(pv_spec_tolerances PROPERTIES TIMEOUT 180 LABELS e2e)
       add_test(NAME pv_mcp_discovery
         COMMAND "${Python3_EXECUTABLE}" -B
           "${CMAKE_CURRENT_SOURCE_DIR}/tests/mcp_contract/discovery.py" "$<TARGET_FILE:${DE_TARGET}>")

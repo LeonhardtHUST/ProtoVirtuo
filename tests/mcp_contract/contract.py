@@ -29,6 +29,7 @@ TOOLS = [
     # Ported from upstream (6dd6f19, 6dc6582, e768690): watch signals over time, see
     # the view, and check living specs.
     "measure", "look", "add_spec", "remove_spec", "check_specs",
+    "tidy_wires",
     # T14B appends the resource/bundle/transaction surface after the frozen set.
     "library_list", "library_get", "library_validate", "library_plan_import",
     "library_commit_import", "library_export", "library_remove",
@@ -38,7 +39,7 @@ TOOLS = [
     "assembly_bundle_capture", "assembly_bundle_insert",
     "undo_transaction", "redo_transaction", "analyze_placement",
     "get_wire", "set_wire_style",
-    "bench_status", "set_project_mode", "attach_probe", "control_scope", "read_scope",
+    "bench_status", "set_project_mode", "attach_probe", "control_scope", "read_scope", "vep",
 ]
 
 # Frozen successful text JSON shape: every successful payload may use only these
@@ -66,6 +67,7 @@ SHAPES = {
     "remove_part": {"removed"},
     "connect": {"connected", "net"},
     "remove_wire": {"removed"},
+    "tidy_wires": {"tidied", "wires_in_view", "note"},
     "simulate": {"status", "simulatedSeconds", "ledBrightness", "displays", "meters", "activity",
                  "damaged", "warnings", "netVoltages", "serialOutput", "programs"},
     "autoroute": {"routed", "failed", "message"},
@@ -340,6 +342,67 @@ def main(executable):
            f"conflicting symbols must preserve only physical readings: {conflict_v}")
     expect("GND" not in split_v, f"split return must not claim a shared voltage: {split_v}")
 
+    # Wire the two halves of a row via a single SYB-500 rail segment. Both
+    # results must reflect the final net, even if the second pair merges nets.
+    h = Harness(executable, WORKSPACE / "wiring")
+    h.rpc("initialize", {"protocolVersion": PROTOCOL})
+    h.tool("new_design")
+    h.tool("add_part", {"type": "breadboard", "properties": {"size": "SYB-500"}})
+    pairs = [["BB1.1u1", "BB1.1j8"], ["BB1.1a8", "BB1.1u15"]]
+    payload = {"wires": pairs, "color": "#11bb99"}
+    batch = h.tool("connect", payload)
+    before_tidy = h.tool("get_design")
+    tidy = h.tool("tidy_wires")
+    after_tidy = h.tool("get_design")
+    output = WORKSPACE / "wiring" / "result.pvt"
+    saved = h.tool("save_design", {"path": str(output)})
+    replies, _ = h.run()
+    for tool, index in [("connect", batch), ("tidy_wires", tidy)]:
+        value = tool_payload(replies[index])
+        expect(value == replies[index]["result"].get("structuredContent"),
+               f"{tool}: text and structured results differ")
+        expect(not schema_errors(output_schemas[tool], value), f"{tool}: result violates output schema")
+    results = tool_payload(replies[batch])["connected"]
+    expect(len(results) == 2 and results[0].startswith("BB1.1u1") and results[1].startswith("BB1.1a8") and
+           results[0].rsplit("(", 1)[1] == results[1].rsplit("(", 1)[1], f"ordered final nets: {results}")
+    expect(tool_payload(replies[tidy]) == {"tidied": 2, "wires_in_view": 2}, "both jumpers routed")
+    expect(tool_payload(replies[before_tidy]) == tool_payload(replies[after_tidy]),
+           "tidying must preserve wire ids, endpoints and nets")
+    tool_payload(replies[saved])
+    project = json.loads(output.read_text())
+    wires = project["wires"]
+    expect(len(wires) == 2 and all(w["view"] == "breadboard" and w["color"].lower() == "#11bb99" and
+                                   w.get("tidy") and len(w["points"]) >= 3 for w in wires),
+           f"saved jumpers have bends, colour and physical view: {wires}")
+
+    # Reopen the same board with one hand-placed bend and one straight lead.
+    # Check the stored routes because get_design only reports the endpoints.
+    for wire in wires:
+        wire.pop("tidy", None)
+        wire["points"] = [wire["points"][0], wire["points"][-1]]
+    wires[0]["points"].insert(1, [700, 800])
+    manual = output.with_name("manual.pvt")
+    manual.write_text(json.dumps(project))
+    h = Harness(executable, WORKSPACE / "manual")
+    h.rpc("initialize", {"protocolVersion": PROTOCOL})
+    opened = h.tool("open_design", {"path": str(manual)})
+    protected = manual.with_name("protected.pvt")
+    replaced = manual.with_name("replaced.pvt")
+    default = h.tool("tidy_wires")
+    saved = h.tool("save_design", {"path": str(protected)})
+    forced = h.tool("tidy_wires", {"include_manual": True})
+    resaved = h.tool("save_design", {"path": str(replaced)})
+    replies, _ = h.run()
+    for result in (opened, saved, resaved):
+        tool_payload(replies[result])
+    expect(tool_payload(replies[default])["tidied"] == 1, "default routing skips hand bends")
+    expect(tool_payload(replies[forced])["tidied"] == 2, "opt-in routes both wires")
+    first, second = json.loads(protected.read_text())["wires"]
+    expect(first == wires[0], "tidying should preserve the manual bend")
+    expect(second.get("tidy") and len(second["points"]) >= 3, "straight jumper must be routed")
+    first = json.loads(replaced.read_text())["wires"][0]
+    expect(first.get("tidy") and first["points"] != wires[0]["points"], "explicit opt-in replaces bends")
+
     # ---- 4. domain failures: isError with structured issues, state unchanged ----
     h = Harness(executable, WORKSPACE / "domain")
     h.rpc("initialize", {"protocolVersion": PROTOCOL})
@@ -360,6 +423,19 @@ def main(executable):
         (h.tool("list_part_models", {"scope": "bogus"}), "INVALID_ARGUMENTS", "expected one of"),
         (h.tool("connect", {"from_part": "R1", "from_pin": "pin0", "to_part": "R1", "to_pin": "pin1",
                             "views": ["schematic", "schematic"]}), "INVALID_ARGUMENTS", "duplicate item"),
+        (h.tool("connect", {"wires": [["R1.pin0", "BB1.f1"], ["R1.pin1", "BB1.invalid"]]}),
+         "PIN_NOT_FOUND", "wires[1][1]"),
+        (h.tool("connect", {"wires": [["R1.pin0", "BB1.f1"], ["Unknown.pin1", "BB1.f2"]]}),
+         "PART_NOT_FOUND", "wires[1][0]"),
+        (h.tool("connect", {"wires": [["R1.pin0", "missing-dot"]]}), "INVALID_ENDPOINT", "part.pin"),
+        (h.tool("connect", {"wires": []}), "INVALID_ARGUMENTS", "number of items"),
+        (h.tool("connect", {"wires": [["R1.pin0"]]}), "INVALID_ARGUMENTS", "wires[0]"),
+        (h.tool("connect", {"wires": [["R1.pin0", 0]]}), "INVALID_ARGUMENTS", "wires[0][1]"),
+        (h.tool("connect", {"wires": [["R1.pin0", "BB1.f1"]] * 257}), "INVALID_ARGUMENTS", "number of items"),
+        (h.tool("connect", {"wires": [["R1.pin0", "BB1.f1"]], "from_pin": "pin0"}),
+         "INVALID_ARGUMENTS", "from_pin"),
+        (h.tool("connect", {"from_part": "R1"}), "INVALID_ARGUMENTS", "missing required argument"),
+        (h.tool("tidy_wires", {"view": "invalid"}), "UNKNOWN_VIEW", "unknown view"),
     ]
     exclusive = h.tool("import_part_model", {"block": "[EXCLUSIVE]\ntitle = X\n", "path": "x.dezpart"})
     after = h.tool("get_design", {})
@@ -375,6 +451,9 @@ def main(executable):
                f"domain failure must carry issue {code}: {reply}")
         expect(issues[0]["severity"] == "error" and "pointer" in issues[0] and issues[0]["message"],
                "domain issue carries severity/pointer/message")
+        if needle.startswith("wires[1]["):
+            expect(issues[0]["pointer"] == "/wires/1/" + needle[-2],
+                   f"batch endpoint error must identify the failing part or pin: {issues}")
         expect(issues[0]["code"] != "COMMAND_EXCEPTION",
                f"a typed domain failure must not be flattened into COMMAND_EXCEPTION: {reply}")
     expect(replies[exclusive]["result"]["isError"] and

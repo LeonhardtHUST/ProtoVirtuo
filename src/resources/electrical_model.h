@@ -392,6 +392,10 @@ inline std::vector<ElectricalModelSpec> buildTable() {
         t.push_back(std::move(b));
     }
     {
+        t.push_back(model("vep_terminal", 1, false, {role("plus"), role("minus")}, {}, {}, {},
+                          "Simulation-only VEP terminal. Open circuit without a session binding."));
+        t.push_back(model("vep_twoport", 1, false, {role("plus1"), role("plus2"), role("com")}, {}, {}, {},
+                          "VEP admittance network with a common return. Open circuit without a session binding."));
         t.push_back(model("utp1306", 1, false, {role("minus"),role("plus")}, {}, {},
                           {choice("mains","On"), choice("output","Off"), si("voltage","V",5,true,0,true,32),
                            si("limit","A",.5,true,0,true,6),
@@ -1566,7 +1570,8 @@ inline std::string foldElectricalNetName(const std::string& s) { return foldNetN
 // Plan islands from the shared graph. `conn` must be built from the same document;
 // its nets are grouped through the graph components of T10 and never re-derived
 // here.
-inline ElectricalIslandPlan planElectricalIslands(const Document& doc, const Connectivity& conn) {
+inline ElectricalIslandPlan planElectricalIslands(const Document& doc, const Connectivity& conn,
+                                                   const std::set<int>& activeVep = {}) {
     ElectricalIslandPlan plan;
     pv::ConductiveGraphRules rules;
     rules.diagnostics = false;
@@ -1611,9 +1616,13 @@ inline ElectricalIslandPlan planElectricalIslands(const Document& doc, const Con
             }
         }
     }
+    // Open sockets and read-only observers must not join two independent references.
+    auto participates = [&](const PartInst& part) {
+        return part.def && !part.def->sim.empty() && (!part.virtualElectrical() || activeVep.count(part.id));
+    };
     // Devices couple every conductor they touch: their pins are one simulated system.
     for (const auto& part : doc.parts) {
-        if (!part.def || part.def->sim.empty()) continue;
+        if (!participates(part)) continue;
         int first = -1;
         for (size_t i = 0; i < part.def->pins.size(); ++i) {
             const int node = graph.pinNode(part.id, static_cast<int>(i));
@@ -1654,7 +1663,7 @@ inline ElectricalIslandPlan planElectricalIslands(const Document& doc, const Con
     for (auto& island : plan.islands) std::sort(island.nets.begin(), island.nets.end());
     // Parts belong to the island of their first electrical pin.
     for (const auto& part : doc.parts) {
-        if (!part.def || part.def->sim.empty()) continue;
+        if (!participates(part)) continue;
         for (size_t i = 0; i < part.def->pins.size(); ++i) {
             const int net = conn.netOf(part.id, static_cast<int>(i));
             auto it = plan.netIsland.find(net);

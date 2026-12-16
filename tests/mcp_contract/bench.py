@@ -491,7 +491,15 @@ def standalone(exe, root):
         assert call("get_design")["wires"][-1]["style"] == "freehand"
         call("connect", **branch, views=["schematic"])
         assert call("get_design")["wires"][-1]["style"] == "routed"
-        print("PASS freehand defaults, conversion, curves, persistence and PCB exclusion")
+        call("add_part", type="vep_terminal", label="T", x=5000, y=500)
+        call("connect", wires=[["T.plus", "R3.pin1"], ["R2.pin1", "T.minus"]], views=["breadboard"])
+        call("connect", wires=[["T.plus", "R3.pin1"]], views=["schematic"], style="routed")
+        call("connect", wires=[["T.plus", "R1.pin1"]], views=["schematic"])
+        call("connect", wires=[["T.plus", "R1.pin1"]], views=["breadboard"])
+        leads = call("get_design")["wires"][-5:]
+        assert [w["style"] for w in leads] == ["freehand", "routed", "routed", "routed", "freehand"], leads
+        assert call("get_wire", wire=leads[0]["id"])["pointCount"] > 2
+        print("PASS freehand defaults, VEP overrides per view, conversion, curves, persistence and PCB exclusion")
 
 
 def live(exe, root):

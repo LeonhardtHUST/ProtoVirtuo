@@ -57,6 +57,38 @@ int main() {
           "the observer sees one applied event with before/after revisions");
     check(doc.snapshot() != beforeSnapshot, "an applied command changed the document");
 
+    // A batch is one checkpoint. Even a fault in a later pair cannot consume IDs.
+    hooks.clear();
+    events.clear();
+    const auto previous = doc.snapshot();
+    const int next = doc.nextId;
+    session.callTool("connect", Json::parse(R"({"wires":[["1.pin0","2.cathode"],["2.bad","1.pin1"]]})"), error);
+    check(error && hooks.empty() && events.empty() && doc.snapshot() == previous && doc.nextId == next,
+          "a rejected batch has no side effects");
+    session.callTool("connect", Json::parse(R"({"wires":[["1.pin0","2.cathode"],["1.pin1","2.anode"]]})"), error);
+    check(!error && hooks == "BA" && doc.wires.size() == 3 && doc.liveRevision() == beforeRevision + 2 &&
+          events.size() == 1 && events[0].report.command == "document.connect", "batch has one command and checkpoint");
+    // contract.py checks persisted hand bends. Only the in-process observer
+    // can verify hooks, revision counting and both connectivity partitions.
+    Connectivity physical, logical;
+    physical.buildForProject(doc);
+    logical.build(doc);
+    const auto beforeTidy = doc.liveRevision();
+    hooks.clear();
+    events.clear();
+    session.callTool("tidy_wires", Json::object(), error);
+    check(!error && hooks == "BA" && doc.liveRevision() == beforeTidy + 1 && events.size() == 1 &&
+          events[0].report.command == "document.tidy_wires", "tidy has one command and checkpoint");
+    hooks.clear();
+    session.callTool("tidy_wires", Json::object(), error);
+    check(!error && hooks.empty() && doc.liveRevision() == beforeTidy + 1, "repeat tidy is a no-op");
+
+    Connectivity afterPhysical, afterLogical;
+    afterPhysical.buildForProject(doc);
+    afterLogical.build(doc);
+    check(physical.breadboardOnly() && physical.samePartition(afterPhysical) && logical.samePartition(afterLogical),
+          "tidy preserves physical and logical partitions independently");
+
     // 2. A no-op: moving to the same pose twice changes nothing and checkpoints nothing.
     const Json move = Json::parse(R"({"part":1,"view":"schematic","x":-110,"rotation":90})");
     hooks.clear();

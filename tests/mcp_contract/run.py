@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build and run the T14A in-process command-service test.
 
-Links the test against the application's existing build objects (Unix Makefiles
+Links the test against the application's existing build objects (Ninja or Unix Makefiles
 with CMAKE_EXPORT_COMPILE_COMMANDS=ON), without opening SDL or a network socket:
 
     python3 -B tests/mcp_contract/run.py build
@@ -23,7 +23,13 @@ def main(build):
     test = Path(__file__).with_name("command_service_test.cpp").resolve()
     compile_db = json.loads((build / "compile_commands.json").read_text())
     entry = next(e for e in compile_db if Path(e["file"]).name == "mcp.cpp")
-    link = shlex.split((build / "CMakeFiles/ProtoVirtuo.dir/link.txt").read_text())
+    if (build / "build.ninja").is_file():
+        commands = subprocess.check_output(["ninja", "-t", "commands", "ProtoVirtuo"], cwd=build, text=True)
+        # CMake surrounds the Ninja link command with setup and asset copies.
+        link = next(shlex.split(cmd) for cmd in commands.splitlines()[-1].split(" && ")
+                    if "src/main.cpp.o" in cmd and "-o ProtoVirtuo" in cmd)
+    else:
+        link = shlex.split((build / "CMakeFiles/ProtoVirtuo.dir/link.txt").read_text())
     with tempfile.TemporaryDirectory(prefix="pv-t14a-contract-") as temp:
         root = Path(temp)
         env = isolated_env(root / "data", strict=False)

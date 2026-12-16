@@ -253,7 +253,7 @@ bool App::annoToolInput() {
     // resize, and the commit on release. Hand the pointer back to it until then.
     if (drag == DRAG_ANNO) return false;
     Vec2 m = in.mouse;
-    bool overCanvas = rCanvas.contains(m) && !ui.overBlocking(m) &&
+    bool overCanvas = rCanvas.contains(m) && !ui.overBlocking(m) && !(specBadge.w > 0 && specBadge.contains(m)) &&
                       !(compact && (drawerParts || drawerInspector || drawerLayers || drawerAI || drawerNets) && rRight.contains(m));
 
     if (tool == TOOL_WIRE && view == SCH) {
@@ -368,10 +368,10 @@ bool App::annoToolInput() {
                     wr.pts = {a, b};
                     wr.layer = activeLayer;
                     wr.width = traceWidthMem[PCB] > 0 ? traceWidthMem[PCB] : doc.rules.traceWidth;
-                    wr.color = wireColorMem[view];
                     int part = -1, pin = -1;
                     if (pinAt(toScreen(a), part, pin, -1, -1)) wr.ends[0] = {part, pin};
                     if (pinAt(toScreen(b), part, pin, -1, -1)) wr.ends[1] = {part, pin};
+                    wr.color = newWireColor(wr);
                     checkpoint();
                     initializeWireStyle(doc, wr);
                     doc.wires.push_back(wr);
@@ -514,6 +514,7 @@ void App::loadWirePrefs() {
     static const char* colorKeys[NUM_VIEWS] = {"wire.color.bb", "wire.color.sch", "wire.color.pcb"};
     for (int v = 0; v < NUM_VIEWS; v++)
         wireColorMem[v] = parseColor(settingsGet(colorKeys[v], ""), wireColorMem[v]);
+    autoWireColor = settingsBool("wire.auto_color.bb", settingsGet("wire.color.bb", "").empty());
     traceWidthMem[PCB] = (float)settingsGetInt("wire.width.pcb", 0);
 }
 
@@ -524,6 +525,7 @@ void App::saveWirePrefs(int v) {
     }
     static const char* colorKeys[NUM_VIEWS] = {"wire.color.bb", "wire.color.sch", "wire.color.pcb"};
     settingsSet(colorKeys[v], colorToHex(wireColorMem[v]));
+    if (v == BB) settingsSetBool("wire.auto_color.bb", autoWireColor);
 }
 
 // The only way a wire colour may change. Anything that restores a design (undo,
@@ -531,10 +533,12 @@ void App::saveWirePrefs(int v) {
 // Wire::color directly on purpose, so it never touches this memory.
 void App::setWireColor(int v, int wireId, uint32_t c) {
     if (v < 0 || v >= NUM_VIEWS) return;
+    bool disableAuto = v == BB && autoWireColor;
+    if (disableAuto) autoWireColor = false;
     Wire* w = doc.wire(wireId);
     bool sameColor = w && w->color == c;
     bool sameMem = wireColorMem[v] == c;
-    if (sameColor && sameMem) return;
+    if (sameColor && sameMem && !disableAuto) return;
     if (w && !sameColor) {
         checkpoint();
         w->color = c;
@@ -546,6 +550,8 @@ void App::setWireColor(int v, int wireId, uint32_t c) {
 
 void App::setWireColor(int v, const std::set<int>& wireIds, uint32_t c) {
     if (v < 0 || v >= NUM_VIEWS) return;
+    bool disableAuto = v == BB && autoWireColor;
+    if (disableAuto) autoWireColor = false;
     bool any = false;
     for (int id : wireIds)
         if (const Wire* w = doc.wire(id))
@@ -556,7 +562,7 @@ void App::setWireColor(int v, const std::set<int>& wireIds, uint32_t c) {
             if (Wire* w = doc.wire(id)) w->color = c;
         changed();
     }
-    if (wireColorMem[v] != c) {
+    if (wireColorMem[v] != c || disableAuto) {
         wireColorMem[v] = c;
         saveWirePrefs(v);
     }

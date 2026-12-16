@@ -8,7 +8,7 @@
 # Defaults resolve the *main* repository (works from a git worktree), so the
 # shared Emscripten build directory and the evidence directory are found without
 # hard-coded absolute paths:
-#   PV_WEB_BUILD     build dir with designElectronics.{js,wasm,data}
+#   PV_WEB_BUILD     build dir with ProtoVirtuo.{js,wasm,data}
 #                    default: <main-repo>/.agents/build/pv-t16-web
 #   PV_WEB_EVIDENCE  evidence dir (result.json, screenshots/)
 #                    default: <main-repo>/.agents/evidence/protovirtuo/t16-web
@@ -38,7 +38,7 @@ for arg in "$@"; do
   esac
 done
 
-for artifact in designElectronics.js designElectronics.wasm designElectronics.data; do
+for artifact in ProtoVirtuo.js ProtoVirtuo.wasm ProtoVirtuo.data; do
   if [ ! -f "$build/$artifact" ]; then
     echo "BLOCKED missing Web artifact: $build/$artifact" >&2
     echo "  build it with: source .agents/build/emsdk/emsdk_env.sh" >&2
