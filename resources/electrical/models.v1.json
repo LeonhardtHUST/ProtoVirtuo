@@ -595,6 +595,63 @@
           "fallback": "Off"
         },
         {
+          "key": "memoryDepth",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "10k"
+        },
+        {
+          "key": "timeLimit",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": ">="
+        },
+        {
+          "key": "dropout",
+          "kind": "choice",
+          "unit": "",
+          "property": true,
+          "fallback": "Edge"
+        },
+        {
+          "key": "upperLevel",
+          "kind": "si_number",
+          "unit": "V",
+          "property": true,
+          "fallback": "0.5",
+          "min": -300,
+          "max": 300
+        },
+        {
+          "key": "lowerLevel",
+          "kind": "si_number",
+          "unit": "V",
+          "property": true,
+          "fallback": "-0.5",
+          "min": -300,
+          "max": 300
+        },
+        {
+          "key": "upperTime",
+          "kind": "si_number",
+          "unit": "s",
+          "property": true,
+          "fallback": "0.002",
+          "min": 3.3e-8,
+          "max": 10
+        },
+        {
+          "key": "edgeNumber",
+          "kind": "si_number",
+          "unit": "",
+          "property": true,
+          "fallback": "3",
+          "min": 1,
+          "max": 65535
+        },
+        {
           "key": "level",
           "kind": "si_number",
           "unit": "V",

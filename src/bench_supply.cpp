@@ -108,8 +108,7 @@ void App::openSupply(int pid) {
         inset(519,88);
         surface(53,55,284,242,3,rgba(76,84,86));
         surface(80,91,204,192,1,rgba(9,13,14));
-        surface(65,64,62,17,1,rgba(215,23,35));
-        print(96,72.5f,"UNI-T",15,white);
+        print(96,74,"UNI-T",14,white);
         label(134,74,"UTP1306S",11,white);
         label(329,74,"DC POWER SUPPLY",12,white,2);
         print(305,162,"V",25,white);

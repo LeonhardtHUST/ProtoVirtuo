@@ -1,4 +1,7 @@
 #include <ctime>
+#include <bitset>
+#include <cstdlib>
+#include "sds_decode.h"
 // Included by bench_scope.cpp. Landmarks use the 1172 x 781 front photograph
 // on the cover of SIGLENT SDS800X HD User Manual EN01A. See docs/SDS824X-HD.md.
 namespace {
@@ -41,8 +44,7 @@ struct SdsFace : tek::Face {
         g.fillConvex({pt(920,611),pt(926,600),pt(932,611)},rgba(255,205,60));
         label(926,607,"!",8,black);
         slab(132,559,500,26,2,rgba(84,83,85));
-        label(157,572,"SIGLENT",20,trim,0);
-        g.arc(pt(147,573),7*s,20,315,1.4f*s,rgba(208,152,101));
+        label(148,572,"SIGLENT",20,trim,0);
         label(318,573,"SDS824X HD",16,trim);
         label(432,567,"200 MHz  2 GSa/s  12-bit",8,trim);
         label(441,578,"Digital Storage Oscilloscope",8,trim);
@@ -130,7 +132,7 @@ struct SdsScope {
     Uint64 until=0, lastPlay=0;
     int encoder=0;
     bool select=false;
-    SdsScope(App& a,int id):app(a),pid(id) {}
+    SdsScope(App& a,int id):app(a),pid(id) { buses[1].position=90; }
     static std::string n(int k) { return std::to_string(k+1); }
     static std::string ch(int k) { return "C"+n(k); }
     std::string prop(const std::string& name,int k) const {
@@ -142,7 +144,17 @@ struct SdsScope {
     double pos(int k) const { return bench::setting(props,"position"+n(k),0,-4,4); }
     double span() const { return 10*bench::timeDiv(props); }
     int trig() const { for (int i=1;i<4;++i) if (props.at("trigger")=="CH"+n(i)) return i; return 0; }
-    double level() const { return bench::setting(props,"level",0,-100,100); }
+    bool upperActive=true;
+    bool twoLevels() const {
+        const auto& type=props.at("triggerType");
+        return type=="Window" || type=="Slope" || type=="Runt";
+    }
+    double bound(bool upper) const {
+        return bench::setting(props,upper?"upperLevel":"lowerLevel",upper?.5:-.5,-300,300);
+    }
+    double level() const {
+        return twoLevels()?bound(upperActive):bench::setting(props,"level",0,-100,100);
+    }
     double midpoint(int k) const {
         if (live.y[k].empty()) return 0;
         auto mm=std::minmax_element(live.y[k].begin(),live.y[k].end());
@@ -182,6 +194,8 @@ struct SdsScope {
         open(""); history.clear(); ref={};
         probe={}; hidden={};
         active=gridType=op=0;
+        decodeOn=false;resultList=true;bus=resultOffset=0;
+        buses[0]=Bus{};buses[1]=Bus{};buses[1].position=90;
         math=reference=zoom=zoomActive=showCursors=measure=persist=xy=dots=axes=autoPending=false;
         intensity=85; grid=40; light=100;
         touch=true; floatMenu=false; quickEnabled=quickVisited=false;
@@ -207,11 +221,17 @@ struct SdsScope {
         else if (id==4) {
             if (zoom && zoomActive) zoomCenter=push?.5:std::clamp(zoomCenter+ticks*.05/zoomFactor,0.,1.);
             else set("delay",formatSI(push?0:std::clamp(bench::delay(props)+ticks*.01*span(),-.5*span(),.5*span()),"s"));
-        } else if (id==5) setLevel(push?midpoint(trig()):level()+ticks*.05*scale(trig()));
+        } else if (id==5) {
+            if (push && twoLevels()) upperActive=!upperActive;
+            else setLevel(push?midpoint(trig()):level()+ticks*.05*scale(trig()));
+        }
     }
     void setLevel(double value) {
         double limit=4.5*scale(trig());
-        set("level",formatSI(std::clamp(value,-limit,limit),"V"));
+        value=std::clamp(value,-limit,limit);
+        if (!twoLevels()) set("level",formatSI(value,"V"));
+        else if (upperActive ? value>bound(false) : value<bound(true))
+            set(upperActive?"upperLevel":"lowerLevel",formatSI(value,"V"));
     }
     void automatic() {
         if (!autoPending || live.x.empty()) return;
@@ -288,7 +308,11 @@ struct SdsScope {
         else if (name=="REFERENCE") { reference=!reference; open(reference?name:""); }
         else if (name=="DISPLAY" && page==name) persist=!persist;
         else if (name=="DIGITAL") note("Digital probe not connected");
-        else if (name=="DECODE") note("Serial decode unavailable");
+        else if (name=="DECODE") {
+            decodeOn=!decodeOn;
+            if (!buses[0].enabled && !buses[1].enabled) buses[bus].enabled=true;
+            open(decodeOn?"DECODE":"");
+        }
         else open(page==name?"":name);
     }
     void controls(SdsFace& f) {
@@ -315,7 +339,7 @@ struct SdsScope {
         key(764,273,39,"Measure",led(measure),"MEASURE");
         key(819,273,39,"Display",persist?F::lime:F::cap,"DISPLAY","Persist");
         key(874,273,39,"Quick",F::cap,"Quick Action","Action");
-        key(929,273,39,"Decode",F::trim,"DECODE");
+        key(929,273,39,"Decode",led(decodeOn),"DECODE");
         key(990,273,52,"Auto",F::blue,"Auto Setup","Setup",28,9);
         key(758,310,38,"Navigate",F::cap,"NAVIGATE","",21,10);
         if (f.key(802,310,30,21,"◀",F::cap,"",10,10) && power) play(-1);
@@ -484,15 +508,43 @@ struct SdsScope {
             property("Invert","invert"+chId,{"Off","On"});
             flag("Hide",hidden[active]);
         } else if (page=="TRIGGER") {
-            property("Type","triggerType",{"Edge","Pulse"});
+            property("Type","triggerType",{"Edge","Slope","Pulse","Window","Interval","Dropout","Runt","Nth Edge"});
             property("Source","trigger",{"CH1","CH2","CH3","CH4","Free"});
-            property("Slope","slope",{"Rising","Falling"});
-            dial(5,"Level",formatSI(level(),"V"));
-            if (props["triggerType"]=="Pulse") {
+            const auto type=props["triggerType"];
+            if (type!="Window") property("Slope","slope",{"Rising","Falling"});
+            if (twoLevels()) {
+                for (bool upper:{true,false}) {
+                    if (row(upper?"Upper Level":"Lower Level",formatSI(bound(upper),"V"))) {
+                        field=index-1;
+                        upperActive=upper;
+                    }
+                    if (field==index-1 && encoder) {
+                        upperActive=upper;
+                        turn(5,encoder,false);
+                        encoder=0;
+                    }
+                }
+            } else dial(5,"Level",formatSI(level(),"V"));
+            auto duration=[&](const char* title,const char* key,double seconds) {
+                if (int t=adjust(title,formatSI(seconds,"s")))
+                    set(key,formatSI(stepped(seconds,-t,33e-9,10,true),"s"));
+            };
+            if (type=="Pulse") {
                 property("Limit","pulseWhen",{"=","!=","<",">"});
-                double w=bench::pulseWidth(props);
-                if (int t=adjust("Width",formatSI(w,"s")))
-                    set("pulseWidth",formatSI(stepped(w,-t,33e-9,10,true),"s"));
+                duration("Width","pulseWidth",bench::pulseWidth(props));
+            } else if (type=="Slope" || type=="Interval") {
+                property("Limit","timeLimit",{"<=",">=","Inside","Outside"});
+                bool range=props["timeLimit"]=="Inside" || props["timeLimit"]=="Outside";
+                duration(range?"Lower Time":"Time","pulseWidth",bench::pulseWidth(props));
+                if (range) duration("Upper Time","upperTime",bench::setting(props,"upperTime",.002,33e-9,10));
+            } else if (type=="Dropout") {
+                property("Dropout","dropout",{"Edge","State"});
+                duration("Time","pulseWidth",bench::pulseWidth(props));
+            } else if (type=="Nth Edge") {
+                duration("Idle Time","pulseWidth",bench::pulseWidth(props));
+                int count=int(bench::setting(props,"edgeNumber",3,1,65535));
+                if (int t=adjust("Edge Number",std::to_string(count)))
+                    set("edgeNumber",std::to_string(std::clamp(count+t,1,65535)));
             }
             property("Coupling","triggerCoupling",{"DC","AC","Noise Reject","HF Reject","LF Reject"});
             double hold=bench::setting(props,"holdoff",8e-9,8e-9,30);
@@ -504,6 +556,7 @@ struct SdsScope {
                 if (!i) note("Sin(x)/x unavailable");
                 else dots=i==2;
             });
+            property("Memory Depth","memoryDepth",{"10k","100k"});
             property("Acquisition","acquire",{"Sample","Peak Detect","Average"});
             if (props["acquire"]=="Average") property("Averages","averages",{"4","16","64","128"});
             flag("XY",xy);
@@ -524,6 +577,61 @@ struct SdsScope {
             source("Source A",mathA);
             if (op==3) list("Window",{"Hanning","Flattop","Rectangular"},window,[this](int i){window=i;});
             else source("Source B",mathB);
+        } else if (page=="DECODE") {
+            auto& b=buses[bus];
+            if (row("Result List",resultList?"On":"Off")) open("RESULT LIST");
+            list("Bus",{"Bus1","Bus2"},bus,[this](int i){bus=i;resultOffset=0;});
+            flag("Bus Operation",b.enabled);
+            if (row("Bus Display",formats[b.format])) open("BUS DISPLAY");
+            list("Bus Protocol",{"I2C","UART"},b.cfg.protocol=="UART",[this](int i){
+                auto& cfg=buses[bus].cfg;
+                cfg.protocol=i?"UART":"I2C";
+                if (!i && cfg.second<0) cfg.second=(cfg.source+1)%4;
+                resultOffset=0;
+            });
+            if (row("Protocol Signals","Signal")) open("SIGNAL");
+            if (row("Protocol Config",b.cfg.protocol)) open(b.cfg.protocol+" CONFIG");
+            if (row("Protocol Copy","Copy")) note("Serial trigger unavailable");
+        } else if (page=="SIGNAL") {
+            auto& cfg=buses[bus].cfg;
+            bool uart=cfg.protocol=="UART";
+            source(uart?"RX":"SCL",cfg.source);
+            auto threshold=[&](double& v){v=std::clamp(v+.05*adjust("Threshold",formatSI(v,"V")),-50.,50.);};
+            threshold(cfg.threshold);
+            if (uart) list("TX",{"Off","C1","C2","C3","C4"},cfg.second+1,[this](int i){buses[bus].cfg.second=i-1;});
+            else source("SDA",cfg.second);
+            if (cfg.second>=0) threshold(cfg.threshold2);
+            if (row("Return","DECODE")) open("DECODE");
+        } else if (page=="BUS DISPLAY") {
+            auto& b=buses[bus];
+            list("Format",formats,b.format,[this](int i){buses[bus].format=i;});
+            b.position=std::clamp(b.position+adjust("Position",std::to_string(b.position)+"%"),0,100);
+            if (row("Return","DECODE")) open("DECODE");
+        } else if (page=="RESULT LIST") {
+            flag("List",resultList);
+            resultOffset=std::max(0,resultOffset+adjust("Line",std::to_string(resultOffset+1)));
+            if (row("Return","DECODE")) open("DECODE");
+        } else if (page=="I2C CONFIG") {
+            flag("Include R/W Bit",buses[bus].cfg.includeRW);
+            if (row("Return","DECODE")) open("DECODE");
+        } else if (page=="UART CONFIG") {
+            auto& b=buses[bus];
+            auto& cfg=b.cfg;
+            static const Strings rates={"600","1200","2400","4800","9600","19200","38400","57600","115200","Custom"};
+            static const Strings parity={"None","Odd","Even","Mark","Space"};
+            list("Baud",rates,b.rate,[this](int i){
+                auto& b=buses[bus];
+                b.rate=i;
+                if (i!=9) b.cfg.baud=std::atoi(rates[i].c_str());
+            });
+            if (b.rate==9) cfg.baud=std::clamp(cfg.baud+adjust("Custom",std::to_string(cfg.baud)),1,10000000);
+            list("Data Length",{"5","6","7","8"},cfg.bits-5,[this](int i){buses[bus].cfg.bits=i+5;});
+            list("Parity Check",parity,int(std::find(parity.begin(),parity.end(),cfg.parity)-parity.begin()),
+                 [this](int i){buses[bus].cfg.parity=parity[i];});
+            list("Stop Bit",{"1","1.5","2"},int(2*cfg.stop-2),[this](int i){buses[bus].cfg.stop=1+i*.5;});
+            list("Idle Level",{"Low","High"},cfg.idleHigh,[this](int i){buses[bus].cfg.idleHigh=i;});
+            list("Bit Order",{"LSB","MSB"},cfg.msb,[this](int i){buses[bus].cfg.msb=i;});
+            if (row("Return","DECODE")) open("DECODE");
         } else if (page=="MEASURE") {
             flag("Measure",measure);source("Source",measureCh);
             if (row("Clear Sweeps","Clear")) clear();
@@ -572,7 +680,9 @@ struct SdsScope {
             live={xi->second,yi->second,span(),sim.time};
             if (!stopped() && !live.x.empty() && sim.time!=lastCapture) {
                 if (sim.time<lastCapture || (!history.empty() && history.back().span!=live.span)) clearHistory();
-                if (history.size()>=64) history.pop_front();
+                // Keep deep records bounded even when several windows are open.
+                const size_t maxFrames=std::min<size_t>(64,1000000/live.x.size());
+                while (history.size()>=std::max<size_t>(1,maxFrames)) history.pop_front();
                 history.push_back(live);
                 lastCapture=sim.time;
             }
@@ -599,7 +709,13 @@ struct SdsScope {
                 float dist=i<2?std::abs(in.mouse.x-box.x-box.w*cursors[i]):std::abs(in.mouse.y-box.y-box.h*cursors[i]);
                 if (dist<9*d.s) { drag=7+i; cursor=i;break; }
             }
-            if (in.mouse.x>box.r()-18*d.s) drag=11;
+            if (in.mouse.x>box.r()-18*d.s) {
+                drag=11;
+                if (twoLevels()) {
+                    double v=((box.center().y-in.mouse.y)/box.h*8-pos(trig()))*scale(trig());
+                    upperActive=std::abs(bound(true)-v)<=std::abs(bound(false)-v);
+                }
+            }
         }
         if (hot && drag<0) {
             int ticks=d.f.ui.wheelSteps("sds.trace",box);
@@ -653,7 +769,11 @@ struct SdsScope {
         auto trace=[&](const Samples& xs,const Samples& ys,int k,Color c,bool fft=false) {
             if (xs.size()!=ys.size() || xs.empty()) return;
             std::vector<Vec2> points;
-            auto flush=[&] { if (points.size()>1) g.polyline(points,std::max(1.f,1.55f*s),c);points.clear(); };
+            auto flush=[&] {
+                if (xy) g.polyline(points,std::max(1.f,1.55f*s),c);
+                else bench::plotTrace(g,points,std::max(1.35f,1.7f*s),c);
+                points.clear();
+            };
             double div=scale(k),offset=pos(k);
             for (size_t i=0;i<xs.size();++i) {
                 if (!xy && i && xs[i]<xs[i-1]) flush();
@@ -700,6 +820,10 @@ struct SdsScope {
         }
         if (props["trigger"]!="Free") {
             float tx=X(.5-bench::delay(props)/span());
+            if (twoLevels()) {
+                float other=std::clamp(Y(bound(!upperActive),trig()),box.y+8*s,box.b()-8*s);
+                g.strokeCircle({box.r()-5*s,other},5*s,2*s,channel[trig()]);
+            }
             float ty=std::clamp(Y(level(),trig()),box.y+8*s,box.b()-8*s);
             g.fillConvex({{tx-10*s,box.y},{tx+10*s,box.y},{tx,box.y+11*s}},blue);
             g.fillConvex({{box.r(),ty-9*s},{box.r(),ty+9*s},{box.r()-10*s,ty}},channel[trig()]);
@@ -745,7 +869,7 @@ struct SdsScope {
         d.text(651,547,"Timebase",17);
         d.text(651,566,formatSI(bench::delay(props),"s"),16,white,0,63);
         d.text(796,566,formatSI(span()/10,"s/div"),16,white,2,80);
-        d.text(651,586,std::to_string(live.x.size())+"pts",16,white,0,65);
+        d.text(651,586,formatSI(live.x.size(),"pts"),16,white,0,65);
         if (live.x.size()>1) d.text(796,586,formatSI((live.x.size()-1)/span(),"Sa/s"),16,white,2,80);
         if (d.hit(646,536,155,62)) open("Timebase");
         turn(2,d.wheel(646,536,155,62),false);
@@ -755,7 +879,7 @@ struct SdsScope {
         d.text(807,566,props["triggerMode"],16);
         d.text(941,566,formatSI(level(),"V"),16,white,2,73);
         d.text(807,586,props["triggerType"],16);
-        d.text(941,586,props["slope"],16,white,2);
+        d.text(941,586,props["triggerType"]=="Window"?(upperActive?"Upper":"Lower"):props["slope"],16,white,2);
         if (d.hit(803,536,143,62)) open("TRIGGER");
         turn(5,d.wheel(803,536,143,62),false);
         auto now=std::time(nullptr);
@@ -772,7 +896,7 @@ struct SdsScope {
         static const char* labels[]={"Utility","Display","Acquire","Trigger","Cursors","Meas","Analysis"};
         static const char* pages[]={"UTILITY","DISPLAY","ACQUIRE","TRIGGER","CURSORS","MEASURE","MATH"};
         static const Strings links[]={{"Menu","Save/Recall","Default"},{"Menu","Persist"},{"Menu","Auto Setup","Roll","Zoom"},
-            {"Menu","Auto","Normal","Single"},{"Menu"},{"Menu"},{"Math","FFT","Reference","Navigate"}};
+            {"Menu","Auto","Normal","Single"},{"Menu"},{"Menu"},{"Math","FFT","Reference","Navigate","Decode"}};
         d.fill(0,0,1024,44,surface);
         for (int i=0;i<7;++i) {
             float x=98*i;
@@ -807,10 +931,95 @@ struct SdsScope {
                 else if (link=="Math" || link=="FFT") {math=true;mathA=active;op=link=="FFT"?3:0;open("MATH");}
                 else if (link=="Reference") {reference=true;open("REFERENCE");}
                 else if (link=="Navigate") open("NAVIGATE");
+                else if (link=="Decode") {if (decodeOn) open("DECODE"); else action("DECODE");}
                 else action(link);
                 return;
             }
             if (d.hit(0,44,1024,556)) drop.clear();
+        }
+    }
+    struct Bus {
+        sds::Decode cfg;
+        bool enabled=false;
+        int format=2, position=100, rate=4;
+        std::vector<sds::Frame> frames;
+    };
+    Bus buses[2];
+    const Strings formats{"Binary","Decimal","Hex","ASCII"};
+    bool decodeOn=false, resultList=true;
+    int bus=0, resultOffset=0;
+    static std::string number(int value,int format) {
+        if (format==0) return std::bitset<16>(value).to_string().substr(value>255?5:8);
+        if (format==1) return std::to_string(value);
+        if (format==3 && value>=32 && value<127) return std::string(1,char(value));
+        char buf[16];std::snprintf(buf,sizeof buf,"0x%02X",value);
+        return buf;
+    }
+    void decodeScreen(LCD& d,float width,float height) {
+        auto& g=d.f.g;
+        g.pushClip(d.rect(0,44,width,height));
+        for (int i=0;i<2;++i) {
+            auto& b=buses[i];
+            b.frames.clear();
+            if (!b.enabled) continue;
+            b.frames=sds::decode(live.x,live.y,live.span,b.cfg);
+            float top=44+(height-25)*b.position/100;
+            d.fill(24,top,width-24,24,withAlpha(black,205));
+            if (page=="SIGNAL" && bus==i && (field==1 || field==3)) {
+                int k=field==1?b.cfg.source:b.cfg.second;
+                double v=field==1?b.cfg.threshold:b.cfg.threshold2;
+                if (k>=0) d.fill(0,44+height*(.5-(v/scale(k)+pos(k))/8),width,2,channel[k]);
+            }
+            float next=74;
+            d.text(26,top+12,"Bus"+n(i),16,cyan);
+            for (auto& f:b.frames) {
+                float left=std::max(74.f,float(width*f.start)),right=float(width*f.end);
+                if (right<=left || left<next) continue;
+                g.strokeRoundRect(d.rect(left,top,right-left,24),4*d.s,d.s,grey);
+                auto word=[&](const std::string& text,Color col) {
+                    if (next+(text.size()+1)*10>right) {d.fill(right-4,top+10,4,4,red);return false;}
+                    d.text(next,top+12,text,16,col);next+=(text.size()+1)*10;
+                    return true;
+                };
+                next=left+2;
+                if (f.address>=0)
+                    word(number(f.address,b.format)+(b.cfg.includeRW?"":f.read?"(R)":"(W)")+(f.ack[0]?" A":" N"),
+                         f.read?yellow:channel[3]);
+                for (size_t j=0;j<f.data.size();++j) {
+                    std::string ack=f.address<0?"":f.ack[j+1]?" A":" N";
+                    if (!word(number(f.data[j],b.format)+ack,f.error.empty()?white:red)) break;
+                }
+            }
+        }
+        g.popClip();
+        if (!resultList) return;
+        auto& b=buses[bus];
+        bool uart=b.cfg.protocol=="UART";
+        int count=int(b.frames.size());
+        float top=44+height;
+        resultOffset=std::clamp(resultOffset-d.wheel(0,top,width,108),0,std::max(0,count-3));
+        d.fill(0,top,width,108,rgba(15,15,15));
+        d.fill(0,top,width,24,surface);
+        d.text(6,top+12,"Bus"+n(bus),16,cyan);
+        d.text(62,top+12,"TIME",16,cyan);
+        d.text(207,top+12,uart?"Channel":"Address",16,cyan);
+        d.text(322,top+12,uart?"RX/TX":"R/W",16,cyan);
+        d.text(405,top+12,"DATA",16,cyan);
+        if (!count) d.text(62,top+50,b.enabled?"No decoded frames":"Bus Off",17);
+        for (int j=resultOffset;j<std::min(resultOffset+3,count);++j) {
+            auto& f=b.frames[j];
+            float y=top+38+26*(j-resultOffset);
+            d.text(6,y,std::to_string(j+1),16);
+            d.text(62,y,formatSI((f.start-.5)*live.span+bench::delay(props),"s"),17,white,0,137);
+            Color color=uart?channel[f.channel]:f.read?yellow:channel[3];
+            d.text(207,y,uart?ch(f.channel):number(f.address,b.format)+(f.ack[0]?" A":" N"),16,color,0,110);
+            d.text(322,y,uart?(f.channel==b.cfg.source?"RX":"TX"):(f.read?"R":"W"),16,color);
+            std::string data;
+            for (size_t k=0;k<f.data.size();++k) {
+                if (data.size()>35) {data+="...";break;}
+                data+=number(f.data[k],b.format)+(uart?" ":f.ack[k+1]?" A  ":" N  ");
+            }
+            d.text(405,y,data+f.error,17,f.error.empty()?white:red,0,width-412);
         }
     }
     void measurements(LCD& d,float width) {
@@ -837,10 +1046,12 @@ struct SdsScope {
         float width=side() && !floatMenu?824:1024, height=measure?428:492;
         bool allow=drop.empty() && options.empty() && !quick();
         if (side() && floatMenu && d.rect(824,44,200,492).contains(face.in.mouse)) allow=false;
+        if (decodeOn && resultList) height-=108;
         if (zoom) {
             plot(d,d.rect(0,44,width,height/3),false,allow);
             plot(d,d.rect(0,44+height/3,width,2*height/3),true,allow);
         } else plot(d,d.rect(0,44,width,height),false,allow);
+        if (decodeOn) decodeScreen(d,width,height);
         if (measure) measurements(d,width);
         if (quick() && d.hit(0,44,1024,84)) open("");
         descriptors(d);

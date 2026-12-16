@@ -6,6 +6,7 @@
 #include "scope_analysis.h"
 #include "scope_measurements.h"
 #include "scope_spectrum.h"
+#include "sds_decode.h"
 #include "connectivity_graph.h"
 #include "tools.h"
 #include <functional>
@@ -183,7 +184,49 @@ public:
             auto put = [&](const char* name,double value) {
                 if (std::isfinite(value)) data.set(name,value);
             };
-            if (op=="FFT") {
+            if (op=="UART" || op=="I2C") {
+                sds::Decode cfg;
+                cfg.protocol=op;
+                cfg.source=k;
+                const auto second=args["second"].str("CH2");
+                cfg.second=second=="Off"?-1:second=="CH4"?3:second=="CH3"?2:second=="CH2"?1:0;
+                cfg.threshold=args["threshold"].num(cfg.threshold);
+                cfg.threshold2=args["threshold2"].num(cfg.threshold2);
+                cfg.baud=args["baud"].i(cfg.baud);
+                cfg.bits=args["bits"].i(cfg.bits);
+                cfg.stop=args["stop"].num(cfg.stop);
+                cfg.parity=args["parity"].str(cfg.parity);
+                cfg.idleHigh=args["idleHigh"].boolean(cfg.idleHigh);
+                cfg.msb=args["msb"].boolean(cfg.msb);
+                cfg.includeRW=args["includeRW"].boolean(cfg.includeRW);
+                // Decode before paging: a start edge and its stop bit can be on different pages.
+                const auto frames=sds::decode(x->second,trace->second,span,cfg);
+                const double delay=bench::delay(props);
+                Json page=Json::array();
+                for (int i=offset; i<int(frames.size()) && i-offset<limit; ++i) {
+                    const auto& f=frames[i];
+                    Json row=Json::object(), bytes=Json::array();
+                    row.set("channel","CH"+std::to_string(f.channel+1));
+                    row.set("start",f.start);
+                    row.set("end",f.end);
+                    row.set("startSeconds",(f.start-.5)*span+delay);
+                    row.set("endSeconds",(f.end-.5)*span+delay);
+                    for (int value:f.data) bytes.push(value);
+                    row.set("data",bytes);
+                    row.set("error",f.error);
+                    if (op=="I2C") {
+                        row.set("address",f.address);
+                        row.set("read",f.read);
+                        Json ack=Json::array();
+                        for (bool bit:f.ack) ack.push(bit);
+                        row.set("ack",ack);
+                    }
+                    page.push(row);
+                }
+                data.set("second",second);
+                data.set("total",int(frames.size()));
+                data.set("frames",page);
+            } else if (op=="FFT") {
                 auto window = args["window"].str("Hanning");
                 auto f = bench::spectrum(x->second,y,span,window);
                 data.set("window",window);

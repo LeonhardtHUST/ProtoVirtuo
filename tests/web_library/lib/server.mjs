@@ -23,6 +23,8 @@ const MIME = {
 };
 
 export async function serveDirectory(root, { host = '127.0.0.1' } = {}) {
+  // Windows Node normalizes joined paths (including UNC roots) to backslashes.
+  root = path.resolve(root);
   const server = http.createServer((request, response) => {
     const url = new URL(request.url, `http://${host}`);
     let pathname = decodeURIComponent(url.pathname);

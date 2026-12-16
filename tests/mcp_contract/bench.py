@@ -196,7 +196,77 @@ def four_channel_bench(call):
     call("set_part_properties", part=part, properties={"trigger": "CH3", "show4": "Off"})
     assert call("control_scope", part=part, action="single", seconds=.006)["state"] == "stop"
     assert call("read_scope", part=part, limit=0)["channels"]["CH3"]["volts"] == []
-    print("PASS SDS824X HD four-channel acquisition, analysis, math and trigger selection")
+    # Clock two channels of TrueArb from the same simulated time base.
+    def capture(scl, sda):
+        def points(bits):
+            return ",".join("1" if digit == "1" else "-1" for digit in bits)
+
+        call("set_part_properties", part=gen["id"], properties={
+            "wave1":"Arb", "wave2":"Arb", "arbMode1":"TrueArb", "arbMode2":"TrueArb",
+            "arb1":points(scl), "arb2":points(sda), "phase2":"0", "hz1":"1kHz", "hz2":"1kHz"})
+        call("set_part_properties", part=part, properties={
+            "trigger":"CH3", "invert4":"Off", "show4":"On", "acquire":"Sample", "delay":"-300us"})
+        assert call("control_scope", part=part, action="single", seconds=.006)["state"] == "stop"
+
+    # 20 bits per millisecond including idle, start, byte (LSB first) and stop.
+    capture("1111110"+"01001011"+"11111", "1111110"+"10100101"+"11111")
+    uart = dict(part=part, analysis="UART", source="CH3", second="CH4", baud=20000,
+                threshold=0, threshold2=0, bits=8, stop=1, parity="None", idleHigh=True, msb=False)
+    frames = call("read_scope", **uart)["analysis"]["frames"]
+    assert {(f["channel"], f["data"][0]) for f in frames} == {("CH3", 0xd2), ("CH4", 0xa5)}, frames
+    assert all(not f["error"] and 0 <= f["start"] < f["end"] <= 1 for f in frames)
+    assert abs(frames[0]["startSeconds"] + .0003 - (frames[0]["start"]-.5)*.002) < 1e-8
+    assert call("read_scope", offset=1, limit=1, **uart)["analysis"]["frames"] == frames[1:2]
+    uart.update(second="Off", msb=True)
+    assert call("read_scope", **uart)["analysis"]["frames"][0]["data"] == [0x4b]
+
+    # I2C address 0x52, write, ACK, data 0x39, NACK. Change SDA only while SCL is low.
+    bits = "10100100" + "0" + "00111001" + "1"
+    capture("1110" + "0110"*len(bits) + "0111", "1000" + "".join(b*4 for b in bits) + "0011")
+    i2c = dict(part=part, analysis="I2C", source="CH3", second="CH4", threshold=0, threshold2=0)
+    report = call("read_scope", **i2c)["analysis"]
+    assert report["total"] > 0 and call("read_scope", limit=0, **i2c)["analysis"]["frames"] == []
+    frame = report["frames"][0]
+    assert frame["address"] == 0x52 and not frame["read"] and frame["ack"] == [True, False], frame
+    assert frame["data"] == [0x39]
+    assert call("read_scope", includeRW=True, **i2c)["analysis"]["frames"][0]["address"] == 0xa4
+    for invalid in ({"analysis":"I2C","second":"Off"}, {"analysis":"I2C","baud":9600},
+                    {"analysis":"UART","bits":9}, {"analysis":"UART","stop":0.5},
+                    {"analysis":"UART","second":"CH1"}, {"analysis":"FFT","threshold":0}):
+        call("read_scope", part=part, error=True, **invalid)
+    print("PASS SDS824X HD four-channel acquisition, analysis, math, triggers, UART and I2C")
+
+
+def sds_triggers(call):
+    call("load_example", name="SDS824X HD")
+    def check(kind, expected, **extra):
+        props = dict(triggerType=kind, trigger="CH1", slope="Rising", lowerLevel="-500mV",
+                     upperLevel="500mV", pulseWidth="200us", timeLimit="<=", triggerMode="Normal")
+        props.update(extra)
+        call("set_part_properties", part="OSC1", properties=props)
+        result = call("control_scope", part="OSC1", action="single", seconds=.004)
+        assert result["state"] == ("stop" if expected else "single"), (props, result)
+        if expected:
+            out = call("read_scope", part="OSC1", limit=0)
+            assert out["trigger"] == "complete" and 9900 <= out["total"] <= 10001, out
+    check("Window", True)
+    check("Window", False, lowerLevel="-2V", upperLevel="2V")
+    check("Slope", True)
+    check("Slope", False, pulseWidth="100us")
+    check("Interval", True, timeLimit="Inside", pulseWidth="900us", upperTime="1.1ms")
+    check("Interval", False, timeLimit="Outside", pulseWidth="900us", upperTime="1.1ms")
+    check("Dropout", True, pulseWidth="750us", dropout="Edge")
+    check("Dropout", False, pulseWidth="750us", dropout="State")
+    check("Runt", True, upperLevel="2V")
+    check("Runt", False)
+    check("Nth Edge", False, edgeNumber="3", pulseWidth="700us")
+    check("Nth Edge", True, edgeNumber="1", pulseWidth="300us")
+    call("set_part_properties", part="OSC1", properties={"triggerType":"Edge","memoryDepth":"100k","triggerMode":"Auto"})
+    call("control_scope", part="OSC1", action="run", seconds=.0012)
+    call("control_scope", part="OSC1", action="step", seconds=.001)
+    deep = call("read_scope", part="OSC1", offset=99000, limit=2)
+    assert 99002<=deep["total"]<=100001 and len(deep["x"])==2, deep["total"]
+    print("PASS SDS advanced triggers, thresholds, timing qualification and depth")
 
 
 def standalone(exe, root):
@@ -215,6 +285,7 @@ def standalone(exe, root):
 
         loaded_bench(call, root.parent/"loaded.pvt")
         four_channel_bench(call)
+        sds_triggers(call)
         call("load_example", name="Instrument bench")
         call("save_design", path=str(root.parent/"bench.pvt"))
         status = call("bench_status")

@@ -8,7 +8,7 @@ namespace bench {
 // descriptor. Never remove fields from the user's snapshot for comparison.
 // Pins, graphics, buses, simulation and all other fields must match byte for byte.
 inline bool historicalInstrumentMatches(const PartInst& saved, const pv::ResourceSnapshot& current) {
-    if (!saved.definition || !current || (saved.type!="tbs1052b" && saved.type!="sdg1032x" && saved.type!="utp1306")) return false;
+    if (!saved.definition || !current || (saved.type!="sds824xhd" && saved.type!="tbs1052b" && saved.type!="sdg1032x" && saved.type!="utp1306")) return false;
     Json historical = current->projection();
     auto* part = historical.findMember("part");
     auto* variant = historical.findMember("variant");
@@ -33,6 +33,19 @@ inline bool historicalInstrumentMatches(const PartInst& saved, const pv::Resourc
         std::string bytes;
         return historical.canonicalize(bytes) && bytes==saved.definition->canonicalBytes();
     };
+    if (saved.type=="sds824xhd") {
+        for (auto key:{"memoryDepth","upperLevel","lowerLevel","timeLimit","upperTime","dropout","edgeNumber"})
+            if (!omit(key)) return false;
+        for (size_t i=0;i<defs->size();++i) {
+            auto* field=defs->findItem(i);
+            if ((*field)["key"].str()!="triggerType") continue;
+            Json options=Json::array();
+            options.push("Edge");
+            options.push("Pulse");
+            field->set("options",std::move(options));
+        }
+        return exact();
+    }
     if (saved.type=="utp1306") return omit("mains") && (exact() || (omit("ripple") && exact()));
     if (saved.type=="tbs1052b") {
         if (!omit("triggerCoupling") || !omit("holdoff")) return false;

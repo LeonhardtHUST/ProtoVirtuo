@@ -403,6 +403,9 @@ inline std::vector<ElectricalModelSpec> buildTable() {
         t.push_back(model("sds824xhd", 1, true, {role("gnd"),role("ch1"),role("ch2"),role("ch3"),role("ch4")}, {}, {},
                           {si("timeDiv","s",.0002,true,1e-9,true,1000),choice("trigger","CH1"),choice("slope","Rising"),
                            choice("triggerCoupling","DC"),si("holdoff","s",8e-9,true,0,true,30),choice("roll","Off"),
+                           choice("memoryDepth","10k"),choice("timeLimit",">="),choice("dropout","Edge"),
+                           si("upperLevel","V",.5,true,-300,true,300),si("lowerLevel","V",-.5,true,-300,true,300),
+                           si("upperTime","s",.002,true,33e-9,true,10),si("edgeNumber","",3,true,1,true,65535),
                            si("level","V",0,true,-300,true,300)}, "Four 12-bit inputs, 1 Mohm in parallel with 17 pF."));
         for (int i=1;i<=4;++i) {
             auto n=std::to_string(i);

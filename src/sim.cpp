@@ -18,6 +18,7 @@
 
 #include "tools.h"
 #include "bench.h"
+#include "sds_trigger.h"
 #include <deque>
 #include "arduino.h"
 #include "i18n.h"
@@ -279,6 +280,8 @@ struct Simulator::Impl {
         // Normal mode retains the last complete acquisition while waiting,
         // even when the next valid edge is many screen widths away.
         std::unique_ptr<Sweep> held;
+        sds::Trigger advanced;
+        int depth = 2500;
         double recordSpan = 0, origin = 0, delay = 0;
         double pretrigger() const { return recordSpan/2 - delay; }
         double posttrigger() const { return recordSpan/2 + delay; }
@@ -301,9 +304,9 @@ struct Simulator::Impl {
 
         // Average independent sweeps, not successive simulation frames. The
         // trigger can land between solver samples and dt may vary each frame.
-        // Re-time each record onto the same 2500 horizontal sample positions.
+        // Re-time each record onto the same horizontal sample positions.
         void averageSweep() {
-            constexpr int points = 2500;
+            const int points = depth;
             if (!held) {
                 held = std::make_unique<Sweep>();
                 held->history.resize(points);
@@ -341,6 +344,7 @@ struct Simulator::Impl {
         }
         void clearRecord() {
             pulseStart = -1;
+            advanced.reset();
             nextTrigger = 0;
             qualified = false;
             averageCount = 0;
@@ -584,6 +588,13 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                 // Normal and Single still acquire complete aligned records.
                 int count = average && !scan ? bench::averageChoices[bench::averageIndex(p->prop("averages"))] : 0;
                 auto props = p->effectiveProps();
+                const int depth=hd?(p->prop("memoryDepth")=="100k"?100000:10000):2500;
+                sds::Trigger advanced=hd?sds::Trigger(props):sds::Trigger{};
+                if (ps.depth!=depth || ps.advanced.config()!=advanced.config()) {
+                    ps.advanced=std::move(advanced);
+                    ps.depth=depth;
+                    ps.clearRecord();
+                }
                 double delay = scan || scope.source<0 ? 0 : bench::delay(props);
                 std::string when = p->prop("triggerType")=="Pulse" ? p->prop("pulseWhen") : "";
                 double width = when.empty() ? 0 : bench::pulseWidth(props);
@@ -621,7 +632,7 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                 ps.when = when;
                 ps.width = width;
                 if (ps.triggerSource!=scope.source || ps.falling!=scope.falling || ps.level!=scope.level) {
-                    if (count || !when.empty()) ps.clearRecord();
+                    if (count || !when.empty() || hd) ps.clearRecord();
                     for (auto& bin : ps.active.history) bin.trigger = -1;
                     ps.active.triggerAt = -1;
                     ps.triggerSource = scope.source;
@@ -635,7 +646,8 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                 ps.scan = scan;
                 ps.normal = normal;
             }
-            samplePeriod = std::min(samplePeriod, std::max(1e-9, span/500));
+            if (ps.mode!=Acquisition::Stop || !hd)
+                samplePeriod = std::min(samplePeriod, std::max(hd?2e-9:1e-9, span/(hd?ps.depth:500)));
         }
     }
     // A direct short can collapse both battery terminals into the reference
@@ -1503,10 +1515,14 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                     }
                     const double a = ps.previousTrigger;
                     ps.previousTrigger = b;
-                    if (!sweep.recent.empty() && t>=ps.nextTrigger) {
+                    if (!sweep.recent.empty()) {
                         double band = .05 * ps.triggerScale;
                         if (scope.falling ? a>=scope.level+band : a<=scope.level-band) ps.qualified = true;
-                        edge = scope.event(ps,sweep.recent.back().t,a,t,b);
+                        double previous=sweep.recent.back().t;
+                        if (!ps.advanced.type.empty())
+                            edge=ps.advanced.event(previous,a,t,b,scope.level,scope.falling);
+                        else edge=scope.event(ps,previous,a,t,b);
+                        if (edge<ps.nextTrigger) edge=-1;
                         if (edge>=0 && coupling=="Noise Reject" && !ps.qualified) edge = -1;
                         if (edge>=0) {
                             ps.qualified = false;
@@ -1531,11 +1547,11 @@ SimResult Simulator::step(const Document& doc, const Connectivity& conn, const s
                     if (ps.noiseRms[k]>0) v[k] += float(ps.noiseRms[k]*impl_->randomSample());
                     if (ps.quantum[k]>0) v[k]=float(std::round(v[k]/ps.quantum[k])*ps.quantum[k]);
                 }
-                while (sweep.recent.size()>2500 || t-sweep.recent.front().t>span) sweep.recent.pop_front();
+                while (sweep.recent.size()>size_t(ps.depth) || t-sweep.recent.front().t>span) sweep.recent.pop_front();
                 if (h.empty()) ps.origin = t;
                 // Anchor intervals to the sweep clock so rounding up to a
                 // solver tick at every boundary cannot accumulate phase slip.
-                double bin = span / (ps.peak ? 1250 : 2500);
+                double bin = span / (ps.peak ? ps.depth/2 : ps.depth);
                 auto index = [&](double stamp) { return std::floor((stamp-ps.origin)/bin + 1e-8); };
                 if (h.empty() || index(t)>index(h.back().t)) {
                     h.push_back({t,v,v,v});

@@ -5,6 +5,7 @@
 // The acquisition state belongs to Simulator. Closing this panel must not
 // restart a stopped or armed scope, or pause other instruments on the bench.
 #include "bench.h"
+#include "scope_plot.h"
 #include "scope_analysis.h"
 #include "scope_spectrum.h"
 #include "scope_measurements.h"
@@ -641,17 +642,21 @@ struct TekScope {
         auto plot=[&](const Samples& x,const Samples& y,Rect region,double div,double shift,Color color,double zoomX=1.,double focus=.5) {
             if (x.size()!=y.size() || y.empty()) return;
             std::vector<Vec2> line;
+            auto flush=[&] {
+                if (utility.xy) g.polyline(line,1.3f,color);
+                else bench::plotTrace(g,line,1.4f,color);
+                line.clear();
+            };
             g.pushClip(region);
             for (size_t i=0;i<y.size();++i) {
                 if (i && (!utility.xy || triggerView) && x[i]<x[i-1]) {
-                    if (line.size()>1) g.polyline(line,1.2f,color);
-                    line.clear();
+                    flush();
                 }
                 Vec2 p(region.x+region.w*(.5+zoomX*(x[i]-focus)),region.center().y-region.h*(shift+y[i]/div)/8);
                 if (utility.dots) g.fillCircle(p,.85f,color);
                 else line.push_back(p);
             }
-            if (line.size()>1) g.polyline(line,1.25f,color);
+            flush();
             g.popClip();
         };
         if (!triggerView) for (auto& old:history) for (int k=0;k<2;++k)
@@ -794,7 +799,7 @@ struct TekScope {
 void App::openScope(int pid) {
     auto scope=std::make_shared<TekScope>(*this,pid);
     ui.openInstrumentWindow(pid,"tbs1052b","Tektronix TBS1052B / "+doc.part(pid)->label,
-                            1244,836,[scope](Rect body){ scope->draw(body); });
+                            1244,656,[scope](Rect body){ scope->draw(body); });
 }
 
 #include "bench_sds.inc"

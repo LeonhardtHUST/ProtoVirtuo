@@ -5,7 +5,7 @@
 
 namespace tek {
 // Pixel landmarks in the 720 x 458 front photograph on the cover of
-// Tektronix 3GW-30004-6. Crop [58,32]..[662,414]. Only the model plate
+// Tektronix 3GW-30004-6. Crop [58,122]..[662,414]. Only the model plate
 // and speed markings vary here. See docs/TBS1052B-panel.md.
 struct Face {
     Gfx& g;
@@ -16,9 +16,9 @@ struct Face {
         rim = rgba(126,126,119), pale = rgba(247,246,236), dark = rgba(60,61,62),
         yellow = rgba(255,238,139), cyan = rgba(165,224,250), lime = rgba(173,255,96);
     Face(Gfx& gfx,UI& widgets,Input& input,Rect body) : g(gfx),ui(widgets),in(input) {
-        s = std::min(body.w/604,body.h/382);
+        s = std::min(body.w/604,body.h/292);
         left = body.center().x-360*s;
-        top = body.center().y-223*s;
+        top = body.center().y-268*s;
     }
     Vec2 pt(float x,float y) const { return {left+x*s,top+y*s}; }
     Rect rect(float x,float y,float w,float h) const { return {left+x*s,top+y*s,w*s,h*s}; }
@@ -35,24 +35,12 @@ struct Face {
     void mark(float x,float y,float a,float b,float w,uint32_t c) { g.line(pt(x,y),pt(a,b),w*s,c); }
 
     void body() {
-        const auto blue = rgba(71,112,132);
         for (int i=0;i<2;++i) {
-            float x = i?458:229;
-            slab(x,39,34,91,3,blue);
-            slab(x+2,42,29,85,2,rgba(87,130,152));
-            x = i?575:71;
+            float x = i?575:71;
             slab(x,385,74,27,3,rim);
             slab(x+1,388,72,22,3,plastic);
             slab(x+(i?19:28),397,17,16,2,dark);
         }
-        g.fillConvex({pt(229,39),pt(265,35),pt(320,33),pt(403,33),pt(459,35),pt(492,39),
-                      pt(492,68),pt(229,68)},rgba(93,136,158));
-        for (int x : {263,458}) mark(x,36,x,106,.9,blue);
-        for (int j=0;j<23;++j) {
-            float w=96+j*1.4f;
-            mark(360-w,36+j,360+w,36+j,1,withAlpha(pale,32-j));
-        }
-        label(361,51,"Tektronix",17,blue);
         slab(59,122,602,277,10,rgba(173,173,165));
         slab(60,122,600,274,10,rgba(199,199,192));
         slab(62,123,596,270,9,pale);
@@ -60,9 +48,8 @@ struct Face {
         slab(67,128,586,243,8,rgba(229,228,220));
         slab(80,134,293,20,2,rgba(209,209,202));
         slab(81,135,291,18,2,rgba(223,223,216));
-        label(122,144,"Tektronix",10,rgba(38,44,91));
-        mark(135,151,142,145,1,rgba(173,76,95));
-        label(181,144,"TBS 1052B",8);
+        label(122,144,"Tektronix",10,ink);
+        label(181,144,"TBS1052B",8);
         label(251,144,"Digital Oscilloscope",7.7,rim);
         g.fillConvex({pt(327,153),pt(344,135),pt(371,135),pt(371,153)},rgba(67,65,115));
         label(356,141,"50 MHz",5.5,pale);
@@ -157,6 +144,8 @@ struct Face {
         }
         mark(x-w*.26f,y-h*.38f+dy,x+w*.26f,y-h*.38f+dy,.7,withAlpha(pale,155));
         auto fg = color==dark ? pale : ink;
+        const float longest=std::max(g.textWidth(name,size*s),g.textWidth(second,size*s));
+        if (longest>(w-3)*s) size*=(w-3)*s/longest;
         label(x,y+dy-(second.empty()?0:3),name,size,fg);
         if (!second.empty()) label(x,y+dy+3,second,size,fg);
         return activated;

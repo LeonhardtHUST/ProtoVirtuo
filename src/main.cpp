@@ -2120,7 +2120,7 @@ int selftest() {
             // Use the same substep budget and clock as a running bench.
             Simulator bench;
             SimResult frame;
-            for (int i=0;i<8;++i) frame=bench.step(d,c,{},.005,true);
+            for (int i=0;i<40;++i) frame=bench.step(d,c,{},.005,true);
             const auto osc = frame.scopeReadings.find(2);
             check(osc!=frame.scopeReadings.end() && std::abs(osc->second[0].hz-1000)<5 &&
                   std::abs(osc->second[1].hz-2000)<10 && std::abs(osc->second[2].mean-2)<.01 &&

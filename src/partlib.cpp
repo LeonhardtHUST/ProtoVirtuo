@@ -1081,8 +1081,17 @@ void makeBench(PartDef& d, const Props& p) {
                       {"triggerMode","Trigger mode",{"Auto","Normal"}},{"trigger","Trigger",{"CH1","CH2","Free"}},{"slope","Slope",{"Rising","Falling"}},{"level","Level (V)",{}}};
         if (hd) {
             d.description = "Four-channel 200 MHz oscilloscope with a shared reference and 12-bit vertical resolution.";
-            for (auto& def:d.propDefs)
+            for (auto& def:d.propDefs) {
                 if (def.key=="trigger") def.options={"CH1","CH2","CH3","CH4","Free"};
+                if (def.key=="triggerType") def.options={"Edge","Slope","Pulse","Window","Interval","Dropout","Runt","Nth Edge"};
+            }
+            d.propDefs.push_back({"memoryDepth","Memory depth",{"10k","100k"}});
+            d.propDefs.push_back({"upperLevel","Upper level (V)",{}});
+            d.propDefs.push_back({"lowerLevel","Lower level (V)",{}});
+            d.propDefs.push_back({"timeLimit","Time limit",{"<=",">=","Inside","Outside"}});
+            d.propDefs.push_back({"upperTime","Upper time (s)",{}});
+            d.propDefs.push_back({"dropout","Dropout",{"Edge","State"}});
+            d.propDefs.push_back({"edgeNumber","Edge number",{}});
             d.propDefs.push_back({"roll","Roll",{"Off","On"}});
             for (int k=1;k<=4;++k) {
                 auto n=std::to_string(k);
@@ -1735,7 +1744,9 @@ const std::map<std::string, Gen>& generators() {
         {"test_probe", {"Test Probe", "Tools", {{"color", "Red"}}, makeTestProbe}},
         {"sds824xhd", {"SIGLENT SDS824X HD", "Tools", [] {
             Props values{{"timeDiv","200us"},{"trigger","CH1"},{"slope","Rising"},{"level","0V"},
-                {"triggerCoupling","DC"},{"holdoff","8ns"},{"acquire","Sample"},{"averages","16"},
+                {"triggerCoupling","DC"},{"holdoff","8ns"},{"acquire","Sample"},
+                {"memoryDepth","10k"},{"upperLevel","500mV"},{"lowerLevel","-500mV"},{"timeLimit",">="},
+                {"upperTime","2ms"},{"dropout","Edge"},{"edgeNumber","3"},{"averages","16"},
                 {"delay","0s"},{"triggerType","Edge"},{"pulseWhen","="},{"pulseWidth","1ms"},{"triggerMode","Auto"},{"roll","Off"}};
             for (int k=1;k<=4;++k) {
                 auto n=std::to_string(k);

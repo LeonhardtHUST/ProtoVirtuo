@@ -1210,6 +1210,31 @@ Json Server::callImpl(const std::string& name, const Json& a) {
                 failIssue("INVALID_ARGUMENTS","/arguments/analysis","CH3 and CH4 require an SDS824X HD.");
             if (upperMath && a.has("source") && !upper)
                 failIssue("INVALID_ARGUMENTS","/arguments/source","Omit source or select CH3 or CH4 for this operation.");
+            const bool uart=op=="UART", serial=uart || op=="I2C";
+            if (serial && p.scopeChannels()!=4)
+                failIssue("INVALID_ARGUMENTS","/arguments/analysis","UART and I2C require an SDS824X HD.");
+            for (auto key : {"baud","bits","stop","parity","idleHigh","msb"})
+                if (!uart && a.has(key))
+                    failIssue("INVALID_ARGUMENTS",std::string("/arguments/")+key,"This setting requires UART.");
+            if (a.has("includeRW") && op!="I2C")
+                failIssue("INVALID_ARGUMENTS","/arguments/includeRW","includeRW requires I2C.");
+            if (!serial && (a.has("second") || a.has("threshold") || a.has("threshold2")))
+                failIssue("INVALID_ARGUMENTS","/arguments","Serial input settings require UART or I2C.");
+            if (serial) {
+                const auto second=a["second"].str("CH2");
+                if (second==a["source"].str("CH1") || (second=="Off" && !uart))
+                    failIssue("INVALID_ARGUMENTS","/arguments/second","Choose different input channels. Only UART TX can be Off.");
+                for (auto key : {"threshold","threshold2"})
+                    if (a.has(key) && (!a[key].isNumber() || !std::isfinite(a[key].num())))
+                        failIssue("INVALID_ARGUMENTS",std::string("/arguments/")+key,"Use a finite voltage.");
+                if (a.has("baud") && (!isInt(a["baud"]) || a["baud"].num()<=0))
+                    failIssue("INVALID_ARGUMENTS","/arguments/baud","Use a positive UART bit rate.");
+                if (a.has("bits") && (!isInt(a["bits"]) || a["bits"].num()<5 || a["bits"].num()>8))
+                    failIssue("INVALID_ARGUMENTS","/arguments/bits","Use 5 to 8 UART data bits.");
+                double stop=a["stop"].num(1);
+                if (a.has("stop") && (!a["stop"].isNumber() || (stop!=1 && stop!=1.5 && stop!=2)))
+                    failIssue("INVALID_ARGUMENTS","/arguments/stop","Use 1, 1.5 or 2 stop bits.");
+            }
             bool cursors = op=="Time" || op=="Amplitude" || op=="Measure";
             for (auto key : {"cursor1","cursor2"}) {
                 if (!a.has(key)) continue;

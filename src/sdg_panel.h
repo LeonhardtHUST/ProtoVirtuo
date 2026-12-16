@@ -2,6 +2,7 @@
 #include "ui.h"
 #include <array>
 #include <cmath>
+#include <functional>
 
 // Normalized to the 1037 × 543 front photograph, EN01J fig. 1-2.
 // Coordinates refer to the physical controls and their engraved captions.
@@ -12,6 +13,8 @@ struct Face {
     Gfx& g;
     Rect body;
     float s;
+    bool consumeKeys=false;
+    std::function<void()> onKey{};
     static constexpr uint32_t dark = rgba(32,33,32), plastic = rgba(224,221,217);
     static constexpr uint32_t soft = rgba(187,205,223), lit = rgba(186,241,116);
     static constexpr uint32_t white = rgba(255,255,255), black = rgba(0,0,0);
@@ -49,16 +52,12 @@ struct Face {
                         point(75,104),point(62,149)},rgba(126,129,141));
             g.fillRoundRect(r(i%2?743:172,i/2?498:7,122,i/2?31:30),10*s,rgba(139,141,152));
         }
-        g.fillRoundRect(r(129,123,134,29),5*s,rgba(194,192,192));
-        g.strokeCircle(r(147,137).center(),7*s,1.5f*s,rgba(143,147,158));
-        g.polyline({r(139,137).center(),r(144,137).center(),r(146,132).center(),r(150,141).center(),r(152,137).center(),r(155,137).center()},1.4f*s,rgba(223,108,60));
-        label(206,137,"SIGLENT",22,rgba(29,65,137),1,97);
-        label(264,133,"SDG 1032X",14,dark,0);
-        label(264,146,"Function/Arbitrary Waveform Generator",8,dark,0,123);
-        g.polyline({r(389,138).center(),r(398,138).center(),r(402,129).center(),r(407,144).center(),r(410,138).center()},1.5f*s,rgba(222,110,78));
-        label(442,137,"Easy Pulse",13,rgba(33,61,136));
-        label(485,133,"30 MHz",11,dark,0);
-        label(485,146,"150 MSa/s",11,dark,0);
+        // Plain captions with common baselines and explicit column bounds.
+        label(137,138,"SIGLENT",21,dark,0,102);
+        label(251,131,"SDG1032X",15,dark,0,145);
+        label(251,146,"Function/Arbitrary Waveform Generator",10,dark,0,204);
+        label(554,131,"30 MHz",13,dark,2,87);
+        label(554,146,"150 MSa/s",12,dark,2,87);
         g.fillRoundRect(r(132,157,439,266),8*s,rgba(200,197,194));
         g.fillRoundRect(r(147,163,415,249),5*s,dark);
         g.fillRect(lcd(0,0,480,272),black);
@@ -75,7 +74,7 @@ struct Face {
         g.polyline({r(117,300).center(),r(117,305).center(),r(110,312).center()},1.5f*s,rubber);
         g.fillRect(r(115,298,4,4),rubber);
         g.fillCircle(r(103,302).center(),2*s,rubber);
-        label(813,266,"Backspace",10,dark);
+        label(815,266,"Backspace",11,dark,1,59);
         auto power = r(111,445).center();
         g.strokeCircle(power,9*s,1.5f*s,rgba(90,89,88));
         g.fillRect(r(107,432,8,8),plastic);
@@ -109,7 +108,60 @@ struct Face {
         g.strokeRoundRect(r(x-w/2+1,y-h/2+d+1,w-2,h-2),5*s,s,mixColor(color,white,.48f));
         label(x,y+d-(second.empty()?0:5),t,px,dark,1,w-4);
         if (!second.empty()) label(x,y+d+5,second,px,dark,1,w-4);
-        return pressed && ui.in->released;
+        if (!pressed || !ui.in->released) return false;
+        if (onKey) onKey();
+        return !consumeKeys;
+    }
+    // EN01J figs. 2-54, 2-55. No serial or hardware revision is assigned
+    // to a simulated generator. The counter belongs to this panel instance.
+    void info(int starts,bool zh) {
+        g.fillRect(lcd(0,0,480,272),black);
+        const char* labels[]={"Startup Times","Software Version","Hardware Version","Product Type","Serial No"};
+        const char* cn[]={"开机次数","软件版本","硬件版本","产品型号","序列号"};
+        const std::string values[]={std::to_string(starts),"—","—","SDG1032X","—"};
+        for (int i=0;i<5;++i) {
+            txt(75,43+i*30,zh?cn[i]:labels[i],17,white,0,209);
+            txt(300,43+i*30,values[i],17,white,0,167);
+        }
+        txt(240,218,zh?"按任意功能键退出":"Press any function key to exit",17,rgba(255,65,65),1,460);
+    }
+    void help(int index,bool reading,bool zh) {
+        struct Topic { const char* title; const char* cn; const char* guide; const char* translation; };
+        // The manual counts ten topics, but only nine titles are visible.
+        constexpr Topic topics[]={
+            {"System information","系统信息","Utility > System > Page 1/2 > System Info\nPress a function key to exit.","辅助功能 > 系统 > 第 1 页 > 系统信息\n按功能键退出。"},
+            {"Generating a standard waveform","产生标准波形","Choose a channel with Ch1/Ch2.\nPress Waveforms and select a shape.\nUse Parameter to set frequency and amplitude.\nPress the channel Output key to start.","按 Ch1/Ch2 选择通道。\n按 Waveforms 选择波形。\n按 Parameter 设置频率和幅度。\n按对应通道的 Output 开始输出。"},
+            {"Generating an arbitrary waveform","产生任意波形","Waveforms > Page 1/2 > Arb\nOpen Arb Type and select a waveform.\nUse Arb Mode to switch DDS and TrueArb.","Waveforms > 第 1 页 > 任意波\n在任意波类型中选波形。\n在任意波模式中切换 DDS 和 TrueArb。"},
+            {"Generating a modulated waveform","产生调制波形","Select the carrier waveform first.\nPress Mod and choose Type.\nSet the internal source and modulation values.\nPress Mod again to stop modulation.","先设置载波。按 Mod 选择调制类型。\n设置内部调制源和调制参数。\n再次按 Mod 退出调制。"},
+            {"Sweep function","扫频","Press Sweep and set the sweep time.\nSelect start and stop frequencies.\nPage 1/2 opens type and direction controls.","按 Sweep 设置扫频时间。\n选择起始和终止频率。\n翻页设置类型和方向。"},
+            {"Burst function","脉冲串","Press Burst and set the cycle count.\nSet the burst period and starting phase.\nPress Burst again for continuous output.","按 Burst 设置周期数。\n设置脉冲串周期和起始相位。\n再次按 Burst 恢复连续输出。"},
+            {"Store/Recall","存储与调用","Press Store/Recall and choose the file type.\nSave or recall a state or arbitrary waveform.\nLocal files last until the panel is closed.","按 Store/Recall 选择文件类型。\n保存或调取状态或任意波形。\n仿真文件在面板关闭后失效。"},
+            {"Synchronizing multiple instruments","多机同步","Multiple instruments require a shared clock.\nExternal clock input is not simulated.","多机同步需要共用时钟。\n当前未模拟外部时钟输入。"},
+            {"Restoring factory settings","恢复出厂设置","Utility > System > Set To Default\nLanguage and PowerOn settings are retained.","辅助功能 > 系统 > 设为出厂值\n语言和开机设置将保留。"},
+            {"—","—","This topic is not shown in the manual.","手册截图未显示此项内容。"}
+        };
+        g.fillRect(lcd(0,0,480,230),black);
+        g.fillRect(lcd(0,0,480,24),rgba(128,128,128));
+        auto title=[&](int i){return std::to_string(i+1)+". "+(zh?topics[i].cn:topics[i].title);};
+        if (reading) {
+            txt(6,12,title(index),16,white,0,468);
+            const std::string body=zh?topics[index].translation:topics[index].guide;
+            size_t start=0;
+            for (int y=42;start<body.size();y+=24) {
+                auto next=body.find('\n',start);
+                txt(9,y,body.substr(start,next-start),16,white,0,462);
+                if (next==std::string::npos) break;
+                start=next+1;
+            }
+        } else {
+            txt(5,12,zh?"选中主题后按选择":"Highlight a topic and press Select",16);
+            const int first=std::max(0,index-8);
+            g.strokeRect(lcd(1,27,478,201),s,rgba(75,75,75));
+            for (int i=0;i<9;++i) {
+                if (i+first==index) g.fillRect(lcd(3,29+22*i,474,21),blue);
+                txt(5,39+22*i,title(i+first),16,white,0,469);
+            }
+        }
     }
     void screenTest(int index) {
         constexpr uint32_t colors[]={rgba(0,0,255),rgba(255,0,0),rgba(0,255,0),white,black};

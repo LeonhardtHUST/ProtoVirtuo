@@ -3,11 +3,12 @@
 #include "i18n.h"
 #include "sdg_panel.h"
 #include <cstdio>
+#include <map>
 #include <memory>
 
 namespace {
 enum class Page { Parameter, Waves, Waves2, Sweep, Sweep2, Mod, ModType, ModType2, Shape, Burst, Burst2,
-                  Utility, Utility2, Test, SelfTest, ScreenTest, KeyTest, LedTest, System, System2, Format, Output, Output2, Copy, Store, Store2, ArbType, Arb, ArbData };
+                  Utility, Utility2, Test, SelfTest, ScreenTest, KeyTest, LedTest, System, System2, SystemInfo, Help, Topic, Format, Output, Output2, Copy, Store, Store2, ArbType, Arb, ArbData };
 struct GeneratorPanel {
     int channel=0, decade=0, selection=0;
     Page page=Page::Parameter;
@@ -16,6 +17,39 @@ struct GeneratorPanel {
     int separator=1, testIndex=0, tested=-1, dialCount=0;
     bool rms[2]{};
     bool saveData=false;
+    bool chinese=false, beeper=true, audioAttempted=false, audioInit=false;
+    int saver=0, starts=0, topic=0;
+    Uint64 lastKey=SDL_GetTicks();
+    bool wasOn=false;
+    SDL_AudioStream* audio=nullptr;
+    ~GeneratorPanel() {
+        if (audioInit && SDL_WasInit(SDL_INIT_AUDIO)) {
+            if (audio) SDL_DestroyAudioStream(audio);
+            SDL_QuitSubSystem(SDL_INIT_AUDIO);
+        }
+    }
+    void click() {
+        if (!beeper) return;
+        // The manual specifies the on/off control, not pitch or duration.
+        if (!audioAttempted) {
+            audioAttempted=true;
+            audioInit=SDL_InitSubSystem(SDL_INIT_AUDIO);
+            if (!audioInit) return;
+            const SDL_AudioSpec spec{SDL_AUDIO_F32,1,24000};
+            audio=SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,&spec,nullptr,nullptr);
+            if (audio) SDL_ResumeAudioStreamDevice(audio);
+        }
+        if (!audio || SDL_GetAudioStreamQueued(audio)>0) return;
+        float tone[720];
+        for (int i=0;i<720;++i) tone[i]=.045f*std::sin(i*.5235988f)*std::sin(i*.004363323f);
+        SDL_PutAudioStreamData(audio,tone,sizeof tone);
+    }
+    void defaults() {
+        comma=false; separator=1; beeper=true; saver=0;
+        levels=period=centerSpan=duty=fall=rms[0]=rms[1]=false;
+        channel=0;
+        menu(Page::Parameter);
+    }
     std::string savedArb;
     float startY=0, angle=0, travel=0, rotation=0;
     std::string entry;
@@ -85,15 +119,28 @@ void App::openGenerator(int pid) {
         auto& st=*panel;
         Props props=part->effectiveProps();
         const bool powered=props["mains"]!="Off";
+        const auto now=SDL_GetTicks();
+        if (powered && !st.wasOn) { ++st.starts; st.lastKey=now; }
+        st.wasOn=powered;
         if (f.key(111,394,26,58)) {
             st.menu(Page::Parameter);
             Props power{{"mains",powered?"Off":"On"},{"enable1","Off"},{"enable2","Off"}};
-            if (!powered && st.factory) power=mergedProps("sdg1032x",{});
+            if (!powered && st.factory) { power=mergedProps("sdg1032x",{}); st.defaults(); }
             setPartProps(pid,power);
             return;
         }
         auto unsupported=[&] { ui.toast(zh?"当前仿真未实现此功能":"This instrument function is not simulated."); };
         const bool keyboard=powered && !ui.hasDialog() && !ui.editingText() && !in.cmd() && !in.down && !st.turning;
+        constexpr int minutes[]={0,1,5,15,30,60,120,300};
+        constexpr const char* durations[]={"Off","1min","5min","15min","30min","1hour","2hour","5hour"};
+        const bool asleep=powered && st.saver && now-st.lastKey>=60000u*minutes[st.saver] && !st.turning;
+        const bool info=st.page==Page::SystemInfo;
+        f.consumeKeys=asleep||info;
+        f.onKey=[&] {
+            st.lastKey=now;
+            if (powered && !asleep) st.click();
+            if (info && !asleep) st.menu(Page::System2);
+        };
         const int ch=st.channel;
         const auto n=std::to_string(ch+1);
         const bench::Channel sig(props,ch);
@@ -182,7 +229,12 @@ void App::openGenerator(int pid) {
         bool right=f.key(876,288,39,21,"▶",rgba(154,154,151),15);
         int soft=-1;
         for (int k=0;k<6;++k) if (f.key(186+67*k,442,42,22)) soft=k;
-        if (!powered || menu!=st.page || ch!=st.channel) { f.dial(st.rotation); return; }
+        if (keyboard && !in.keys.empty()) st.lastKey=now;
+        if (!powered || asleep || info || menu!=st.page || ch!=st.channel) {
+            f.dial(st.rotation);
+            if (powered && info && !asleep) f.info(st.starts,st.chinese);
+            return;
+        }
 
         const double factor=sig.loadFactor();
         const bool clock=sig.trueArb&&!sig.invalidArb;
@@ -303,7 +355,7 @@ void App::openGenerator(int pid) {
         const auto delta=in.mouse-dial.center();
         const float angle=std::atan2(delta.y,delta.x);
         bool over=ui.hotRect(dial)&&dist(dial.center(),in.mouse)<59*s;
-        if (over && in.pressed && st.entry.empty() && (numeric||menu==Page::Arb||menu==Page::KeyTest)) {
+        if (over && in.pressed && st.entry.empty() && (numeric||menu==Page::Arb||menu==Page::KeyTest||menu==Page::Help)) {
             st.turning=true; st.travel=0; st.angle=angle; st.startY=in.mouse.y;
             st.circular=dist(dial.center(),in.mouse)>30*s;
         }
@@ -340,6 +392,7 @@ void App::openGenerator(int pid) {
             else f.keyTest(menu==Page::LedTest,st.tested,st.dialCount+(commit?0:ticks));
             return;
         }
+        if (ticks) st.lastKey=now;
         if (ticks && numeric) {
             edit.value+=ticks*std::pow(10.,st.decade+edit.exponent);
             if (commit) apply(edit.value);
@@ -513,19 +566,35 @@ void App::openGenerator(int pid) {
             } else if (soft==3) unsupported();
             else if (soft==5) st.menu(Page::Test);
         } else if (toggle(Page::System,Page::System2)) {
+            if (soft>=0 && soft<5) st.selection=soft;
             if (menu==Page::System) {
-                keys[0]={"Number","Format"};keys[1]={"Language","English"};
-                keys[2]={"PowerOn",st.factory?"Default":"Last"};keys[3]={"Set To","Default"};keys[4]={"Beeper","Off"};
+                keys[0]={"Number","Format"};keys[1]={"Language",st.chinese?"简体中文":"English",false,true};
+                keys[2]={"PowerOn",st.factory?"Default":"Last",false,true};keys[3]={"Set To","Default"};keys[4]={"Beeper",st.beeper?"On":"Off",false,true};
                 if (soft==0) st.menu(Page::Format);
+                else if (soft==1) st.chinese=!st.chinese;
                 else if (soft==2) st.factory=!st.factory;
-                else if (soft==3) {setPartProps(pid,mergedProps("sdg1032x",{}));st.menu(Page::Parameter);}
-                else if (soft>=0&&soft<5) unsupported();
+                else if (soft==3) {setPartProps(pid,mergedProps("sdg1032x",{}));st.defaults();}
+                else if (soft==4) st.beeper=!st.beeper;
             } else {
-                keys[0]={"ScrnSvr","Off"};keys[1]={"System Info"};keys[2]={"Firmware","Update"};
-                keys[3]={"Help"};keys[4]={"UI Style","Classical"};
-                if (soft>=0&&soft<5) unsupported();
+                keys[0]={"ScrnSvr",durations[st.saver],false,true};keys[1]={"System Info"};keys[2]={"Firmware","Update"};
+                keys[3]={"Help"};keys[4]={"UI Style","Classical",false,true};
+                if (soft==0) st.saver=(st.saver+1)%8;
+                if (soft==1) st.menu(Page::SystemInfo);
+                if (soft==2) ui.toast(zh?"未连接固件升级 U 盘":"No USB drive with firmware attached");
+                if (soft==3) {st.topic=0;st.menu(Page::Help);}
+                if (soft==4) unsupported();
             }
+            keys[st.selection].selected=true;
             page(Page::System,Page::System2);
+        } else if (menu==Page::Help || menu==Page::Topic) {
+            keys[5]={"Cancel"};
+            if (menu==Page::Help) {
+                keys[0]={"Up","",true}; keys[1]={"Down"}; keys[2]={"Select"};
+                const int step=soft==0?-1:soft==1?1:commit?ticks:0;
+                st.topic=std::clamp(st.topic+step,0,9);
+                if (soft==2 || (keyboard&&in.key(SDLK_RETURN))) st.menu(Page::Topic);
+            }
+            if (soft==5) st.menu(menu==Page::Topic?Page::Help:Page::System2);
         } else if (menu==Page::Format) {
             keys[0]={"Point",st.comma?",":"."};keys[1]={"Separator",st.separator==1?"Space":st.separator==2?"On":"Off"};keys[4]={"Accept"};
             if (soft==0) st.comma=!st.comma;
@@ -616,7 +685,9 @@ void App::openGenerator(int pid) {
             f.txt(10+240*k,13,status,15,F::black,0,modeName.empty()?224:160);
             f.txt(234+240*k,13,modeName,15,F::black,2,57);
         }
-        if (menu==Page::Store||menu==Page::Store2||menu==Page::ArbData) {
+        if (menu==Page::Help || menu==Page::Topic) {
+            f.help(std::clamp(st.topic+(commit?0:ticks),0,9),menu==Page::Topic,st.chinese);
+        } else if (menu==Page::Store||menu==Page::Store2||menu==Page::ArbData) {
             g.fillRect(f.lcd(0,0,480,230),F::black);
             g.fillRect(f.lcd(0,0,480,23),F::white);
             f.txt(8,12,"Addr(C:)   /Local",16,F::black);
@@ -727,14 +798,34 @@ void App::openGenerator(int pid) {
                 f.txt(467,215,"×",15,rgba(255,56,54),1);
             }
         }
+        auto local=[&](const std::string& text) {
+            if (!st.chinese || text.empty()) return text;
+            static const std::map<std::string,std::string> captions{
+                {"Number","数字"},{"Format","格式"},{"PowerOn","开机上电"},{"Last","上次设置"},{"Set To","设为"},
+                {"Default","出厂值"},{"Beeper","蜂鸣器"},{"On","打开"},{"Off","关闭"},{"Page","当前页"},
+                {"System","系统"},{"Test/Cal","测试/校准"},{"Output","输出"},{"Setup","设置"},{"Counter","计数器"},
+                {"ScrnSvr","屏保"},{"System Info","系统信息"},{"Firmware","固件"},{"Update","升级"},{"Help","帮助"},
+                {"UI Style","界面风格"},{"Classical","经典"},{"Up","上移"},{"Down","下移"},{"Select","选择"},
+                {"Cancel","取消"},{"Accept","确认"},{"Separator","分隔符"},{"Point","小数点"},{"Space","空格"},
+                {"Return","返回"},{"Frequency","频率"},{"Period","周期"},{"Amplitude","幅度"},{"HighLevel","高电平"},
+                {"LowLevel","低电平"},{"Offset","偏移"},{"Phase","相位"},{"Harmonic","谐波"},{"DutyCycle","占空比"},
+                {"Sine","正弦波"},{"Square","方波"},{"Ramp","斜坡波"},{"Pulse","脉冲波"},{"Noise","噪声"},
+                {"DC","直流"},{"Arb","任意波"},{"Arb Type","任意波类型"},{"Arb Mode","任意波模式"},
+                {"Type","类型"},{"Source","源"},{"Internal","内部"},{"Load","负载"},{"Polarity","极性"},
+                {"Save","保存"},{"Recall","调用"},{"Delete","删除"},{"File Type","文件类型"},{"SelfTest","自检"}
+            };
+            const auto it=captions.find(text);
+            return it==captions.end()?text:it->second;
+        };
         for(int k=0;k<6;++k) {
             auto& key=keys[k];
             const auto normal=rgba(142,137,119), pale=rgba(211,207,186);
             const bool split=!key.second.empty();
-            g.fillRect(f.lcd(k*80,231,79,41),key.selected&&!split?F::blue:normal);
-            if (split && k!=5) g.fillRect(f.lcd(k*80,key.lower?252:231,79,20),key.selected?F::blue:pale);
+            const bool action=menu==Page::System ? k==0||k==3 : menu==Page::System2 && k==2;
+            g.fillRect(f.lcd(k*80,231,79,41),key.selected&&(!split||action)?F::blue:normal);
+            if (split && k!=5 && !action) g.fillRect(f.lcd(k*80,key.lower?252:231,79,20),key.selected?F::blue:pale);
             if (toggle(Page::Waves,Page::Waves2)&&k!=5&&!key.name.empty()) {
-                f.txt(40+k*80,241,key.name,14,F::black,1,75);
+                f.txt(40+k*80,241,local(key.name),14,F::black,1,73);
                 std::vector<Vec2> icon;
                 for (int j=0;j<=30;++j) {
                     double v=0;
@@ -747,8 +838,8 @@ void App::openGenerator(int pid) {
                     icon.push_back(f.lcd(25+k*80+j,260-6*v).center());
                 }
                 g.polyline(icon,1.35f*s,F::black);
-            } else f.txt(40+k*80,split?241:251,key.name,14,F::black,1,75);
-            if (split) f.txt(40+k*80,262,key.second,14,F::black,1,75);
+            } else f.txt(40+k*80,split?241:251,local(key.name),15,F::black,1,73);
+            if (split) f.txt(40+k*80,262,local(key.second),15,F::black,1,73);
         }
     });
 }

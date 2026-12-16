@@ -6,6 +6,7 @@
 #include "app.h"
 #include "wire_path.h"
 #include "bench.h"
+#include "scope_plot.h"
 #include "i18n.h"
 
 namespace {
@@ -1396,7 +1397,7 @@ void App::drawPrims(const PartInst& p, int v, const Camera& c, bool forIcon) {
                 float scale = (float)bench::voltsDiv(props,k), shift = (float)bench::position(props,k);
                 std::vector<Vec2> line;
                 auto flush = [&]() {
-                    if (line.size()>1) g.polyline(line,std::max(1.5f,10*z),colors[k],false);
+                    bench::plotTrace(g,line,std::max(1.5f,10*z),colors[k]);
                     line.clear();
                 };
                 for (size_t j=0;j<values.size();++j) {

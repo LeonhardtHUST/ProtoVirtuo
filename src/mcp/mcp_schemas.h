@@ -1104,9 +1104,20 @@ inline const std::vector<ToolSpec>& allToolSpecs() {
             "Read TBS1052B (CH1–CH2) or SDS824X HD (CH1–CH4) display samples and pre-decimation measurements. Call control_scope first. "
             "Use stop before paging live records. Duplicate x values are peak pairs. A decrease means scan wrap.",
             objectSchema({{"part",part},{"offset",prop("integer","First display point, zero-based")},
-                          {"analysis",enumProp("string","Measure includes a 34-type snapshot, optionally gated by cursor1/2. FFT and math arrays use offset and limit.",
+                          {"analysis",enumProp("string","Measure includes a 34-type snapshot, optionally gated by cursor1/2. FFT, math and SDS824X HD UART/I2C frames use offset and limit. Serial decoding processes the whole trace before paging.",
                               {"Measure","Time","Amplitude","FFT","CH1-CH2","CH2-CH1","CH1+CH2","CH1*CH2",
-                               "CH3-CH4","CH4-CH3","CH3+CH4","CH3*CH4"})},
+                               "CH3-CH4","CH4-CH3","CH3+CH4","CH3*CH4","UART","I2C"})},
+                          {"second",enumProp("string","SDS824X HD only. UART source/second = RX/TX, I2C = SCL/SDA. Default CH2. Off disables TX.",
+                              {"CH1","CH2","CH3","CH4","Off"})},
+                          {"threshold",prop("number","UART RX or I2C SCL threshold in volts, default 1.5")},
+                          {"threshold2",prop("number","UART TX or I2C SDA threshold in volts, default 1.5")},
+                          {"baud",prop("integer","UART bit rate, default 9600. Capture at least two points per bit.")},
+                          {"bits",prop("integer","UART data bits, 5 through 8, default 8")},
+                          {"stop",prop("number","UART stop bits, 1 (default), 1.5 or 2")},
+                          {"parity",enumProp("string","UART parity, default None",{"None","Even","Odd","Mark","Space"})},
+                          {"idleHigh",prop("boolean","UART idle polarity, default true")},
+                          {"msb",prop("boolean","UART most significant bit first, default false")},
+                          {"includeRW",prop("boolean","I2C only. Append R/W as the low address bit, default false")},
                           {"source",enumProp("string","Analysis channel. Defaults to CH1, or CH3 for explicit CH3/CH4 math. "
                               "CH3 or CH4 selects the second pair for delay, phase and math, including CH1/CH2 math aliases.",
                               {"CH1","CH2","CH3","CH4"})},
@@ -1125,7 +1136,7 @@ inline const std::vector<ToolSpec>& allToolSpecs() {
                           {"simulatedSeconds",prop("number","Circuit clock")},{"offset",prop("integer","First display point")},
                           {"total",prop("integer","Point count before paging, zero if no record")},
                           {"x",arrayOf("number","Normalized screen positions, 0 to 1")},
-                          {"analysis",prop("object","Selected measurements, cursors, math values or FFT dBV bins and binHz")},
+                          {"analysis",prop("object","Selected measurements, cursors, math values or FFT dBV bins and binHz. Serial frames have channel, start/end (screen fractions), startSeconds/endSeconds relative to trigger, data bytes and error. I2C adds address, read and ack (address first). total counts all decoded frames.")},
                           {"channels",prop("object","CH1 through CH2 or CH4. Each record includes volts, voltsPerDiv, minV, maxV, meanV, vpp and optional frequencyHz. SDS also reports visible and positionDiv.")}}),
             {kNoEffects}});
         return all;
