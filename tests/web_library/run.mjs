@@ -680,7 +680,7 @@ async function main() {
     const began = downloadEvents.some((event) => event.kind === 'begin');
     const completed = downloadEvents.some((event) => event.kind === 'progress' && event.state === 'completed');
     if (download) {
-      check('download: Ctrl+S produced a real .dez download', true, download);
+      check('download: Ctrl+S produced a project download', true, download);
     } else if (began) {
       // Chrome reported the product's download but did not materialise a file in
       // the scratch directory: keep the product proof, flag the browser gap.
@@ -693,7 +693,7 @@ async function main() {
       const saveState = await designPage
         .evaluate(`JSON.parse(Module.ccall('de_web_storage_info','string',[],[])).app`)
         .catch(() => null);
-      check('download: Ctrl+S produced a real .dez download', false, {
+      check('download: Ctrl+S produced a project download', false, {
         blocked: true,
         capabilityGap: 'headless Chromium reported neither a download event nor a file for the browser Save path',
         saveState,
