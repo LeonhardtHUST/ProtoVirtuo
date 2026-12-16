@@ -1,28 +1,27 @@
 # Contributing
 
-Thanks for helping improve designElectronics.
+Thanks for contributing to ProtoVirtuo.
 
 ## Contributor License Agreement
 
-Before a pull request can be merged, you need to sign the
-[Contributor License Agreement](CLA.md). On your first pull request a bot
-will ask you to sign by commenting:
+You must sign the [Contributor License Agreement](CLA.md) before we can merge
+your pull request. On your first pull request, a bot will ask you to post this
+comment to sign the agreement.
 
     I have read the CLA Document and I hereby sign the CLA
 
-Signing once covers all future contributions. You keep the copyright to your work; the CLA lets the
-project be maintained and relicensed in the future.
+Your signature covers future contributions. You keep the copyright to your
+work. The CLA allows us to maintain and relicense the project.
 
 ## What to contribute
 
-Parts are the easiest way to contribute: add a generator in `src/partlib.cpp`
-(three small vector drawings + pin positions) and register it in
-`generators()` and `partLibrary()`.
+Adding a part is a good place to start. Write a generator in `src/partlib.cpp`
+that defines three small vector drawings and the pin positions. Register it in
+both `generators()` and `partLibrary()`.
 
 ## Before you send a pull request
 
 - Run `--selftest` and make sure it passes.
-- Keep changes focused; one feature or fix per pull request.
-- If you add third-party code or assets, say where they come from and what
-  license they use. Only permissive licenses (MIT, BSD, zlib, Apache-2.0,
-  CC0, OFL for fonts) can be accepted.
+- Limit each pull request to one feature or fix.
+- For third-party code or assets, include the source and license. We accept
+  only permissive licenses (MIT, BSD, zlib, Apache-2.0, CC0 and OFL for fonts).

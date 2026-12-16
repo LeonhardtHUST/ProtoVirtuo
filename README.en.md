@@ -2,16 +2,16 @@
 
 # ProtoVirtuo
 
-**A free breadboard, schematic and PCB designer that runs on your phone.** It also runs in any browser and on your laptop.
+ProtoVirtuo is a free, open-source circuit designer and simulator. Build a circuit on a virtual breadboard, draw its schematic and lay out a PCB on your computer, phone or tablet. You can use the desktop app or work in a browser.
 
-> This repository is the [LeonhardtHUST/ProtoVirtuo](https://github.com/LeonhardtHUST/ProtoVirtuo) fork of the [upstream/original project](https://github.com/rORrEtboLt/designElectronics). The original author is Nesara Hippla; see [CREDITS.md](CREDITS.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution and third-party notices.
+> [LeonhardtHUST/ProtoVirtuo](https://github.com/LeonhardtHUST/ProtoVirtuo) is a fork of [designElectronics](https://github.com/rORrEtboLt/designElectronics) by Nesara Hippla. See [CREDITS.md](CREDITS.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution and third-party notices.
 
-> The product display name, repository path and GitHub Pages URL are now **ProtoVirtuo** (`https://LeonhardtHUST.github.io/ProtoVirtuo/`). Release assets use the **ProtoVirtuo-*** filenames; older `designElectronics-*` releases remain as history and the code keeps legacy `.dez`/format compatibility. See [docs/BRAND_RENAME.md](docs/BRAND_RENAME.md) for the migration record.
+> The app, repository and GitHub Pages site (`https://LeonhardtHUST.github.io/ProtoVirtuo/`) now use the name **ProtoVirtuo**. Release filenames now start with **ProtoVirtuo-**. Older `designElectronics-*` releases retain their names, and you can still open legacy `.dez` files. See the [migration record](docs/BRAND_RENAME.md).
 
-- **Physical wiring by default.** New projects start on the SYB-500. Enable schematic and PCB views from the View menu to share connections across views.
-- **Instrument bench.** Open File → Examples → Instrument bench and start simulation. Double-click the TBS1052B, SDG1032X or UTP1306 to operate its front panel. Right-click a pin to attach a probe and wire its LEAD socket to an input.
-- **Live simulation.** 555s blink, LEDs glow and meters read volts. Arduino and ESP32 sketches run line by line.
-- **Free, offline, no account.** A design is one `.dez` file you can share anywhere. MIT licensed.
+- New projects start on a SYB-500 breadboard. The simulator follows the physical wiring. Choose **View ▸ Enable Schematic and PCB** to share connections across views.
+- Open **File ▸ Examples ▸ Instrument bench** and start the simulation. Double-click the TBS1052B, SDG1032X or UTP1306 to open its front panel. To take a reading, right-click a pin, attach a probe and connect its LEAD socket to an instrument input. Connect the instrument ground for voltage measurements.
+- Watch a 555 timer blink an LED, measure voltage or run an Arduino or ESP32 sketch line by line.
+- Work offline without an account. Share a design as a single file. New projects use `.pvt` by default. You can still open `.dez` files. The code is MIT licensed.
 
 **[▶ Try it in your browser](https://LeonhardtHUST.github.io/ProtoVirtuo/app/)** (works on phones) · [Documentation & screenshots](https://LeonhardtHUST.github.io/ProtoVirtuo/)
 
@@ -23,9 +23,9 @@
 | --- | --- | --- |
 | [ProtoVirtuo-macOS.zip](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/ProtoVirtuo-macOS.zip) | [ProtoVirtuo-Windows-x64.zip](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/ProtoVirtuo-Windows-x64.zip) | [ProtoVirtuo-Linux-x86_64.tar.gz](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/ProtoVirtuo-Linux-x86_64.tar.gz) |
 
-The builds aren't code-signed yet: on macOS right-click the app ▸ **Open** the first time; on Windows choose **More info ▸ Run anyway**. See the [release notes](https://github.com/LeonhardtHUST/ProtoVirtuo/releases) for details.
+The builds aren't code-signed yet. The first time you launch the app on macOS, right-click it and choose **Open**. On Windows, choose **More info ▸ Run anyway**. See the [release notes](https://github.com/LeonhardtHUST/ProtoVirtuo/releases) for details.
 
-Or open the [web app](https://LeonhardtHUST.github.io/ProtoVirtuo/app/) on any device, including phones. Native iOS and Android builds aren't in the app stores yet. You can build them yourself ([docs/BUILDING.md](docs/BUILDING.md)).
+You can also open the [web app](https://LeonhardtHUST.github.io/ProtoVirtuo/app/) on your phone or computer. The native iOS and Android apps aren't in the app stores yet. To build them yourself, follow the [build guide](docs/BUILDING.md).
 
 ## Build & run (desktop)
 
@@ -48,19 +48,22 @@ open build/ProtoVirtuo.app
 .\build\Release\ProtoVirtuo.exe
 ```
 
-Open an example: `File ▸ Examples`, or `designElectronics examples/LED_with_battery.dez`.
+Choose `File ▸ Examples` to open a sample circuit. If you use a build with the old executable name, you can also run `designElectronics examples/LED_with_battery.dez`. For current builds, use `ProtoVirtuo examples/LED_with_battery.dez`.
 
 To build for **iOS and Android**, see [docs/BUILDING.md](docs/BUILDING.md).
 
 ### Use it from an AI assistant
+
+On macOS, register ProtoVirtuo with Claude Code using the command below.
 
 ```sh
 # Claude Code
 claude mcp add ProtoVirtuo -- "$PWD/build/ProtoVirtuo.app/Contents/MacOS/ProtoVirtuo" --mcp
 ```
 
-Then ask: *"Design an ESP32 circuit that blinks an LED on GPIO2, simulate it and save it to ~/blink.dez."*
-Setup for Claude Desktop, Cursor and other clients is in [docs/MCP.md](docs/MCP.md).
+Try asking Claude Code *"Design an ESP32 circuit that blinks an LED on GPIO2, simulate it and save it to ~/blink.dez."*
+
+The [MCP guide](docs/MCP.md) covers setup for Claude Desktop, Cursor and other clients.
 
 ### Self-test
 
@@ -70,78 +73,66 @@ Setup for Claude Desktop, Cursor and other clients is in [docs/MCP.md](docs/MCP.
 .\build\Release\ProtoVirtuo.exe --selftest                                  # Windows
 ```
 
-This runs headless checks over the whole model: every part definition, file
-round-trips, connectivity, simulation (LEDs light, the multimeter reads 4.5 V),
-autorouting, DRC and every exporter.
+The self-test runs without a window. It checks every part definition and exporter, saves and reopens files, and tests connectivity, autorouting and design rules (DRC). Simulation checks include an LED lighting up and a multimeter reading 4.5 V.
 
 ## Using it
 
-1. **Breadboard view** — drag parts from the bin (on a phone, tap **Parts** and
-   then a part). Push their legs into the breadboard. Drag from a hole to
-   another hole or pin to add jumper wires. Press **Simulate** to try it out.
-2. **Schematic view** — your breadboard connections appear as dashed lines.
-   Arrange the symbols, then click each dashed line (or drag pin to pin) to draw
-   the wires. Add ground and power symbols; symbols with the same name connect.
-3. **PCB view** — size the board in the Inspector, arrange the footprints,
-   press **Autoroute**, then **DRC**. Export Gerbers from **Export ▸ Gerber**.
-4. **Share** — **Save / Share** writes a `.dez` file. Anyone with
-   ProtoVirtuo can open it on any platform.
+1. In **Breadboard** view, drag parts from the bin. On a phone, tap **Parts**, then tap a part. Insert the leads into the breadboard and drag from a hole to another hole or pin to add a jumper. Press **Simulate** to run the circuit.
+2. Choose **View ▸ Enable Schematic and PCB**. In **Schematic** view, dashed lines show the breadboard connections. Arrange the symbols, then click a dashed line or drag between pins to draw a wire. Ground and power symbols with the same name connect automatically.
+3. In **PCB** view, set the board dimensions in the Inspector and arrange the footprints. Press **Autoroute**, then **DRC**. Choose **Export ▸ Gerber** to generate the Gerber files.
+4. Choose **File ▸ Save As / Share…** to save a project as `.pvt` or `.dez`. Anyone with ProtoVirtuo can open it on any supported platform.
 
-Keyboard shortcuts are listed under **Help ▸ Keyboard & Touch Shortcuts**. Every one of them,
-and what each mouse button does, can be changed in **View ▸ Settings** — the choice is stored in
-`config.toml` in the preferences folder, so it survives a restart.
+Open **Help ▸ Keyboard & Touch Shortcuts** to see the shortcuts. To change a shortcut or mouse button assignment, go to **View ▸ Settings**. ProtoVirtuo saves your choices in `config.toml` in the preferences folder.
 
-In the schematic, `W` enters wire mode: click the start and end points, with pin snapping. Right-click or `Esc` exits. Tap `Space` to rotate selected parts (`Shift+Space` reverses); `R` also rotates; hold `Space` and drag to pan. Common shortcuts follow LCEDA Pro: `X` flips horizontally, `Y` flips vertically, and `Ctrl+Y` redoes (`Ctrl+Shift+Z` still works). Every binding can be changed in Settings.
+In the schematic, press `W` to start wiring. Click the start and end points. Wire ends snap to pins. Right-click or press `Esc` to exit.
 
-**Tools ▸ Simulation** groups start/stop, restart and simulation details. The bottom simulation button remains available.
+Tap `Space` or `R` to rotate the selected parts. Press `Shift+Space` to rotate in the opposite direction. Hold `Space` and drag to pan. As in LCEDA Pro, `X` flips horizontally, `Y` flips vertically and `Ctrl+Y` redoes the last undone action. You can also use `Ctrl+Shift+Z` to redo.
+
+Use **Tools ▸ Simulation** to start, stop or restart a simulation and view its details. You can also use the simulation button at the bottom of the window.
 
 ### Selecting and batch operations
 
-- **Lists** (Layers panel): a plain click selects that row; **Ctrl-click** toggles rows and **Shift-click** selects a range from the last click. This works for components, wires, notes and annotations.
-- **Canvas**: by default **Ctrl-click selects components and Shift-click selects pins**; swap them in **Tools ▸ Settings ▸ Selection**. While the modifier is held, the bar at the bottom of the canvas names the mode (**Component selection** / **Pin selection**). Clicking adds or removes an item; in component mode a pin click selects its parent part, and vice versa.
-- **Quick actions in the bar** (each button shows its shortcut; on narrow screens the shortcut chips shrink or move into the tooltip):
-  - Components: **Delete** (Del), **Group** (Ctrl+G), **Ungroup** (Ctrl+Shift+G). Grouping a mixed selection pulls those parts out of their old groups and makes one new group; old groups are tidied up and dissolved when fewer than two members remain.
-  - Pins: **New net** (N, jumps to the Nets panel to name them), **Join net** (J, pick an existing named net), **Clear names** (Del, drop the logical net names from the pins).
+- In the **Layers** panel, click to select one row, **Ctrl-click** to add or remove individual rows, or **Shift-click** to select a range from the last row you clicked. This works for components, wires, notes and annotations.
+- On the **canvas**, **Ctrl-click** selects components and **Shift-click** selects pins by default. Swap the keys in **View ▸ Settings ▸ Selection**. Hold either key to see the current mode in the bar below the canvas. Click again to deselect an item. In **Component selection** mode, clicking a pin selects its parent component. In **Pin selection** mode, you can select individual pins.
+- The bar shows **quick actions** and their shortcuts. On narrow screens, shortcut labels shrink or move into tooltips.
+  - For components, press Del to **Delete**, Ctrl+G to **Group** or Ctrl+Shift+G to **Ungroup**. Grouping moves all selected parts into one new group. ProtoVirtuo updates the original groups and dissolves any with fewer than two members.
+  - For pins, press N (**New net**) to name a net in the Nets panel, J (**Join net**) to choose an existing named net or Del (**Clear names**) to remove the logical net names from the selected pins.
 
 ### Named nets, current flow and powered wiring
 
-- **Named nets** — the **Nets** tab on the right lists the design's nets. Press **Pick pins**, click pins on the canvas, type a name and press **Create net**: those pins are connected even without a wire. Existing nets can be renamed or have their name cleared. Names are case-insensitive, merge with GND/VCC symbols of the same name, and travel in the `.dez` file (format version 4).
-- **Breadboard auto-wiring** — **Auto-wire** in the breadboard toolbar (or **Routing ▸ Auto-wire breadboard**) lays out right-angle jumpers for every connection the view is still missing, coloured per net and routed around parts, pins and existing wires. Hand-drawn wires stay; wires from a previous run are re-laid.
-- **Return-path analysis** — while simulating, select a net in the **Nets** tab and turn on **Return path** (or the **Flow** toolbar button). The canvas glows the current along every wire on its way to GND, with dots moving in the direction of flow; the biggest branch is thicker and carries a current badge, and the status pills show the total return current and the largest branch. Inside a net, current splits over the wires by length, so parallel paths are not all-or-nothing.
-- **Powered wiring** — the **Live** toolbar button (or **Tools ▸ Simulation ▸ Powered wiring**) keeps the simulation running while you edit: wiring, moving parts or flipping a switch updates voltages, glow and the return-path highlight about five times a second, while shorts and overloads still show in the status area.
+- **Named nets.** Open the **Nets** tab on the right, press **Pick pins** and select pins on the canvas. Enter a name and press **Create net**. In breadboard-only mode, pins with the same label still need a physical connection. With Schematic and PCB enabled, a shared name connects pins logically even without a wire. Names are case-insensitive and merge with matching GND or VCC symbols. You can rename a net or clear its name. Both `.pvt` and `.dez` files store these names in native format versions 4 and 5.
+- **Breadboard auto-wiring.** Choose **Auto-wire** on the breadboard toolbar or **Routing ▸ Auto-wire breadboard**. ProtoVirtuo adds right-angle jumpers for missing connections, colours them by net and routes them around parts, pins and existing wires. Running it again replaces the previous automatic routes and keeps your hand-drawn wires.
+- **Return-path analysis.** During simulation, select a net in the **Nets** tab and turn on **Return path** or press **Flow** on the toolbar. Highlighted wires show the paths to GND. Moving dots show the direction of current. The branch carrying the most current appears thicker and shows its current value. The status bar identifies this branch and shows the total return current. Within a net, current splits among parallel paths according to wire length.
+- **Powered wiring.** Press **Live** on the toolbar or choose **Tools ▸ Simulation ▸ Powered wiring** to keep the simulation running while you edit. As you wire the circuit, move parts or flip a switch, voltages, LED brightness and return-path highlights update about five times a second. The status area still flags short circuits and overloads.
 
 ## All features
 
-An open-source electronics design app for **desktop and mobile**. Build a circuit on a virtual breadboard, draw
-the schematic, lay out a PCB and export fab-ready Gerber files — on your laptop
-or your phone.
+On desktop and mobile, you can take a design from breadboard to schematic to PCB and export Gerber files for fabrication.
 
-Projects are single **`.dez` files** (plain JSON) that embed every part they
-use, so they open in any copy of ProtoVirtuo, **offline, with no server,
-account or extra download**. Share them by email, chat, AirDrop or USB stick.
+Both `.pvt` and `.dez` files store the design and its part definitions as plain JSON. Share it by email, chat, AirDrop or USB drive. Recipients can open it offline in ProtoVirtuo without a server, an account or a separate parts download.
 
-Built in C++17 with **SDL3** and SDL3_ttf. No other dependencies.
+The core app uses C++17 and depends only on SDL3 and SDL3_ttf.
 
 | Area | What you get |
 | --- | --- |
 | **Three linked views** | Breadboard, Schematic and PCB. Each part has a position in every view; a connection made in any view shows up in the others as a dashed *ratsnest* line until you wire it there too. |
 | **Breadboard** | Half+, full+ and mini breadboards with real bus strips and power rails, plus the [**SYB-500**](docs/SYB-500.md) with four vertical tiles, 15/20/15 side rails, four independent 25-hole distribution buses and four spring clips. Part legs snap into holes; holes in use light up green. Moving a breadboard carries the parts plugged into it. |
-| **Wiring** | Drag from any pin or hole to draw a wire. Drag a wire to bend it; double-click a bend point to remove it. Wire ends show green (connected) or red (loose). Wire colours on the breadboard; junction dots in the schematic. Click a ratsnest line to turn it into a wire or trace. New wires are laid out as **tidy right-angle runs** around the parts, and re-route when you move a part; **Routing ▸ Tidy Wires** (T) tidies a whole design. |
+| **Wiring** | Drag from a pin or hole to draw a wire. Drag the wire to move it. Double-click or middle-click a segment to add a bend, then drag the bend to adjust it. Double-click a bend to remove it. Green ends indicate a connection and red ends indicate a loose wire. Breadboards show wire colours and schematics show junction dots. Click a ratsnest line to turn it into a wire or trace. New wires follow right-angle paths around parts and reroute when you move a part. Choose **Routing ▸ Tidy Wires** (T) to tidy the entire design. |
 | **PCB** | Board outline with size in mm, single or double-sided, two copper layers, vias and mounting holes. A grid A* **autorouter** with right-angle traces, clearances and vias. **DRC** checks clearance, parts off the board and overlapping footprints. |
 | **Simulator** | Real-time transient simulation (1 ms steps). Capacitors charge, 555 timers blink LEDs, logic gates, flip-flops, counters (4017, 74HC393) and shift registers (74HC595) clock, op-amps amplify, comparators switch, regulators regulate, relays click, 7-segment displays light up. Multimeters read volts/amps, pushbuttons respond to presses. Overloaded parts *smoke*, with an explanation. Dev boards (Raspberry Pi, ESP32, Pico, Arduino…) supply their power rails and run the Arduino sketch you give them (see *Program boards*) or drive pins you configure (`GPIO2=BLINK:500`, `D9=PWM:30`). Raspberry Pi Linux/Python programs aren't simulated yet. |
 | **Parts library** | A broad, searchable library of common boards, chips, modules, sensors and displays. **Boards:** Raspberry Pi 5, 4 Model B, 3 Model B/B+ and Zero/Zero 2 W (real 40-pin GPIO header), Raspberry Pi Pico/Pico W/Pico 2; Arduino Uno, Uno R4 Minima/WiFi, Leonardo, Mega 2560, Due, Nano, Nano Every, Nano 33 IoT, Nano 33 BLE, Nano ESP32, Nano RP2040 Connect, Micro, Pro Mini, Pro Micro, MKR WiFi 1010; ESP32 DevKitC/DevKit V1/S3/C3 SuperMini, ESP32-CAM, ESP8266 NodeMCU, Wemos D1 Mini; STM32 Blue Pill/Black Pill, Teensy 4.0, Seeed XIAO, Adafruit Feather. **Chips:** ATmega328P, ATtiny85/84, PIC; 74HC00/02/03/04/08/10/11/14/20/32/86/125/74/138/165/245/393/595/4051, CD4001/4011/4013/4017/40192/4066/4069/4070/4071/4081/4093/4511; LM358/324/741, TL072, NE5532, HG5532, MCP6002, LM393/339, NE555/556, LM386, TL431, PC817, 4N35, MAX232; ULN2003/2803, L293D, TIP120, IRF540N; LM317, AMS1117, 78L05, 7805; EEPROM, RTC, ADC, I/O expanders, MAX7219, CH340G. **Modules:** L298N, A4988, DRV8825, relay, LM2596, MT3608, TP4056. **Sensors:** LM35, TMP36, DS18B20, DHT11/22, MAX6675 thermocouple, HC-SR04, PIR, MPU-6050, BMP/BME280, VL53L0X, soil moisture, MQ-2, joystick, Hall, IR, sound, HC-05, RC522, NEO-6M, nRF24L01, ADS1115, DS3231. **Displays:** 7-segment (CC/CA), RGB LED, SSD1306 OLED (shows what a sketch draws), LCD 16×2, TM1637, MAX7219 matrix, WS2812B, ST7735. Plus the basics: resistors, LEDs, capacitors, diodes, transistors, switches, batteries, breadboards, headers, and a generic DIP IC with any pin count. |
 | **Custom parts** | Make your own components: import a `.dezpart` model (name, datasheet, pins, silkscreen, schematic symbol, drawing, simulation model) or a short datasheet block, and it joins the parts bin under **Custom** for every project. AI assistants can do the same over MCP (`import_part_model`, `export_part_model`, `list_part_models`). See [docs/PART_MODELS.md](docs/PART_MODELS.md). |
 | **Export** | Gerber RS-274X + Excellon drill (zipped, ready to upload to a fab), SVG and PNG of any view, Bill of Materials (CSV), XML netlist, SPICE netlist. |
 | **Editing** | Undo/redo, copy/cut/paste (clipboard is JSON, so you can paste between windows or apps), duplicate, rotate, flip, z-order, rubber-band selection, notes, snap-to-grid, keyboard nudging. |
-| **Mobile-friendly** | Adaptive layout: on narrow screens the parts bin and inspector become slide-over drawers and the toolbar grows larger. One finger pans, two fingers pinch-zoom, long-press opens context menus. Respects safe areas. Autosaves continuously, so nothing is lost if the OS kills the app. |
-| **Stack** | A Photoshop-style stack of components (tab next to Parts; a drawer on phones): move a component up or down, group selected parts so they share one level, ungroup them again, click to select, double-click to zoom, hide parts per view, lock them. Groups never nest. Badges flag unrouted connections, parts without a simulation model, damaged parts and live LED brightness. |
-| **Version history** | Every save keeps a version on your device, with a summary of what changed ("R1 resistance 220Ω → 330Ω · Added LED2"). **File ▸ Version History** lets you restore any version or open it as a copy — offline, on every platform. |
-| **GitHub sync (optional)** | Connect GitHub and **File ▸ Commit to GitHub** commits the design to a private repository you own (each design in its own folder, or its own repo), optionally on every save. Older commits show up in Version History and can be restored from any device. Desktop builds; uses the system's libcurl. |
-| **Program boards** | Each microcontroller board can hold an **Arduino sketch** that runs in the simulator (built-in interpreter: pins, `analogRead`, `delay`/`millis`, `Serial`, `shiftOut`, ESP32 `ledc`…) with the executing line highlighted and a Serial Monitor, and uploads to the real board via arduino-cli / Arduino IDE 2. |
+| **Mobile-friendly** | On narrow screens, the parts bin and inspector slide in from the side and the toolbar grows larger. The layout respects safe areas. Pan with one finger, pinch with two fingers to zoom and long-press to open a context menu. Continuous autosave protects your work if the OS closes the app. |
+| **Stack** | Open the tab next to Parts or the drawer on a phone to change the stacking order. Move components up or down, group them on one level or ungroup them. Groups cannot nest. Click to select, double-click to zoom, hide a part in a specific view or lock it. Badges show unrouted connections, missing simulation models, damaged parts and live LED brightness. |
+| **Version history** | Every save creates a local version with a summary of the changes ("R1 resistance 220Ω → 330Ω · Added LED2"). Open **File ▸ Version History** to restore a version or open a copy. This works offline on every platform. |
+| **GitHub sync (optional)** | On desktop, connect GitHub and choose **File ▸ Commit to GitHub** to save the design to a private repository you own. Give each design its own folder or repository. You can commit on every save and restore older commits from Version History on any device. Sync uses the system's libcurl. |
+| **Program boards** | Each microcontroller board can store an Arduino sketch. The built-in interpreter supports pin operations, `analogRead`, `delay`/`millis`, `Serial`, `shiftOut` and ESP32 `ledc`, among others. During simulation, follow the highlighted line and read output in the Serial Monitor. Upload the sketch to a physical board with arduino-cli or Arduino IDE 2. |
 | **Videos & GIFs** | **File ▸ Export ▸ Video or GIF** records the running circuit for Instagram Reels / YouTube Shorts / TikTok (9:16), Instagram posts (4:5), square (1:1) and YouTube (16:9): MP4 (H.264, bundled public-domain encoder) or animated GIF, optionally touring breadboard → schematic → PCB. |
 | **Embed & web** | **File ▸ Embed in a Website** gives you an `<iframe>` for blogs: readers switch views, pan, zoom and run the simulation. The design is packed into the link, so nothing is uploaded. The same app runs in the browser at [LeonhardtHUST.github.io/ProtoVirtuo/app](https://LeonhardtHUST.github.io/ProtoVirtuo/app/) (WebAssembly). |
-| **AI tab** | Describe a circuit in plain language and the AI tool you already have — **Claude Code** (or Codex / Gemini CLI, or any custom command) — builds it live in the open design: parts, breadboard placement, wiring, sketches and a simulation check. Every change is undoable; the agent may only use ProtoVirtuo's tools and connects over 127.0.0.1 with a one-time token. |
-| **AI assistants (MCP)** | Run `ProtoVirtuo --mcp` and Claude, Cursor or any MCP client can design for you: search parts, add and wire them, plug them into breadboards, simulate, autoroute, run DRC and export Gerbers. It attaches to the window you have open, so the work lands in the design on your screen. Works offline over stdio. See [docs/MCP.md](docs/MCP.md). |
+| **AI tab** | Describe a circuit to Claude Code, Codex, Gemini CLI or a custom command. The assistant places parts on the breadboard, wires them, adds sketches and checks the simulation in your open design. You can undo each change. The agent may use only ProtoVirtuo's tools and connects to 127.0.0.1 with a one-time token. |
+| **AI assistants (MCP)** | Run `ProtoVirtuo --mcp` to let Claude, Cursor or another MCP client search for parts, place them on breadboards, wire them, simulate, autoroute, run DRC and export Gerbers. The server connects to the open window so you can see the edits. If the app is closed, it works on a separate design in memory. The stdio connection works offline. See [docs/MCP.md](docs/MCP.md). |
 | **Desktop niceties** | Menus, shortcuts, tooltips, trackpad pinch/scroll, drag-and-drop of `.dez` files onto the window, file associations (macOS, Linux). |
 
 ## What's new in 0.8
@@ -183,17 +174,15 @@ tests/           MCP smoke test, GitHub sync test (local mock API)
 
 ## Contributing
 
-Parts are the easiest way to contribute: add a generator in `src/partlib.cpp`
-(three small vector drawings + pin positions) and register it in
-`generators()` and `partLibrary()`. Run `--selftest` before sending a PR.
-See [CONTRIBUTING.md](CONTRIBUTING.md); contributors sign a short
-[CLA](CLA.md) on their first pull request.
+One way to contribute is to add a part. Write a generator in `src/partlib.cpp` with three small vector drawings and the pin positions. Register it in `generators()` and `partLibrary()`. Run `--selftest` before opening a pull request.
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) for details. Contributors sign a short [CLA](CLA.md) on their first pull request.
 
 ## Brand and compatibility status
 
-- User-visible name: **ProtoVirtuo** (app UI, platform launchers and documentation in this slice).
-- Unchanged on purpose: `.dez` / `.dezpart` extensions, reading legacy `format: designElectronics` projects, MCP tool names, `DE_*` / `PV_*` environment variables, the user data directory (copied from the legacy root on first start) and bridge protocol fields.
-- Migrated: the GitHub repository name and Pages/share URLs (`LeonhardtHUST/ProtoVirtuo`, `/ProtoVirtuo/`) and every ProtoVirtuo release's asset filenames (`ProtoVirtuo-*`; pre-rename 0.8.x history keeps `designElectronics-*`). See [docs/BRAND_RENAME.md](docs/BRAND_RENAME.md).
+- The app, platform launchers and documentation use **ProtoVirtuo**.
+- The app still supports `.dez` projects and `.dezpart` files and reads older projects marked `format: designElectronics`. MCP tool names, `DE_*` and `PV_*` environment variables, the user data directory and bridge protocol fields remain compatible. On first launch, the app copies user data from the legacy directory.
+- The GitHub repository, Pages site and share links now use `LeonhardtHUST/ProtoVirtuo` and `/ProtoVirtuo/`. All ProtoVirtuo releases use `ProtoVirtuo-*` filenames. Releases from the 0.8.x series keep their original `designElectronics-*` filenames. See [docs/BRAND_RENAME.md](docs/BRAND_RENAME.md).
 
 ## License
 
@@ -203,20 +192,13 @@ Code: MIT, © 2026 Nesara Hippla (see [LICENSE](LICENSE)). Video encoding uses
 
 ### Fonts
 
-Both bundled fonts are under the SIL Open Font License 1.1 and ship next to the
-binary in `assets/fonts/` (their licence texts are there too):
+Both fonts ship alongside the executable in `assets/fonts/`, together with their SIL Open Font License 1.1 texts.
 
 | Font | Used for | Author / source | Licence |
 |---|---|---|---|
-| **Sarasa Gothic SC** 1.0.43 (subset) | UI and canvas text — Latin plus ~6 700 everyday hanzi, so Chinese notes and labels render without falling back | © 2015-2025 Renzhi Li (Belleve Invis), [be5invis/Sarasa-Gothic](https://github.com/be5invis/Sarasa-Gothic) | [OFL-SarasaGothic.txt](assets/fonts/OFL-SarasaGothic.txt) |
+| **Sarasa Gothic SC** 1.0.43 (subset) | UI and canvas text, including Latin and about 6,700 common Chinese characters for notes and labels | © 2015-2025 Renzhi Li (Belleve Invis), [be5invis/Sarasa-Gothic](https://github.com/be5invis/Sarasa-Gothic) | [OFL-SarasaGothic.txt](assets/fonts/OFL-SarasaGothic.txt) |
 | **JetBrains Maple Mono** 1.2304.79 (subset) | code editor, terminal, serial monitor | © 2025 Space Time, [SpaceTimee/Fusion-JetBrainsMapleMono](https://github.com/SpaceTimee/Fusion-JetBrainsMapleMono); built on [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) © 2020 The JetBrains Mono Project Authors and [Maple Mono](https://github.com/subframe7536/maple-font) © 2022 The Maple Mono Project Authors | [OFL-JetBrainsMapleMono.txt](assets/fonts/OFL-JetBrainsMapleMono.txt) |
 
-The masters carry ~21 000 hanzi each and add 40 MB to every download; the
-binary only draws a few thousand. `tools/subset_fonts.py` rebuilds the shipped
-files with the characters the app can display (Latin, Greek, punctuation,
-arrows, box drawing, kana, and every character in `i18n/*.json` and the C++
-sources). Glyph outlines and hinting are untouched, so the text looks the same —
-a character outside the subset is drawn by the system font (Microsoft YaHei,
-PingFang, Noto CJK), which is why traditional Chinese or a rare name still
-renders on the desktop. The web build has no system fonts to fall back on; build
-it with `--set gbk` if your users need the wider repertoire.
+The original fonts contain about 21,000 Chinese characters each and would add 40 MB to every download. ProtoVirtuo uses only a few thousand. The `tools/subset_fonts.py` script builds smaller versions with Latin, Greek, punctuation, arrows, box drawing, kana and every character in `i18n/*.json` and the C++ sources. It preserves glyph outlines and hinting.
+
+On desktop, system fonts such as Microsoft YaHei, PingFang or Noto CJK supply missing characters, including traditional Chinese characters and rare names. The web build has no system font fallback. Build it with `--set gbk` for broader coverage.

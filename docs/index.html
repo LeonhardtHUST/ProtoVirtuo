@@ -74,60 +74,60 @@ footer { border-top:1px solid var(--border); padding:26px 0; color:var(--muted);
 </header>
 
 <main class="wrap">
-<div class="note">本网站属于 <a href="https://github.com/LeonhardtHUST/ProtoVirtuo">LeonhardtHUST/ProtoVirtuo 分支</a>，基于 <a href="https://github.com/rORrEtboLt/designElectronics">rORrEtboLt 的原始 designElectronics 项目</a>。保留上游作者与第三方依赖的署名和许可；不是上游官方网站。<a href="CREDITS.md">项目致谢</a> · <a href="THIRD_PARTY_NOTICES.md">第三方声明</a> · <a href="LICENSE">MIT 许可</a>。网页版由本仓库的 GitHub Pages 工作流构建和部署。</div>
+<div class="note">本站介绍的是 <a href="https://github.com/LeonhardtHUST/ProtoVirtuo">LeonhardtHUST/ProtoVirtuo</a>，由 <a href="https://github.com/rORrEtboLt/designElectronics">rORrEtboLt 的 designElectronics 项目</a> 派生而来。本站独立于上游官网，保留上游作者和第三方依赖的署名与许可。<a href="CREDITS.md">项目致谢</a> · <a href="THIRD_PARTY_NOTICES.md">第三方声明</a> · <a href="LICENSE">MIT 许可</a>。网页版由本仓库的 GitHub Pages 工作流构建和部署。</div>
   <section class="hero">
     <div>
-      <h1>从面包板到 PCB 的一体化设计工具，手机上也能用。</h1>
-      <p class="lead">在虚拟面包板上搭出电路，画出原理图，排布 PCB，然后实时仿真看它跑起来。桌面和手机都能用，完全离线，一个设计就是一个可分享的文件。</p>
+      <h1>在电脑或手机上设计电路</h1>
+      <p class="lead">用 ProtoVirtuo 在虚拟面包板上搭电路，运行实时仿真，再绘制原理图，完成 PCB 布局和布线。整个过程都可以离线完成。分享时，只需发送一个工程文件。</p>
       <p>
         <a class="btn primary" href="app/">打开网页编辑器</a>
-        <a class="btn" href="https://github.com/LeonhardtHUST/ProtoVirtuo/releases">查看分支发行版</a>
+        <a class="btn" href="https://github.com/LeonhardtHUST/ProtoVirtuo/releases">查看发行版</a>
         <a class="btn" href="en/">完整文档（英文）</a>
       </p>
     </div>
     <img src="assets/img/breadboard.webp" alt="在虚拟面包板上搭好的 555 闪烁电路">
   </section>
 
-  <h2>三个视图，一套连接</h2>
+  <h2>三个视图共享电路连接</h2>
   <div class="grid cards">
-    <div class="card"><h3>面包板</h3><p>把元件拖到板上，引脚自动插入孔中。从任意孔或引脚拖拽就能拉出导线，用过的孔会变绿。</p></div>
-    <div class="card"><h3>原理图</h3><p>面包板上建立的连接会以飞线出现在这里。点一下飞线就变成导线，也可以直接引脚对引脚地画。</p></div>
-    <div class="card"><h3>PCB</h3><p>摆放封装、设置板框尺寸，用双层 A* 自动布线，或者自己点飞线。导出前先跑一次设计规则检查。</p></div>
+    <div class="card"><h3>面包板</h3><p>把元件拖到面包板上，引脚会自动对准插孔。绿色表示插孔已占用。从任意插孔或引脚拖出导线即可接线。</p></div>
+    <div class="card"><h3>原理图</h3><p>在“视图”菜单中选择“启用原理图和 PCB”。面包板上的连接会在原理图中显示为飞线。点击飞线或在两个引脚之间拖动即可画线。</p></div>
+    <div class="card"><h3>PCB</h3><p>设置板框尺寸，摆好元件封装。可以用 A* 算法在两层铜箔上自动布线，也可以点击飞线手动布线。导出前请运行设计规则检查。</p></div>
   </div>
 
-  <h2>真的会跑起来</h2>
+  <h2>电路仿真与 PCB 导出</h2>
   <div class="grid shots">
     <figure>
       <img src="assets/img/schematic.webp" alt="原理图视图">
-      <figcaption>改进节点法求解电路：LED 会亮、万用表有读数、过载的元件会冒烟。</figcaption>
+      <figcaption>仿真器用改进节点法求解电路。你可以观察 LED 亮度、读取万用表数值，还能看到过载的元件冒烟。</figcaption>
     </figure>
     <figure>
       <img src="assets/img/pcb.webp" alt="PCB 视图">
-      <figcaption>布好线的 PCB，可直接导出 Gerber、Excellon、BOM、网表和 SPICE。</figcaption>
+      <figcaption>布线完成后，可导出 Gerber 文件、Excellon 钻孔文件、物料清单（BOM）、网表和 SPICE 文件。</figcaption>
     </figure>
   </div>
 
-  <h2>还能写程序</h2>
+  <h2>编写和上传程序</h2>
   <div class="grid cards">
-    <div class="card"><h3>Arduino / ESP32</h3><p>内置一个 Arduino C++ 子集解释器：逐行解释执行草图，delay、PWM、串口、OLED 绘图都能仿真，仿真时能看到执行到哪一行。</p></div>
-    <div class="card"><h3>烧到真板子</h3><p>桌面版通过 arduino-cli 编译并上传到真实开发板，串口监视器同样可用。</p></div>
-    <div class="card"><h3>AI 助手</h3><p>接上本机的 Claude Code、Codex 或 Gemini CLI，用一句话描述电路，它通过 MCP 在你的设计里加元件、连线、写程序。</p></div>
+    <div class="card"><h3>Arduino / ESP32</h3><p>内置解释器支持 Arduino C++ 的一个子集。仿真时可以看到草图当前执行到哪一行，也能测试 delay、PWM、串口通信和 OLED 绘图。</p></div>
+    <div class="card"><h3>上传到开发板</h3><p>桌面版通过 arduino-cli 编译草图并上传到开发板。你可以用串口监视器查看输出。</p></div>
+    <div class="card"><h3>AI 助手</h3><p>连接本机的 Claude Code、Codex 或 Gemini CLI，描述你要搭的电路。助手会通过 MCP 在当前工程中添加元件、接线并编写程序。</p></div>
   </div>
 
   <h2>版本历史与分享</h2>
   <ul class="plain">
-    <li>每次保存都会在本地留一个版本，可以随时回看和恢复。</li>
-    <li>可同步到 GitHub 的私有仓库，换台设备也能接着改。</li>
-    <li>可以把整个设计打包进一个链接，或者用 <code>&lt;iframe&gt;</code> 嵌进博客——读者能切视图、缩放、跑仿真，什么都无需上传。</li>
+    <li>每次保存时，应用都会在本机保留一个版本，方便日后查看或恢复。</li>
+    <li>桌面版可将工程同步到 GitHub 私有仓库，换台设备也能继续编辑。</li>
+    <li>分享链接里包含整个设计，无需另行上传文件。也可以用 <code>&lt;iframe&gt;</code> 将电路嵌入博客，读者能直接在文章里切换视图、缩放和运行仿真。</li>
   </ul>
 
   <h2>快速开始</h2>
-  <p>先查看本分支的 <a href="https://github.com/LeonhardtHUST/ProtoVirtuo/releases">Releases</a> 是否已发布对应平台的压缩包；未发布时请自行编译。网页版本需等待 Pages 工作流构建部署成功，可从 <a href="app/">编辑器</a> 或 <a href="embed/#example=4">嵌入预览</a> 进入。<a href="https://github.com/LeonhardtHUST/ProtoVirtuo/blob/main/docs/PAGES.md">部署操作指南</a>说明首次启用步骤。</p>
+  <p>从本分支的 <a href="https://github.com/LeonhardtHUST/ProtoVirtuo/releases">Releases</a> 下载适合你系统的压缩包。如果还没有对应的发行包，请按下方命令自行编译。GitHub Pages 构建并部署成功后，就能打开<a href="app/">网页编辑器</a>或<a href="embed/#example=4">嵌入预览</a>。首次部署请参阅<a href="https://github.com/LeonhardtHUST/ProtoVirtuo/blob/main/docs/PAGES.md">部署指南</a>。</p>
   <pre>Windows   ProtoVirtuo-Windows-x64.zip   → 解压，运行 ProtoVirtuo.exe
 macOS     ProtoVirtuo-macOS.zip         → 打开 ProtoVirtuo.app
 Linux     ProtoVirtuo-Linux-x86_64.tar.gz → 解压后运行 ProtoVirtuo/ProtoVirtuo
 网页版    部署成功后打开本站 app/（项目路径为 /ProtoVirtuo/app/）</pre>
-  <p>自己编译只需要 CMake 3.20+ 和一个 C++17 编译器，依赖只有 SDL3 与 SDL3_ttf：</p>
+  <p>从源码编译前，请安装 CMake 3.20 或更高版本、支持 C++17 的编译器、SDL3 和 SDL3_ttf。</p>
   <pre>git clone https://github.com/LeonhardtHUST/ProtoVirtuo
 cd ProtoVirtuo
 cmake -B build -DCMAKE_BUILD_TYPE=Release
@@ -135,14 +135,14 @@ cmake --build build -j</pre>
 
   <h2>界面语言</h2>
   <div class="note">
-    应用内置中英文界面，可在 <b>视图 ▸ 语言</b> 中切换，选择会被记住。翻译以 JSON 语言包形式编译进二进制；把改好的
-    <code>i18n/zh-CN.json</code> 放到程序旁的 <code>i18n/</code> 目录即可覆盖，无需重新编译。
-    想补翻译或加新语言：运行 <code>ProtoVirtuo --export-i18n ./i18n</code> 导出完整模板，
-    改完用 <code>python3 tools/i18n_check.py --strict</code> 自检。
+    在 <b>视图 ▸ 语言</b> 中切换中文和英文，应用会记住你的选择。要覆盖程序内置的中文翻译，把修改后的 JSON 语言包
+    <code>i18n/zh-CN.json</code> 放到程序旁的 <code>i18n/</code> 目录即可，无需重新编译。
+    要补充译文或添加新语言，请运行 <code>ProtoVirtuo --export-i18n ./i18n</code> 导出完整模板，
+    编辑后运行 <code>python3 tools/i18n_check.py --strict</code> 检查语言包。
   </div>
 
   <h2>许可</h2>
-  <p>MIT 许可，完全免费，无需账号，不联网也能用。字体为 Sarasa Gothic SC 与 JetBrains Maple Mono，均采用 SIL Open Font License 1.1。</p>
+  <p>ProtoVirtuo 采用 MIT 许可，可免费离线使用，无需注册。字体为 Sarasa Gothic SC 与 JetBrains Maple Mono，均采用 SIL Open Font License 1.1。</p>
 </main>
 
 <footer>

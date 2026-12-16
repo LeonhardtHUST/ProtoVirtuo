@@ -1,26 +1,26 @@
 # Part models (`.dezpart`)
 
-A **part model** is everything designElectronics needs to draw, wire and
-simulate one component: its name and description, its pins and where they sit in
-the breadboard, schematic and PCB views, which pins are joined internally, the
-drawing primitives for each view, the silkscreen text and the simulation model.
+A part model tells ProtoVirtuo how to draw, wire and simulate a component.
+It includes the name, description, internal pin connections, silkscreen text
+and simulation model. Each view (breadboard, schematic and PCB) has its own
+pin positions and drawing primitives.
 
-Models are edited as JSON, and the same document is what the MCP tools read and
-write. You rarely type one by hand: export a built-in part, change what you
-need, import it back — or write a six-line datasheet block and let the app
-generate the package, the pads, the symbol and the silkscreen.
+To adapt an existing part, export a built-in model, edit the JSON and import
+it again. MCP tools read and write the same JSON. To start from a datasheet,
+write a short block and let ProtoVirtuo generate the package, pads, symbol
+and silkscreen.
 
 ## Where models live
 
-| | |
+| Location | Details |
 | --- | --- |
-| User library | `<app data>/parts/*.dezpart` — Windows `%APPDATA%\designElectronics\designElectronics\parts`, macOS `~/Library/Application Support/designElectronics/designElectronics/parts`, Linux `~/.local/share/designElectronics/designElectronics/parts` |
-| In a project | Every `.dez` embeds the models it uses, so a shared file opens anywhere, even if the receiver has none of them |
-| Override | `DE_PARTS_DIR=/some/dir` points the library somewhere else (tests, portable installs); `DE_NO_USER_PARTS=1` ignores it |
+| User library | `<app data>/parts/*.dezpart`. Legacy paths include Windows `%APPDATA%\designElectronics\designElectronics\parts`, macOS `~/Library/Application Support/designElectronics/designElectronics/parts`, Linux `~/.local/share/designElectronics/designElectronics/parts` |
+| In a project | Each `.dez` file embeds its models. Recipients can open the project without installing them. |
+| Override | `DE_PARTS_DIR=/some/dir` sets a separate library path for tests or portable installs. `DE_NO_USER_PARTS=1` skips the user library. |
 
-Installed models show up in the parts bin under **Custom**, and in `list_parts`
-over MCP. Deleting a model never touches designs that already use it — they keep
-their embedded copy.
+Find installed models under **Custom** in the parts bin or call `list_parts`
+over MCP. If you delete a model from the library, existing projects keep
+their embedded copies.
 
 ## File format
 
@@ -76,28 +76,28 @@ their embedded copy.
 
 | key | meaning |
 | --- | --- |
-| `id` | Type id, the name other tools use. Lower case letters, digits and `_`. Defaults to a slug of the name. |
+| `id` | Other tools refer to the part by this ID. Use lowercase letters, digits and `_`. The default is a slug of the name. |
 | `name` | Display name. Defaults to `part.title`. |
 | `category` | Parts-bin category (see `list_parts` for the list). Defaults to `part.category`, then `Custom`. |
 | `datasheet` | URL, shown in the model info dialog and `get_part_info`. |
 | `author`, `created`, `notes` | Free text, kept with the model. |
-| `tags` | Extra search words, as an array or a space/comma separated string. |
-| `source` | `json` or `block`; describes how the model was authored. |
-| `replaces` | `true` allows the model to shadow a **built-in** type of the same id. Without it an import that collides with a built-in is refused. |
+| `tags` | Extra search terms in an array or a string separated by spaces or commas. |
+| `source` | The format used to create the model (`json` or `block`). |
+| `replaces` | Set this to `true` to override a built-in type with the same ID. Otherwise, a matching ID prevents import. |
 
 ### `part`
 
-The definition the editor renders. All coordinates are mils (1/1000 inch).
+The editor draws the part from this definition. All coordinates use mils (1/1000 inch).
 
 | key | meaning |
 | --- | --- |
-| `type` | Type id; must equal `meta.id` when both are present. |
+| `type` | The type ID must match `meta.id` when both are present. |
 | `title` | Shown in the bin and the Inspector. |
 | `description` | One or two sentences. |
-| `silkscreen` | Text printed on the body. The package generator fills it in; keep it for a hand-drawn IC. |
+| `silkscreen` | Text printed on the body. The package generator supplies this text. Keep it if you draw the IC by hand. |
 | `labelPrefix` | Reference designator prefix (`U`, `R`, `Q`…). |
 | `views` | Any of `breadboard`, `schematic`, `pcb`. |
-| `sim`, `simParams` | Simulator model; see [FILE_FORMAT.md](FILE_FORMAT.md#simulation-models-sim--simparams). Leave `sim` out for a pinout-only part. |
+| `sim`, `simParams` | Simulation model. See [FILE_FORMAT.md](FILE_FORMAT.md#simulation-models-sim--simparams). Leave `sim` out for a pinout-only part. |
 | `properties`, `propertyDefs` | Defaults and the editable fields the Inspector shows. |
 | `pins` | One object per pin: `id`, `name`, a `[x, y]` position per view, and the PCB pad (`pad` diameter in mils, `drill` 0 for SMD, `padH` for oval pads, `square`). |
 | `buses` | Arrays of pin indices that are joined inside the part, e.g. two ground pins. |
@@ -106,7 +106,7 @@ The definition the editor renders. All coordinates are mils (1/1000 inch).
 
 ### Drawing primitives
 
-Every entry has `k` and, optionally, `w` (stroke width), `stroke`, `fill`, `tag`.
+Each entry requires `k`. Optional fields are `w` (stroke width), `stroke`, `fill` and `tag`.
 
 | `k` | fields |
 | --- | --- |
@@ -117,14 +117,14 @@ Every entry has `k` and, optionally, `w` (stroke width), `stroke`, `fill`, `tag`
 | `text` | `at`, `text`, `size`, `align` (0 left, 1 centre, 2 right) |
 | `poly` | `pts` (filled when it has a `fill`, a polyline when it only has a stroke) |
 
-`tag` 1 marks an LED lens that glows in simulation, 2 a meter display.
+Set `tag` to 1 for an LED lens that glows during simulation or 2 for a meter display.
 
 ## The short way: a datasheet block
 
-A whole model can be written as one block in the format the built-in library
-uses ([parts/README.md](../parts/README.md)). The app expands it into a full
-definition: package outline, pads, pin positions, schematic box, silkscreen and
-the `part`/`package` properties.
+Write one block per model using the built-in library format
+([parts/README.md](../parts/README.md)). ProtoVirtuo generates the package
+outline, pads, pin positions, schematic box, silkscreen and the
+`part`/`package` properties.
 
 ```
 [74HC03]
@@ -138,32 +138,32 @@ sim       = logic
 simParams = ODNAND 1,2>3;ODNAND 4,5>6;ODNAND 9,10>8;ODNAND 12,13>11
 ```
 
-Over MCP:
+To import a block over MCP, pass it to the import tool.
 
 ```json
 { "name": "import_part_model", "arguments": { "block": "[74HC03]\ntitle = Quad NAND\npackage = DIP-14\npins = …" } }
 ```
 
-Or through the file: `{ "format": "designElectronics-part", "version": 2, "block": "[74HC03]\n…" }`.
+To import from a file, use `{ "format": "designElectronics-part", "version": 2, "block": "[74HC03]\n…" }`.
 
-A block cannot describe custom artwork. When you need that, import the block
-first and then export it — the exported document has the generated geometry as
-plain primitives you can edit.
+A block cannot describe custom artwork. To customise the drawing, import
+the block, export the model and edit the drawing primitives in the exported
+JSON.
 
 ## Checks
 
-`import_part_model` (and the Import Part dialog) refuse a model when:
+Both `import_part_model` and the Import Part dialog reject a model if any of these conditions apply.
 
-* the type id is missing or not lower-case `[a-z0-9_]`
-* there are no pins, or two pins share an id
+* the type ID is missing or contains a character outside `[a-z0-9_]`
+* there are no pins, or two pins share an ID
 * a pin position is not a finite number, or a pad has a non-positive size
 * a bus names a pin index that doesn't exist
 * two pads overlap
-* it is not in any view
+* the model has no views
 * the type collides with a built-in part and `meta.replaces` is not `true`
 
-Warnings (the model still installs): no simulator model, no breadboard drawing,
-no schematic symbol.
+If the simulation model, breadboard drawing or schematic symbol is missing,
+ProtoVirtuo shows a warning and still installs the model.
 
 ## Over MCP
 
@@ -175,16 +175,16 @@ no schematic symbol.
 | `export_part_model` | `{type, path?}` — write a `.dezpart`; without `path`, the JSON comes back inline. |
 | `delete_part_model` | `{type}` — remove an installed model. |
 
-Typical loop for a new chip:
+To model a new chip, start with one that has a similar layout.
 
-1. `export_part_model {"type": "74hc00"}` — start from a part that already looks right.
-2. Change the id, title, datasheet, pin names and `simParams`.
+1. `export_part_model {"type": "74hc00"}`.
+2. Change the ID, title, datasheet, pin names and `simParams`.
 3. `import_part_model {"json": …, "overwrite": true}`.
 4. `add_part {"type": "74hc99"}`, wire it, `simulate`.
 
 ## Model versions
 
 A `.dezpart` model is `{"format":"designElectronics-part","version":N,...}`. Version 2
-is the classic format. Version 3 is written when the definition uses imported MESH
-artwork (Fritzing fills with holes): older builds reject the file with
-`UNSUPPORTED_VERSION` instead of silently dropping the fills they cannot draw.
+is the classic format. ProtoVirtuo writes version 3 when the definition includes
+imported MESH artwork, such as Fritzing fills with holes. Older builds cannot
+draw those fills, so they reject the file with `UNSUPPORTED_VERSION`.

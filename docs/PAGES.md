@@ -1,31 +1,31 @@
 # 本分支 GitHub Pages 部署指南
 
-本指南针对 `LeonhardtHUST/ProtoVirtuo`。中文首页为默认入口，英文完整文档保留于 `en/`。上游是 [rORrEtboLt/designElectronics](https://github.com/rORrEtboLt/designElectronics)，本分支不代表上游官方网站。
+本指南适用于 `LeonhardtHUST/ProtoVirtuo`。站点默认打开中文首页，完整英文文档位于 `en/`。项目源自 [rORrEtboLt/designElectronics](https://github.com/rORrEtboLt/designElectronics)，本分支独立维护自己的站点。
 
-**这是部署准备说明，不是已上线声明。** 首次部署必须以 Actions 的 build/deploy 成功和实际访问验证为准。仓库 Pages 配置、workflow 是否启用及本地代码是否已推送是三件独立的事情。
+首次部署前，分别确认 Pages 发布来源、工作流启用状态和远端分支的代码。等 Actions 中的 build 和 deploy 都成功后，再按第 3 节逐页验证，确认站点已上线。
 
 > **品牌与迁移状态：** 仓库已改名为 `LeonhardtHUST/ProtoVirtuo`，Pages 路径为 `/ProtoVirtuo/`；所有 ProtoVirtuo 版本（v0.9.0/v0.9.1/v1.0.0）的发行资产均已改为 `ProtoVirtuo-*`；仅 0.8.x 历史版本保留 `designElectronics-*`（见 [BRAND_RENAME.md](BRAND_RENAME.md)）。
 
 ## 1. 设置发布来源
 
 1. 进入本分支仓库的 **Settings → Pages → Build and deployment**。
-2. 将 **Source** 从 **Deploy from a branch** 改为 **GitHub Actions**。若目前显示分支 `None`，不要选择 `main /docs` 作为替代：仓库不保存编译后的 WASM，仅发布静态 docs 会导致编辑器无法加载。
-3. 保存设置。需要仓库管理权限；组织策略可能限制 Pages 或 Actions。允许本工作流使用的 Actions，并检查 **Settings → Actions → General**。
-4. 在 **Settings → Environments → github-pages** 检查部署分支允许 `main`；若有 required reviewers，部署时需人工批准。
+2. 将 **Source** 从 **Deploy from a branch** 改为 **GitHub Actions**。即使当前分支显示为 `None`，也不要选择 `main /docs`。仓库没有保存编译后的 WASM，仅发布静态页面会导致编辑器无法加载。
+3. 使用仓库管理权限保存设置。检查 **Settings → Actions → General**，确认组织策略允许使用 Pages 和工作流所需的 Actions。
+4. 在 **Settings → Environments → github-pages** 确认允许从 `main` 部署。如果配置了 required reviewers，部署时需要人工批准。
 
 ## 2. 启用并运行工作流
 
-1. 进入 **Actions**。如果 fork 的工作流整体停用，先确认启用仓库工作流。
+1. 打开 **Actions**。如果此 fork 已停用所有工作流，先启用仓库工作流。
 2. 打开 **Pages** 工作流。如果显示 disabled，点击 **Enable workflow**。
-3. 确保待发布的 workflow、页面、CMake 和 WASM 源码修复已按维护者审核流程提交并推送到本分支 `main`。**更改 Pages 设置不会上传本地未提交代码**；手动运行也只构建远端所选分支的代码。
-4. 点击 **Run workflow → Branch: main → Run workflow**。以后推送到 `main` 也会触发；不会因 pull request 自动发布。
-5. 等待 `build` 和 `deploy` 成功，打开 `github-pages` environment 或 deploy 步骤给出的 URL，再检查下列页面。不要仅凭配置保存成功宣布上线。
+3. 按维护者的审核流程，将工作流、页面、CMake 配置和 WASM 源码的改动提交并推送到本仓库的 `main` 分支。更改 Pages 设置不会上传本地代码。即使手动运行，工作流也只构建所选远端分支上的代码。
+4. 点击 **Run workflow → Branch: main → Run workflow**。此后每次推送到 `main` 都会触发发布。提交 pull request 不会自动发布。
+5. 等 `build` 和 `deploy` 都成功后，从 `github-pages` 环境或 deploy 步骤中打开站点链接，按下节验证。
 
 工作流使用 `contents: read`、`pages: write`、`id-token: write`，部署目标为 `github-pages`。构建通过 Emscripten 编译应用，确认 `.js`、`.wasm`、`.data` 非空后复制进 `docs/app/`；将根目录 `CREDITS.md`、`THIRD_PARTY_NOTICES.md`、`LICENSE` 一并复制到站点制品，然后使用官方 `upload-pages-artifact` 和 `deploy-pages` 发布。不要提交生成的二进制来绕过构建。
 
 ## 3. 预期地址与验证
 
-以下为默认项目域名的**预期地址**，不是已验证的在线链接：
+下表按默认项目域名列出预期地址。部署后请逐一访问，确认页面可用。
 
 | 入口 | 预期地址 |
 | --- | --- |
@@ -36,13 +36,17 @@
 | 嵌入预览 | `https://LeonhardtHUST.github.io/ProtoVirtuo/embed/#example=4&view=breadboard&sim=1` |
 | 嵌入演示 | `https://LeonhardtHUST.github.io/ProtoVirtuo/embed/demo.html` |
 
-项目 basePath 是 `/ProtoVirtuo/`，不是域名根目录。页面图片、编辑器和 loader 使用相对地址；embed 通过 `../app/` 加载同一套 WASM。完整英文文档移至 `en/` 后仍可使用原有标签页、示例选择、主题、图片放大与分享示例。
+项目的 basePath 为 `/ProtoVirtuo/`。页面图片、编辑器和加载器均使用相对地址。嵌入页通过 `../app/` 加载同一套 WASM。完整英文文档移至 `en/` 后仍可使用原有标签页、示例选择、主题、图片放大与分享示例。
 
-部署后刷新页面并在浏览器开发者工具 Network 中确认 `app/ProtoVirtuo.js`、`app/ProtoVirtuo.wasm`、`app/ProtoVirtuo.data` 返回 200，编辑器可打开示例并仿真，embed 可打开同一电路并跳转编辑器，中文和英文切换正常。确认站点 `CREDITS.md`、`THIRD_PARTY_NOTICES.md`、`LICENSE` 可访问。网页版不等同桌面版：真实开发板上传、桌面 CLI/AI 工具和部分 GitHub 功能需桌面环境。
+1. 打开浏览器开发者工具的 Network 面板，刷新编辑器，确认 `app/ProtoVirtuo.js`、`app/ProtoVirtuo.wasm` 和 `app/ProtoVirtuo.data` 均返回 200。
+2. 在编辑器里打开示例并运行仿真。再用嵌入页打开同一电路，确认可以跳转到编辑器。
+3. 切换中英文页面，检查站点上的 `CREDITS.md`、`THIRD_PARTY_NOTICES.md` 和 `LICENSE` 能否打开。
+
+向真实开发板上传程序、使用桌面 CLI 或 AI 工具以及部分 GitHub 功能都需要桌面环境。
 
 ## 4. 可选 GitHub CLI 配置
 
-以下命令仅供管理员主动执行；需要已安装并登录 `gh`，且当前身份具有相应权限。先读后写，不要对上游仓库执行。
+管理员也可以使用 GitHub CLI。安装并登录 `gh` 后，先查询本仓库的设置，确认账号权限再修改。请勿对上游仓库执行这些命令。
 
 ```sh
 gh api repos/LeonhardtHUST/ProtoVirtuo/pages
