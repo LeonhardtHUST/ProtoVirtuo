@@ -77,7 +77,26 @@ Then ask things like:
 * "Open ~/blink.dez, make a 50×40 mm PCB for it, autoroute it, run DRC and export Gerbers."
 * "Build a 555 astable that blinks at about 2 Hz and check the frequency in simulation."
 
+## Capability discovery
+
+At initialization the server identifies the session and summarizes tool choices.
+Clients that only show tool descriptions can also find related operations there.
+After a call, the server may append one short text block with a suggestion based
+on the result. For example, a simulation snapshot can point to `measure` for
+timing. Each distinct suggestion appears once until a successful MCP project
+replacement or a fresh session. The first text block and `structuredContent`
+retain the machine-readable payload. Keep image blocks when displaying `look`.
+Set `PV_MCP_HINTS=0` on the server to suppress the additional text blocks.
+
+For a complete workflow, use `prompts/list` and `prompts/get`. The eight
+[skill files](../skills/) ship inside the binary. Each accepts an optional
+string argument named `task`. Requesting a template has no design side effects.
+See the [discovery guide](AGENT_DISCOVERY.md) for selection rules and examples.
+
 ## Tools
+
+See [resource, bundle, placement and transaction tools](MCP_RESOURCES.md)
+for the library, import plans, assembly previews and receipt-based undo.
 
 | Tool | What it does |
 | --- | --- |
@@ -110,8 +129,11 @@ holes are 100 mil apart.
 
 ## Notes
 
-* Attached, every tool call is a normal edit in the window: `Ctrl/⌘+Z` undoes it,
-  and `save_design` writes the design you are looking at.
+* In an attached window, `Ctrl/⌘+Z` undoes ordinary document edits. It cannot
+  roll back file exports, saves or library changes.
+* Breadboard `simulate.netVoltages` keeps physical keys. A schematic symbol
+  such as GND also appears when device pins match unambiguously across both
+  graphs. Prefer `measure` with a pin reference when checking a particular node.
 * Standalone (no app running), the server holds one design in memory. Call
   `save_design` to write it, then open the file in the app.
 * If a client was started while no app was running and then edits that private

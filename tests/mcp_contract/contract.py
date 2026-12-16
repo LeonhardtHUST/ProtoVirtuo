@@ -88,7 +88,7 @@ READ_ONLY = {"list_parts", "get_part_info", "list_part_models", "get_part_model"
 def isolated_env(root, strict):
     root.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, LC_ALL="C.UTF-8", TZ="UTC", SDL_VIDEO_DRIVER="dummy", DE_NO_LIVE="1")
-    for key in ("XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR",
+    for key in ("PV_DATA_DIR", "PV_DOCUMENT_OPERATIONS_DIR", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR",
                 "DE_HISTORY_DIR", "DE_PARTS_DIR", "DE_LIVE_DIR"):
         path = root / key.lower()
         path.mkdir(mode=0o700, exist_ok=True)
@@ -225,7 +225,7 @@ def main(executable):
         result = replies[init]["result"]
         expect(result["protocolVersion"] == PROTOCOL,
                f"initialize must answer {PROTOCOL}, not {requested}: {result['protocolVersion']}")
-        expect(set(result["capabilities"]) == {"tools"}, f"only implemented capabilities: {result['capabilities']}")
+        expect(set(result["capabilities"]) == {"tools", "prompts"}, f"only implemented capabilities: {result['capabilities']}")
         expect(result["capabilities"]["tools"].get("listChanged") is False, "tools.listChanged must be false")
         expect(result["serverInfo"]["name"] and result["serverInfo"]["version"], "serverInfo present")
 
@@ -256,6 +256,8 @@ def main(executable):
                f"{tool['name']}: unexpected annotations {sorted(annotations)}")
         expect(annotations["readOnlyHint"] is (tool["name"] in READ_ONLY),
                f"{tool['name']}: readOnlyHint does not match its declared effects")
+        expect(annotations["destructiveHint"] is (tool["name"] not in READ_ONLY),
+               f"{tool['name']}: possible replacement or overwrite must be visible")
         expect(annotations["openWorldHint"] is False, f"{tool['name']}: openWorldHint must be false")
     output_schemas = {tool["name"]: tool["outputSchema"] for tool in tools}
 
@@ -310,6 +312,31 @@ def main(executable):
     expect(first.get("saved"), "the first save reports its path")
     expect("version" not in second and "changes" not in second,
            f"an unchanged save must not record a new version: {second}")
+
+    # ---- 3c. schematic aliases cannot change or merge physical conductors ----
+    blink = Path(__file__).resolve().parents[2] / "benchmarks/protovirtuo/fixtures/projects/arduino-blink.dez"
+    h = Harness(executable, WORKSPACE / "net-alias")
+    h.rpc("initialize", {"protocolVersion": PROTOCOL})
+    opened = h.tool("open_design", {"path": str(blink)})
+    matched = h.tool("simulate")
+    # The same breadboard conductor now joins differently named schematic symbols.
+    rename = h.tool("set_part_properties", {"part": "GND2", "properties": {"net": "RETURN"}})
+    conflict = h.tool("simulate")
+    restore = h.tool("set_part_properties", {"part": "GND2", "properties": {"net": "GND"}})
+    # Disconnect the LED return from the physical rail, keeping the schematic intact.
+    disconnected = h.tool("remove_wire", {"wire": 10})
+    split = h.tool("simulate")
+    replies, _ = h.run()
+    for step in (opened, rename, restore, disconnected):
+        tool_payload(replies[step])
+    matched_v, conflict_v, split_v = [tool_payload(replies[step])["netVoltages"]
+                                     for step in (matched, conflict, split)]
+    expect(matched_v.get("GND") == 0 and 0 in conflict_v.values(),
+           f"matching symbol needs a zero-volt alias and a physical key: {matched_v}")
+    expect("GND" not in conflict_v and "RETURN" not in conflict_v and
+           matched_v == {**conflict_v, "GND": 0},
+           f"conflicting symbols must preserve only physical readings: {conflict_v}")
+    expect("GND" not in split_v, f"split return must not claim a shared voltage: {split_v}")
 
     # ---- 4. domain failures: isError with structured issues, state unchanged ----
     h = Harness(executable, WORKSPACE / "domain")

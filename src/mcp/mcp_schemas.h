@@ -199,7 +199,7 @@ inline const std::vector<ToolSpec>& toolSpecs() {
 
         add("list_parts",
             "Search the parts library (resistors, LEDs, ICs, Arduino/ESP32/Raspberry Pi boards, sensors, displays, breadboards…). "
-            "Returns type ids to use with add_part.",
+            "Use a returned type with get_part_info for pins, then add_part for placement.",
             objectSchema({{"query", prop("string", "Words to match in the title or type, e.g. \"esp32\", \"74hc595\", \"led\"")},
                           {"category", prop("string", "Optional category, e.g. Microcontroller, Logic, Sensors")}}),
             outputSchema({{"parts", prop("array", "Matching part types")},
@@ -294,6 +294,7 @@ inline const std::vector<ToolSpec>& toolSpecs() {
                           {"parts", prop("array", "Parts in the design")},
                           {"wires", prop("array", "Wires in the design")},
                           {"nets", prop("array", "Named nets")},
+                          {"specs", prop("array", "Stored requirements, when present")},
                           {"routing", prop("object", "Per-view routing status")},
                           {"path", prop("string", "Opened file")}}),
             kDocumentWrite | kTargetReplace);
@@ -306,6 +307,7 @@ inline const std::vector<ToolSpec>& toolSpecs() {
                           {"parts", prop("array", "Parts in the design")},
                           {"wires", prop("array", "Wires in the design")},
                           {"nets", prop("array", "Named nets")},
+                          {"specs", prop("array", "Stored requirements, when present")},
                           {"routing", prop("object", "Per-view routing status")}}),
             kDocumentWrite | kTargetReplace);
 
@@ -320,7 +322,7 @@ inline const std::vector<ToolSpec>& toolSpecs() {
             kFilesystemWrite);
 
         add("get_design",
-            "The current design: parts with labels, properties and positions, nets, and routing status of each view.",
+            "Start here to identify the live or standalone project, part IDs, nets, specs and per-view routing. Use check_specs for requirements and look for live images.",
             objectSchema({}),
             outputSchema({{"title", prop("string", "Design title")},
                           {"notes", prop("string", "Project notes")},
@@ -330,6 +332,7 @@ inline const std::vector<ToolSpec>& toolSpecs() {
                           {"parts", prop("array", "Parts in the design")},
                           {"wires", prop("array", "Wires in the design")},
                           {"nets", prop("array", "Named nets")},
+                          {"specs", prop("array", "Stored requirements, when present")},
                           {"routing", prop("object", "Per-view routing status")}}),
             kNoEffects);
 
@@ -383,7 +386,7 @@ inline const std::vector<ToolSpec>& toolSpecs() {
             kDocumentWrite);
 
         add("place_on_breadboard",
-            "Plug a part into a breadboard: moves it in the breadboard view so the given pin sits in the given hole. Holes are a1…j30 "
+            "Preview with analyze_placement first. Plug a part into a breadboard: moves it in the breadboard view so the given pin sits in the given hole. Holes are a1…j30 "
             "(columns 1–30 on a half+ board; a–e and f–j are connected columns), power rails tp1/tn1 (top +/−) and bp1/bn1 (bottom +/−). "
             "The part's other pins land in the holes they line up with and connect automatically.",
             objectSchema({{"part", partRef}, {"pin", pinRef}, {"breadboard", partRef},
@@ -414,10 +417,10 @@ inline const std::vector<ToolSpec>& toolSpecs() {
             outputSchema({{"removed", prop("integer", "Removed wire id")}}), kDocumentWrite);
 
         add("simulate",
-            "Run the real-time circuit simulator. Returns LED brightness (0–1), multimeter readings, motor/buzzer activity, "
+            "Simulation snapshot. For blink rates, PWM or waveforms use measure. Returns LED brightness (0–1), multimeter readings, motor/buzzer activity, "
             "damaged parts and warnings, and net voltages. Dev boards drive the pins listed in their 'outputs' property "
             "(e.g. GPIO2=BLINK:500, D9=PWM:30), or run their program: set a board's Arduino sketch with set_part_properties "
-            "{\"code\": \"void setup(){…} void loop(){…}\"}; Serial output and program errors are returned.",
+            "{\"part\": \"A1\", \"properties\": {\"code\": \"void setup(){…} void loop(){…}\"}}; Serial output and program errors are returned.",
             objectSchema({{"seconds", prop("number", "Simulated time (default 0.5 s)")},
                           {"pressed", arrayOf("string", "Labels of pushbuttons held down during the run")}}),
             outputSchema({{"status", prop("string", "Simulator status")},
@@ -428,12 +431,12 @@ inline const std::vector<ToolSpec>& toolSpecs() {
                           {"activity", prop("object", "Motor/buzzer activity")},
                           {"damaged", prop("array", "Damaged part labels")},
                           {"warnings", prop("array", "Electrical warnings")},
-                          {"netVoltages", prop("object", "Voltage per net")},
+                          {"netVoltages", prop("object", "Voltages by simulated net. Breadboard results also include unambiguous schematic symbol aliases for matching device pins. Generated N numbers can differ from get_design.")},
                           {"serialOutput", prop("object", "Serial text per board")},
                           {"programs", prop("object", "Program run state per board")}}),
             kLongCompute);
 
-        add("autoroute", "Route all PCB connections (two layers with vias). Fit the PCB board around the parts first.",
+        add("autoroute", "Route all PCB connections (two layers with vias). Fit the board first. Verify with run_drc and get_design routing.pcb.unrouted.",
             objectSchema({}),
             outputSchema({{"routed", prop("integer", "Connections routed")},
                           {"failed", prop("integer", "Connections that could not be routed")},
@@ -1054,7 +1057,7 @@ inline Json toolAnnotations(const ToolSpec& spec) {
     Json a = Json::object();
     const ToolTraits& t = spec.traits;
     a.set("readOnlyHint", t.readOnly());
-    a.set("destructiveHint", !t.readOnly() && (t.targetReplace() || t.documentWrite() || t.libraryWrite()));
+    a.set("destructiveHint", !t.readOnly());
     a.set("idempotentHint", t.readOnly());
     a.set("openWorldHint", false);
     return a;

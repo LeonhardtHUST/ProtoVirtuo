@@ -604,8 +604,8 @@ D9=PWM:30           # 30 % duty, simulated as the average voltage</code></pre>
     <tr><td>Custom</td><td>Any command that accepts an MCP config: e.g. <code>mytool --mcp-config {mcp_config} -p {prompt}</code></td></tr>
   </table></div>
   <ul>
-    <li><b>Live:</b> every change appears on the canvas as it happens, and each one is a normal edit. Press <kbd>Ctrl/⌘</kbd>+<kbd>Z</kbd> to undo anything.</li>
-    <li><b>Safe by design:</b> the agent runs in an empty folder and may only use ProtoVirtuo's tools: no shell, no file access. It connects to the app over <code>127.0.0.1</code> with a one-time token.</li>
+    <li><b>Live:</b> press <kbd>Ctrl/⌘</kbd>+<kbd>Z</kbd> to undo ordinary edits to the open design. Saved files, exports and library changes persist.</li>
+    <li><b>Tools:</b> the assistant connects to the app over <code>127.0.0.1</code>. Your CLI and its configuration determine which other tools are available.</li>
     <li><b>Your account:</b> it uses your own AI subscription or API key; usage is billed by your AI provider as usual. Nothing goes through a ProtoVirtuo server.</li>
     <li>The AI tab is in the desktop apps (it needs a command-line AI installed). The app finds tools from your terminal's PATH automatically.</li>
   </ul>

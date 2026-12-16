@@ -246,6 +246,8 @@ else()
   set(DE_TARGET ProtoVirtuo)
 endif()
 
+include(cmake/AgentSkills.cmake)
+
 target_include_directories(${DE_TARGET} PRIVATE src
   ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb
   ${CMAKE_CURRENT_SOURCE_DIR}/third_party/nanosvg)
@@ -392,6 +394,10 @@ if(NOT CMAKE_CROSSCOMPILING)
         COMMAND "${Python3_EXECUTABLE}" -B
           "${CMAKE_CURRENT_SOURCE_DIR}/tests/mcp_contract/contract.py" "$<TARGET_FILE:${DE_TARGET}>")
       set_tests_properties(pv_mcp_contract PROPERTIES TIMEOUT 180)
+      add_test(NAME pv_mcp_discovery
+        COMMAND "${Python3_EXECUTABLE}" -B
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/mcp_contract/discovery.py" "$<TARGET_FILE:${DE_TARGET}>")
+      set_tests_properties(pv_mcp_discovery PROPERTIES TIMEOUT 180)
       # T09 standalone electrical regression; it needs an SDL prefix to build the
       # isolated probe, so register it only for a configured prefix build.
       add_test(NAME pv_assembly

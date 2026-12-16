@@ -57,6 +57,8 @@ Claude Code、Codex、Gemini CLI 和 Cursor 等客户端可以通过 MCP 搜索�
 
 如果应用中已打开工程，`--mcp` 会连接到对应窗口。助手的改动会直接显示在当前工程中。应用未启动时，助手会在内存中单独编辑工程。详见 [MCP 指南](docs/MCP.md)。
 
+助手会根据工程状态和工具结果提示下一步，例如用 `measure` 核对 LED 闪烁频率。支持 MCP Prompts 的客户端还可以按需选择 [8 个领域工作流](docs/AGENT_DISCOVERY.md)。
+
 ### 自测
 
 ```sh

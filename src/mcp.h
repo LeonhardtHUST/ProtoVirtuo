@@ -14,7 +14,7 @@ public:
     explicit McpSession(Document* live = nullptr);
     ~McpSession();
     // Run one tool; returns its text result and whether it failed.
-    std::string callTool(const std::string& name, const Json& args, bool& isError);
+    std::string callTool(const std::string& name, const Json& args, bool& isError, Json* errorDetails = nullptr);
     // The picture the last call produced, as base64 PNG (`look`); empty otherwise.
     // The in-app bridge forwards it beside the text result.
     const std::string& lastImageB64() const;

@@ -702,8 +702,12 @@ def scenario_assembly(deck):
                                "host": {"kind": "pin", "part": host_led["id"], "pin": "anode"}}]}))
         check(bad_preview["preview"] is True and bad_preview["ok"] is False,
               f"an unknown port fails the preview without an error envelope: {bad_preview.get('code')}")
+        # The JSON writer now round-trips doubles. Explicitly reproduce the
+        # six-significant-digit client projection that used to lose geometry.
+        rounded = json.loads(json.dumps(bundle_document), parse_float=lambda value: float(f"{float(value):.6g}"))
+        check(rounded != bundle_document, "the fixture must actually lose precision")
         lossy = client.error(client.tool("assembly_bundle_insert", {
-            "bundle": bundle_document,
+            "bundle": rounded,
             "views": {"breadboard": {"anchor": [2000, 3000]}}}))
         check(lossy[0] == "CLOSURE_REF_MISMATCH" and "bundle_content" in lossy[1],
               f"a precision-lost descriptor is diagnosed, not silently accepted: {lossy[0]}")

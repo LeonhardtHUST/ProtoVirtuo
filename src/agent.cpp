@@ -10,7 +10,7 @@
 // app publishes port and token under <pref>/agent/instances and those clients
 // attach to it, so they edit the design on screen instead of an empty one.
 //
-// The agent runs in an empty folder and is only allowed ProtoVirtuo's tools.
+// The launch settings and available tools depend on the selected provider.
 #include <algorithm>
 #include <atomic>
 #include <condition_variable>
@@ -27,6 +27,7 @@
 #include "i18n.h"
 #include "live.h"
 #include "mcp.h"
+#include "mcp/guidance.h"
 #include "net.h"
 
 namespace {
@@ -72,6 +73,8 @@ Json bridgeReceiptJson(const pv::DocumentOperationRecord& record) {
     const bool ok = record.succeeded();
     Json resp = Json::object();
     resp.set("isError", !ok);
+    if (!ok && record.resultValue.has("issues")) resp.set("structuredContent", record.resultValue);
+    if (!ok && !record.code.empty()) resp.set("code", record.code);
     resp.set("text", ok ? record.resultText
                         : std::string("Error: ") + (record.code.empty() ? "OPERATION_NOT_COMMITTED" : record.code));
     Json target = Json::object();
@@ -91,6 +94,7 @@ Json bridgeOutcomeJson(const pv::OperationOutcome& outcome) {
     Json resp = Json::object();
     resp.set("isError", outcome.isError);
     resp.set("text", outcome.text);
+    if (outcome.isError && outcome.value.has("issues")) resp.set("structuredContent", outcome.value);
     if (outcome.target.valid()) resp.set("target", bridgeTargetJson(outcome.target));
     resp.set("receipt", pv::receiptJson(outcome.receipt));
     if (!outcome.error.empty()) resp.set("code", outcome.error);
@@ -126,16 +130,12 @@ std::string describeTool(std::string name, const Json& in) {
     return name;
 }
 
-const char* kSystemPrompt =
-    "You are the AI assistant inside ProtoVirtuo, an electronics design app (breadboard, schematic, PCB, simulator). "
-    "The user sees the design update live while you work. Use the ProtoVirtuo MCP tools to read and change the design "
-    "that is currently open: start with get_design. Build circuits that work: pick parts with list_parts/get_part_info, "
-    "add_part, place parts on a breadboard with place_on_breadboard (check the reported holes for shorts) and/or connect pins, "
-    "add current-limiting resistors for LEDs, then simulate to verify. For microcontroller boards, write an Arduino sketch with "
-    "set_part_properties {\"code\": …} and check its Serial output in simulate. Use the real module from list_parts (e.g. max6675, ssd1306) "
-    "rather than a generic header standing in for it, so it simulates. In sketches, digital/analog I/O, Serial, bit-banged protocols and "
-    "Adafruit_SSD1306/SH1106 drawing are simulated (simulate reports what the OLED shows); other libraries' calls are skipped. Don't save or export files unless asked. "
-    "Keep replies short: say what you built and what to look at.";
+const std::string kSystemPrompt = std::string(pv::mcp::workflow) +
+    " You are inside the live app. Use the real module from list_parts so it simulates. "
+    "Check reported holes for shorts and include current limiting for LEDs. "
+    "Use set_part_properties with nested properties.code for Arduino sketches, then check Serial in simulate. "
+    "The interpreter simulates digital/analog I/O, Serial, bit-banged protocols and SSD1306/SH1106 drawing. "
+    "Other library calls may be skipped. Keep replies short.";
 
 }  // namespace
 
@@ -468,10 +468,10 @@ void App::ensureAgentBridge() {
                             }
                             auto runTool = [stp, name, args]() -> pv::ToolCallResult {
                                 pv::ToolCallResult result;
-                                bool error = false;
-                                result.text = stp->session ? stp->session->callTool(name, args, error)
-                                                           : "Error: no session";
-                                result.isError = error;
+                                result.isError = true;
+                                result.text = stp->session
+                                    ? stp->session->callTool(name, args, result.isError, &result.value)
+                                    : "Error: no session";
                                 return result;
                             };
                             auto publishTarget = [stp]() {
@@ -561,19 +561,16 @@ void App::ensureAgentBridge() {
                             } else {
                                 // Read-only or non-document tool: no receipt, but the
                                 // response still carries the current target.
-                                auto text = std::make_shared<std::string>();
-                                auto error = std::make_shared<bool>(false);
+                                auto result = std::make_shared<pv::ToolCallResult>();
                                 auto image = std::make_shared<std::string>();
                                 auto target = std::make_shared<pv::DocumentTarget>();
                                 auto stage = std::make_shared<MainStage>();
-                                app->runOnMain([stp, runTool, text, error, image, target, stage]() {
-                                    const pv::ToolCallResult result = runTool();
-                                    *text = result.text;
-                                    *error = result.isError;
+                                app->runOnMain([stp, runTool, result, image, target, stage]() {
+                                    *result = runTool();
                                     // `look` answered with a picture: keep the base64 PNG
                                     // so the forwarding server can emit an image content
                                     // block instead of losing it in the text result.
-                                    if (stp->session && !result.isError) *image = stp->session->lastImageB64();
+                                    if (stp->session && !result->isError) *image = stp->session->lastImageB64();
                                     if (stp->operations) *target = stp->operations->currentTarget();
                                     stage->finish();
                                 });
@@ -581,8 +578,10 @@ void App::ensureAgentBridge() {
                                     resp.set("isError", true);
                                     resp.set("text", "Error: the app didn't respond");
                                 } else {
-                                    resp.set("isError", *error);
-                                    resp.set("text", *text);
+                                    resp.set("isError", result->isError);
+                                    resp.set("text", result->text);
+                                    if (result->isError && result->value.has("issues"))
+                                        resp.set("structuredContent", result->value);
                                     if (!image->empty()) resp.set("image", *image);
                                     if (target->valid()) resp.set("target", bridgeTargetJson(*target));
                                 }
@@ -662,13 +661,13 @@ void App::startAgent(const std::string& prompt) {
         args = {exe, "exec", "--skip-git-repo-check", "--json",
                 "-c", "mcp_servers.ProtoVirtuo.command=" + jsonStr(self),
                 "-c", "mcp_servers.ProtoVirtuo.args=[\"--mcp\",\"--connect\"," + jsonStr(portS) + ",\"--token\"," + jsonStr(st.token) + "]",
-                std::string(kSystemPrompt) + "\n\nUser request: " + prompt};
+                kSystemPrompt + "\n\nUser request: " + prompt};
     } else if (kind == "gemini") {
         SDL_CreateDirectory((dir + "/.gemini").c_str());
         writeTextFile(dir + "/.gemini/settings.json",
                       "{\"mcpServers\":{\"ProtoVirtuo\":" + server + "},"
                       "\"excludeTools\":[\"run_shell_command\",\"write_file\",\"replace\",\"read_file\",\"web_fetch\",\"google_web_search\"]}");
-        args = {exe, "--yolo", "-p", std::string(kSystemPrompt) + "\n\nUser request: " + prompt};
+        args = {exe, "--yolo", "-p", kSystemPrompt + "\n\nUser request: " + prompt};
     } else {  // custom command template
         std::string tpl = agentCustomCommand;
         std::string cur;
@@ -679,10 +678,17 @@ void App::startAgent(const std::string& prompt) {
             if (c == ' ' && !q) { if (!cur.empty()) args.push_back(cur); cur.clear(); continue; }
             cur += c;
         }
+        // Preserve raw {prompt} for existing templates. A custom client may
+        // opt into a separate workflow argument. Expand only the template.
         for (auto& a : args) {
-            size_t p;
-            while ((p = a.find("{prompt}")) != std::string::npos) a.replace(p, 8, prompt);
-            while ((p = a.find("{mcp_config}")) != std::string::npos) a.replace(p, 12, cfg);
+            std::string expanded;
+            for (size_t i = 0; i < a.size();) {
+                if (a.compare(i, 8, "{prompt}") == 0) { expanded += prompt; i += 8; }
+                else if (a.compare(i, 12, "{mcp_config}") == 0) { expanded += cfg; i += 12; }
+                else if (a.compare(i, 15, "{system_prompt}") == 0) { expanded += kSystemPrompt; i += 15; }
+                else expanded += a[i++];
+            }
+            a = std::move(expanded);
         }
         if (args.empty()) { st.add(ChatMsg::R_ERROR, tr("agent.need_command")); return; }
     }

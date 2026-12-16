@@ -4,7 +4,11 @@ Run against a native binary built from the same checkout:
 
 ```sh
 # Black-box protocol/schema contract (stdio, isolated data dirs, no network).
-python3 -B tests/mcp_contract/contract.py build/designElectronics
+python3 -B tests/mcp_contract/contract.py build/ProtoVirtuo
+python3 -B tests/mcp_contract/discovery.py build/ProtoVirtuo
+
+# Normal GUI, separate X11 display, live tool calls and real Ctrl+Z.
+xvfb-run -a -s '-screen 0 1440x960x24 -dpi 96 -nolisten tcp' python3 -B tests/mcp_contract/live_parity.py build/ProtoVirtuo --undo
 
 # In-process command service + hook test. Needs a Linux Unix Makefiles build with
 # CMAKE_EXPORT_COMPILE_COMMANDS=ON (it links the app objects, like the T03
@@ -16,8 +20,8 @@ python3 -B tests/mcp_contract/run.py build
 
 - `initialize` answers `2025-06-18` for a supported, an older and a future requested
   revision; the client's unsupported version is never echoed back as supported, and
-  only the `tools` capability is declared (`listChanged: false`).
-- One table lists the 23 frozen tool names. Descriptors contain only the standard
+  the `tools` and `prompts` capabilities are declared (`listChanged: false`).
+- One table lists all tools including the 23 frozen names. Descriptors contain only the standard
   `name`/`description`/`inputSchema`/`outputSchema`/`annotations` fields; internal
   effect traits, handlers and legacy markers never leak into `tools/list`.
 - Every input schema is enforced at runtime: required fields, types, `enum`,
@@ -46,19 +50,11 @@ starts a new epoch at revision 0 and fires begin/after/replaced in order. The
 `McpSession::onCommand` observer sees exactly one event per attempt, including
 no-op, stale and rejected ones.
 
-## CMake registration (request for the lead)
+## Capability discovery
 
-`contract.py` can be registered next to the existing MCP regression in the
-`Python3_Interpreter_FOUND` block of `CMakeLists.txt`:
-
-```cmake
-      add_test(NAME pv_mcp_contract
-        COMMAND "${Python3_EXECUTABLE}" -B
-          "${CMAKE_CURRENT_SOURCE_DIR}/tests/mcp_contract/contract.py" "$<TARGET_FILE:${DE_TARGET}>")
-      set_tests_properties(pv_mcp_contract PROPERTIES TIMEOUT 180)
-```
-
-`run.py` stays a manual runner for the same reason as the T03 session-hook test:
-it links an executable from `compile_commands.json` and
-`CMakeFiles/designElectronics.dir/link.txt`, which only exist for a Unix Makefiles
-build. It has no extra source files or CMake target requirements.
+`discovery.py` compares every packaged prompt with its source, checks example
+arguments against live tool schemas and exercises result-dependent tips with
+the feature on and off. CTest registers it as `pv_mcp_discovery`.
+`live_parity.py` checks the same recovery guidance and issue payload across
+standalone and attached modes, validates a real PNG from `look`, and verifies
+that the subsequent invalid request cannot reuse that image.

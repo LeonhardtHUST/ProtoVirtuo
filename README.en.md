@@ -63,7 +63,7 @@ claude mcp add ProtoVirtuo -- "$PWD/build/ProtoVirtuo.app/Contents/MacOS/ProtoVi
 
 Try asking Claude Code *"Design an ESP32 circuit that blinks an LED on GPIO2, simulate it and save it to ~/blink.dez."*
 
-The [MCP guide](docs/MCP.md) covers setup for Claude Desktop, Cursor and other clients.
+The [MCP guide](docs/MCP.md) covers setup for Claude Desktop, Cursor and other clients. The server provides contextual tool tips and eight optional [workflow prompts](skills/).
 
 ### Self-test
 
@@ -131,7 +131,7 @@ The core app uses C++17 and depends only on SDL3 and SDL3_ttf.
 | **Program boards** | Each microcontroller board can store an Arduino sketch. The built-in interpreter supports pin operations, `analogRead`, `delay`/`millis`, `Serial`, `shiftOut` and ESP32 `ledc`, among others. During simulation, follow the highlighted line and read output in the Serial Monitor. Upload the sketch to a physical board with arduino-cli or Arduino IDE 2. |
 | **Videos & GIFs** | **File ▸ Export ▸ Video or GIF** records the running circuit for Instagram Reels / YouTube Shorts / TikTok (9:16), Instagram posts (4:5), square (1:1) and YouTube (16:9): MP4 (H.264, bundled public-domain encoder) or animated GIF, optionally touring breadboard → schematic → PCB. |
 | **Embed & web** | **File ▸ Embed in a Website** gives you an `<iframe>` for blogs: readers switch views, pan, zoom and run the simulation. The design is packed into the link, so nothing is uploaded. The same app runs in the browser at [LeonhardtHUST.github.io/ProtoVirtuo/app](https://LeonhardtHUST.github.io/ProtoVirtuo/app/) (WebAssembly). |
-| **AI tab** | Describe a circuit to Claude Code, Codex, Gemini CLI or a custom command. The assistant places parts on the breadboard, wires them, adds sketches and checks the simulation in your open design. You can undo each change. The agent may use only ProtoVirtuo's tools and connects to 127.0.0.1 with a one-time token. |
+| **AI tab** | Describe a circuit to Claude Code, Codex, Gemini CLI or a custom command. The assistant places parts on the breadboard, wires them, adds sketches and checks the simulation in your open design. Undo applies to ordinary document edits. File and library changes persist. Available tools depend on your CLI configuration. |
 | **AI assistants (MCP)** | Run `ProtoVirtuo --mcp` to let Claude, Cursor or another MCP client search for parts, place them on breadboards, wire them, simulate, autoroute, run DRC and export Gerbers. The server connects to the open window so you can see the edits. If the app is closed, it works on a separate design in memory. The stdio connection works offline. See [docs/MCP.md](docs/MCP.md). |
 | **Desktop niceties** | Menus, shortcuts, tooltips, trackpad pinch/scroll, drag-and-drop of `.dez` files onto the window, file associations (macOS, Linux). |
 

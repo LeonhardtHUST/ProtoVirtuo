@@ -146,6 +146,11 @@ jobs:
         shell: bash
         run: python3 tests/mcp_smoke_test.py "${{ steps.bin.outputs.exe }}"
 
+      - name: MCP capability discovery and workflow prompts
+        if: runner.os == 'Linux'
+        shell: bash
+        run: python3 -B tests/mcp_contract/discovery.py "${{ steps.bin.outputs.exe }}"
+
       - name: AI agent bridge test
         if: runner.os != 'Windows'
         shell: bash

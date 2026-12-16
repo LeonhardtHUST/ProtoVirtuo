@@ -38,6 +38,7 @@
 
 #include "appdata.h"
 #include "commands/command_service.h"
+#include "connectivity_graph.h"
 #include "doc.h"
 #include "document_session.h"
 #include "history.h"
@@ -45,6 +46,8 @@
 #include "mcp.h"
 #include "mcp/mcp_bundle_tools.h"
 #include "mcp/mcp_schemas.h"
+#include "mcp/guidance.h"
+#include "mcp/prompts.h"
 #include "net.h"
 #include "partmodels.h"
 #include "probe.h"
@@ -87,6 +90,20 @@ struct ToolError {
         : msg(std::move(message)), code(std::move(errorCode)), pointer(std::move(ptr)),
           severity(std::move(level)), details(std::move(extra)) {}
 };
+Json errorContent(const ToolError& e) {
+    Json issue = Json::object();
+    issue.set("code", e.code);
+    issue.set("pointer", e.pointer);
+    issue.set("message", e.msg);
+    issue.set("severity", e.severity);
+    if (!e.details.isNull()) issue.set("details", e.details);
+    Json issues = Json::array();
+    issues.push(issue);
+    Json structured = Json::object();
+    structured.set("issues", issues);
+    return structured;
+}
+
 [[noreturn]] void fail(const std::string& m) { throw ToolError(m); }
 [[noreturn]] void failIssue(std::string code, std::string pointer, std::string message,
                             std::string severity = "error", Json details = Json()) {
@@ -197,7 +214,7 @@ public:
     // call runs on this server's own design; kFailed: the app is gone mid-session.
     enum class Forward { kSent, kNoApp, kFailed };
     std::function<Forward(const std::string& name, const Json& args, std::string& text, bool& isError,
-                          std::string& image)> forward;
+                          std::string& image, Json& errorDetails)> forward;
     // `look`: the app draws the view and returns PNG bytes (base64 for MCP content).
     // Only the in-app session has a renderer; a standalone server has no window.
     std::function<bool(int view, std::string& png, std::string& err)> render;
@@ -229,6 +246,7 @@ private:
     pv::mcp::ResourceTools resourceTools_;
     std::optional<pv::DocumentTarget> pendingTarget_;
     std::string pendingOperationId_;
+    pv::mcp::ContextHints hints_;
     Json callImpl(const std::string& name, const Json& a);
 
     static pv::DocumentSessionOptions operationOptions() {
@@ -493,6 +511,55 @@ private:
             a.push(j);
         }
         return a;
+    }
+
+    // Breadboard simulation ignores schematic symbols, so the conductor called
+    // GND in get_design may be N29 here. Keep the physical key and expose the
+    // symbol as a second lookup only if the device pins match in both graphs.
+    // This is a projection of the result, never an input to the solver.
+    void addVoltageAliases(const Connectivity& physical, Json& volts) const {
+        if (!physical.breadboardOnly() || !volts.size()) return;
+        const auto symbol = [](const PartInst& p) { return p.def && !p.def->netProp.empty(); };
+        if (std::none_of(doc_.parts.begin(), doc_.parts.end(), symbol)) return;
+
+        const Connectivity logical = conn();
+        // One spelling may refer to different local scopes. Also reject a net
+        // carrying conflicting symbols/labels, including symbols hidden by the
+        // first-name-wins rule in Connectivity::netSymbolName.
+        std::map<std::string, int> owner;
+        std::set<int> conflict;
+        auto record = [&](int net, const std::string& name) {
+            if (net < 0 || name.empty()) return;
+            const auto key = pv::foldNetName(name);
+            auto it = owner.emplace(key, net).first;
+            if (it->second != net) it->second = -1;
+            if (key != pv::foldNetName(logical.netName(net))) conflict.insert(net);
+        };
+        for (const auto& p : doc_.parts)
+            if (symbol(p)) record(logical.netOf(p.id, 0), p.prop(p.def->netProp));
+        for (const auto& l : doc_.netLabels) record(logical.netOf(l.part, l.pin), l.name);
+
+        for (const auto& entry : owner) {
+            const int net = entry.second;
+            if (net < 0 || conflict.count(net)) continue;
+            const auto name = logical.netSymbolName(net);
+            if (name.empty() || volts.has(name.c_str())) continue;
+            int source = -1;
+            for (const auto& pin : logical.netPins(net)) {
+                const auto* p = doc_.part(pin.part);
+                if (!p || p->def->isBreadboard || symbol(*p)) continue;
+                const int id = physical.netOf(pin.part, pin.pin);
+                if (id < 0 || (source >= 0 && id != source)) { source = -1; break; }
+                source = id;
+            }
+            if (source < 0 || physical.netHasLabel(source) || !physical.netSymbolName(source).empty()) continue;
+            const auto key = physical.netName(source);
+            if (!volts.has(key.c_str())) continue;
+            const auto& pins = physical.netPins(source);
+            if (std::all_of(pins.begin(), pins.end(), [&](const PinRef& pin) {
+                    return logical.netOf(pin.part, pin.pin) == net;
+                })) volts.set(name, volts[key]);
+        }
     }
 
     // Auto-placement: parts added without coordinates fill rows left to right,
@@ -926,8 +993,8 @@ Json Server::callImpl(const std::string& name, const Json& a) {
         path_.clear();
         Json r = Json::object();
         r.set("ok", true);
-        r.set("hint", "Add parts with add_part. Typical flow: breadboard + parts → place_on_breadboard / connect → simulate; "
-                      "pcb_board + autoroute + run_drc → export gerber.");
+        r.set("hint", "Find parts with list_parts and get_part_info. After add_part, preview breadboard contacts with "
+                      "analyze_placement before place_on_breadboard. Use simulate for snapshots or measure for timing.");
         return r;
     }
     if (name == "open_design") {
@@ -1341,6 +1408,7 @@ Json Server::callImpl(const std::string& name, const Json& a) {
             if (real < 2) continue;
             volts.set(c.netName(n), std::round(r.netVoltage[(size_t)n] * 1000) / 1000);
         }
+        addVoltageAliases(c, volts);
         j.set("netVoltages", volts);
         if (!serial.empty()) {
             Json so = Json::object();
@@ -1545,9 +1613,10 @@ Json Server::handle(const Json& msg, bool& reply) {
             // is never echoed back as if it were supported.
             r.set("protocolVersion", kProtocolVersion);
             Json caps = Json::object();
-            Json toolsCap = Json::object();
-            toolsCap.set("listChanged", false);
-            caps.set("tools", toolsCap);
+            Json fixedList = Json::object();
+            fixedList.set("listChanged", false);
+            caps.set("tools", fixedList);
+            caps.set("prompts", fixedList);
             r.set("capabilities", caps);
             Json info = Json::object();
             // Client-visible server identity: ProtoVirtuo from 1.0 on. Tool names,
@@ -1560,19 +1629,35 @@ Json Server::handle(const Json& msg, bool& reply) {
             bool live = connected && connected();
             r.set("instructions",
                   std::string(live ? "You are connected to the ProtoVirtuo app the user has open: every change appears live on "
-                                     "their screen, and every tool reads and writes that design. Start with get_design to see it. "
+                                     "their screen. "
                                    : forward ? "Not attached to a ProtoVirtuo window yet: until one answers, tools work on this "
                                                "server's own design. get_design says which design you are looking at; it attaches to the "
                                                "app automatically if the user opens it before the first change. "
-                                            : "") +
-                  "Simulation uses physical breadboard connections by default. Multi-view projects also use schematic, PCB and named nets. Find parts with list_parts, add them "
-                  "with add_part, wire pins with connect (or plug parts into a breadboard with place_on_breadboard), check behaviour with "
-                  "simulate, then for a PCB add a pcb_board, autoroute, run_drc and export gerber. Save with save_design to a .pvt file "
-                  "(the 1.0 default; .dez paths from 0.x are still accepted) the user can open in the ProtoVirtuo app.");
+                                            : "Standalone session with its own in-memory design. ") +
+                  pv::mcp::workflow +
+                  " Optional workflow templates are available through prompts/list.");
             res.set("result", r);
             return res;
         }
         if (method == "ping") { res.set("result", Json::object()); return res; }
+        if (method == "prompts/list") {
+            const auto& p = msg["params"];
+            if ((!p.isNull() && !p.isObject()) || (p.has("cursor") && p["cursor"].str("invalid") != ""))
+                rpcFail(-32602, "prompts/list has no continuation cursor");
+            res.set("result", pv::mcp::promptList());
+            return res;
+        }
+        if (method == "prompts/get") {
+            const auto& p = msg["params"];
+            const auto& args = p["arguments"];
+            if (!p["name"].isString() || (p.has("arguments") &&
+                (!args.isObject() || (args.size() && (args.size() != 1 || !args["task"].isString())))))
+                rpcFail(-32602, "expected a prompt name and optional string argument task");
+            Json prompt = pv::mcp::getPrompt(p["name"].str(), args["task"].str());
+            if (prompt.isNull()) rpcFail(-32602, "unknown ProtoVirtuo prompt");
+            res.set("result", std::move(prompt));
+            return res;
+        }
         if (method == "tools/list") {
             const Json& p = msg["params"];
             if (!p.isNull() && !p.isObject())
@@ -1585,6 +1670,7 @@ Json Server::handle(const Json& msg, bool& reply) {
             return res;
         }
         if (method == "tools/call") {
+            imageB64.clear();  // Validation can reject before call() or forwarding.
             const Json& p = msg["params"];
             Json content = Json::array();
             Json item = Json::object();
@@ -1627,7 +1713,7 @@ Json Server::handle(const Json& msg, bool& reply) {
                 if (forward) {
                     validateToolCall(name, args);
                     std::string image;
-                    Forward f = forward(name, args, out, isErr, image);
+                    Forward f = forward(name, args, out, isErr, image, structured);
                     imageB64 = image;
                     answered = f != Forward::kNoApp;
                     if (f == Forward::kFailed) {
@@ -1651,24 +1737,18 @@ Json Server::handle(const Json& msg, bool& reply) {
                 r.set("isError", isErr);
                 // The legacy text shape is unchanged; the same value is also exposed
                 // as structuredContent so clients can skip parsing it again.
-                if (!isErr && structured.isObject()) r.set("structuredContent", structured);
+                if (isErr && !structured.isObject()) {
+                    structured = errorContent(ToolError(out, "BRIDGE_ERROR"));
+                }
+                if (structured.isObject()) r.set("structuredContent", std::move(structured));
             } catch (const ToolError& e) {
                 // A domain failure: a successful envelope with isError and issues.
                 item.set("text", "Error: " + e.msg);
                 r.set("isError", true);
-                Json issue = Json::object();
-                issue.set("code", e.code);
-                issue.set("pointer", e.pointer);
-                issue.set("message", e.msg);
-                issue.set("severity", e.severity);
-                if (!e.details.isNull()) issue.set("details", e.details);
-                Json issues = Json::array();
-                issues.push(issue);
-                Json structured = Json::object();
-                structured.set("issues", issues);
-                r.set("structuredContent", structured);
+                r.set("structuredContent", errorContent(e));
             }
             content.push(item);
+            hints_.append(content, p["name"].str(), r, connected && connected());
             if (!imageB64.empty()) {  // `look`: the picture travels beside the text
                 Json pic = Json::object();
                 pic.set("type", "image");
@@ -1740,7 +1820,8 @@ McpSession::McpSession(Document* live) {
 }
 McpSession::~McpSession() = default;
 const std::string& McpSession::lastImageB64() const { return impl_->server->imageB64; }
-std::string McpSession::callTool(const std::string& name, const Json& args, bool& isError) {
+std::string McpSession::callTool(const std::string& name, const Json& args, bool& isError, Json* errorDetails) {
+    if (errorDetails) *errorDetails = Json();
     Server& s = *impl_->server;
     s.beforeEdit = beforeEdit;
     s.afterEdit = afterEdit;
@@ -1753,6 +1834,7 @@ std::string McpSession::callTool(const std::string& name, const Json& args, bool
         return out.dump(1);
     } catch (const ToolError& e) {
         isError = true;
+        if (errorDetails) *errorDetails = errorContent(e);
         return "Error: " + e.msg;
     } catch (const RpcError& e) {
         // In-process callers have no JSON-RPC channel: report the protocol failure
@@ -1856,7 +1938,7 @@ int runMcpServer(int connectPort, const std::string& token, McpAttach attach) {
     };
 
     auto forwardToApp = [&](const std::string& name, const Json& args, std::string& text, bool& isError,
-                            std::string& image, bool allowAdoption) -> Server::Forward {
+                            std::string& image, Json& errorDetails) -> Server::Forward {
         if (privateDesign) return Server::Forward::kNoApp;
         if (!reattach()) {
             if (everAttached || attach == McpAttach::kRequire || connectPort > 0) return Server::Forward::kFailed;
@@ -1864,6 +1946,7 @@ int runMcpServer(int connectPort, const std::string& token, McpAttach attach) {
         }
         if (appBinding && !boundTarget) {
             text = "Error: STALE_DOCUMENT (the attached app does not name a document target)";
+            errorDetails = errorContent(ToolError(text, "STALE_DOCUMENT"));
             isError = true;
             return Server::Forward::kSent;
         }
@@ -1884,6 +1967,12 @@ int runMcpServer(int connectPort, const std::string& token, McpAttach attach) {
             if (ask(req, response)) {
                 text = response["text"].str();
                 isError = response["isError"].boolean();
+                if (isError) {
+                    if (response["structuredContent"]["issues"].isArray())
+                        errorDetails = response["structuredContent"];
+                    else
+                        errorDetails = errorContent(ToolError(text, response["code"].str("BRIDGE_ERROR")));
+                }
                 image = response["image"].isString() ? response["image"].str() : std::string();
                 if (response.has("target")) {
                     pv::DocumentTarget next;
@@ -1897,7 +1986,6 @@ int runMcpServer(int connectPort, const std::string& token, McpAttach attach) {
             // The response was lost. Retry the SAME operation id after reattaching:
             // the app replays its recorded receipt instead of applying twice.
             if (!reattach()) break;
-            if (allowAdoption) continue;
         }
         text = "Error: couldn't reach the ProtoVirtuo app (is it still open?)";
         isError = true;
@@ -1907,15 +1995,13 @@ int runMcpServer(int connectPort, const std::string& token, McpAttach attach) {
     if (connectPort > 0) {
         // the AI tab: it names its bridge and hands over the token
         attached = everAttached = true;
-        server.forward = [&](const std::string& name, const Json& args, std::string& text, bool& isError,
-                             std::string& image) { return forwardToApp(name, args, text, isError, image, true); };
+        server.forward = forwardToApp;
     } else if (attach != McpAttach::kStandalone) {
         if (attach == McpAttach::kRequire && !findApp()) {
             fprintf(stderr, "ProtoVirtuo: no running app to attach to\n");
             return 1;
         }
-        server.forward = [&](const std::string& name, const Json& args, std::string& text, bool& isError,
-                             std::string& image) { return forwardToApp(name, args, text, isError, image, true); };
+        server.forward = forwardToApp;
         server.onLocalSuccess = [&](const std::string& name, const Json& args) {
             // Pin the session only after a successful call of a potentially changing tool.
             if (!isReadOnlyTool(name) && !(name == "load_example" && !args.has("name"))) privateDesign = true;
