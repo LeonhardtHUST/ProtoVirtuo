@@ -1334,8 +1334,11 @@ void App::addPart(const LibEntry& e, Vec2 world) {
     int cascade = (int)(doc.parts.size() % 8);
     for (int v = 0; v < NUM_VIEWS; v++) {
         Vec2 pos;
-        if (v == view) pos = world - p.def->bounds[v].center();
-        else if (cam[v].valid) pos = (rCanvas.center() - cam[v].pan) / cam[v].zoom - p.def->bounds[v].center() + Vec2(cascade * 100.f, cascade * 100.f);
+        if (v == view) {
+            // Camera turns are counterclockwise, part turns clockwise.
+            p.place[v].rot = cam[v].turns;
+            pos = world - p.place[v].dir(p.def->bounds[v].center());
+        } else if (cam[v].valid) pos = (rCanvas.center() - cam[v].pan) / cam[v].zoom - p.def->bounds[v].center() + Vec2(cascade * 100.f, cascade * 100.f);
         else pos = Vec2(cascade * 300.f, cascade * 200.f);
         p.place[v].pos = pos;
         snapPart(p, v, gridSize(v));
@@ -1716,7 +1719,7 @@ void App::handleShortcuts() {
     if (in.pressed || in.down || in.middleDown || in.rightDown || drag != DRAG_NONE) spaceRotatePending = false;
     if (spaceRotatePending && !spaceDown) {
         spaceRotatePending = false;
-        if (view == SCH && tool == TOOL_SELECT) rotateSelection(spaceRotateDirection);
+        if (tool == TOOL_SELECT) rotateSelection(spaceRotateDirection);
     }
     // A chat text selection takes precedence over copying canvas objects.
     if ((compact ? drawerAI : rightTab == 3) && in.cmd() && !in.shift()) {

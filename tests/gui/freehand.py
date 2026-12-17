@@ -65,6 +65,26 @@ def exercise(s, out, initial):
         if alt:
             s._xdotool("keyup", "Alt_L")
         time.sleep(.35)
+
+    # Draw above the board. Drag the loose tip without Alt through a second
+    # arc to a pin. Moving only the last vertex would miss the second arc.
+    loose = xy(1450, -200)
+    stroke([xy(400, 0), xy(600, -300), xy(900, -420), xy(1200, -450), loose], True)
+    original = save("loose")["wires"]
+    assert original[-1]["freehand"] and original[-1]["to"] is None
+    stroke([loose, xy(1650, -350), xy(2000, -460), xy(2400, -350), xy(2600, 300)])
+    s.capture(out / "continued.png")
+    extended = save("continued")["wires"]
+    assert len(extended) == len(original)
+    curve = extended[-1]
+    assert curve["freehand"] and curve["from"] == original[-1]["from"] and curve["to"]["pin"] == "j27"
+    assert sum(x > 1550 and y < -300 for x, y in curve["points"]) > 3
+    assert min(y for x, y in curve["points"] if x < 1200) < -300
+    s.key("ctrl+z", delay=300)
+    assert save("undo-extension")["wires"] == original
+    s.key("ctrl+z", delay=300)
+    assert not save("undo-loose")["wires"]
+
     stroke([start, xy(300,-200), xy(600,-350), xy(1250,-400), xy(1800,-180), end], True)
     s.capture(out / "curve.png")
     first = wire("curve")
@@ -94,6 +114,24 @@ def exercise(s, out, initial):
     for _ in range(3):
         s.click((1085,770))
     assert save("turns")["wires"] == wires
+
+    # Rotate the camera left, then add the first library item (resistor).
+    s.key("Escape")
+    s.click((1085, 770))
+    s.click((1014, 207))
+    s.capture(out / "placed.png")
+
+    def rotation(name):
+        doc = save(name)
+        assert doc["wires"] == wires
+        resistor = next(p for p in doc["parts"] if p["label"] == "R1")
+        return resistor["placement"]["breadboard"].get("rotation", 0)
+
+    assert rotation("placed") == 90
+    s.key("space", delay=200)
+    assert rotation("clockwise") == 180
+    s.key("shift+space", delay=200)
+    assert rotation("counterclockwise") == 90
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

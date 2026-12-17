@@ -15,10 +15,6 @@ struct SdsFace : tek::Face {
         top=body.center().y-439*s;
     }
     void body(const Color* colors) {
-        for (float x:{188.f,837.f}) {
-            slab(x,635,139,46,4,frame);
-            slab(x+2,639,133,40,4,cap);
-        }
         slab(113,196,937,452,22,rgba(94,92,92));
         slab(116,199,930,446,20,shell);
         slab(122,201,918,434,16,rgba(60,60,63));
@@ -78,29 +74,29 @@ struct SdsFace : tek::Face {
              Color ring=cap,const std::string& sub="",float radius=5,float size=8) {
         auto box=rect(x-width/2,y-height/2,width,height);
         bool hot=ui.hotRect(box), down=hot && in.down && box.contains(in.pressPos);
-        float t=down?1:0;
-        slab(x-width/2-2,y-height/2+2,width+4,height+2,radius+1,rgba(12,12,13));
-        slab(x-width/2,y-height/2+t,width,height,radius,hot?mixColor(ring,white,.22f):ring);
-        auto color=ring==cap || ring==blue || ring==cyan?ring:frame;
-        slab(x-width/2+3,y-height/2+2+t,width-6,height-4,std::max(1.f,radius-2),
-             mixColor(color,white,down?.03f:hot?.26f:.09f));
+        float t=bench::keycap(g,box,radius*s,ring,hot,down)/s;
+        // Retain the illuminated channel ring around the dark center.
+        if (ring!=cap && ring!=blue && ring!=cyan)
+            slab(x-width/2+3,y-height/2+2+t,width-6,height-4,std::max(1.f,radius-2),
+                 mixColor(frame,white,down?.03f:hot?.26f:.09f));
         label(x,y+t-(sub.empty()?0:4),title,size,white);
         if (!sub.empty()) label(x,y+t+4,sub,size,white);
         return hot && in.released && box.contains(in.pressPos);
     }
-    void dial(float x,float y,float r,double angle,bool active) {
-        for (int j=9;j>0;--j) disc(x-.6f*j,y+.65f*j,r+.27f*j,withAlpha(black,21));
+    void dial(float x,float y,float r,double angle,bool active,bool pressed) {
+        if (pressed) y+=r*.12f;
+        for (int j=pressed?2:9;j>0;--j) disc(x-.6f*j,y+.65f*j,r+.27f*j,withAlpha(black,21));
         disc(x,y,r+1,frame);
         disc(x,y,r,rgba(104,102,105));
-        for (int i=0;i<16;++i) {
-            auto a=angle+i*6.283185307/16;
-            disc(x+.88f*r*std::sin(a),y+.88f*r*std::cos(a),r*.15,
+        for (int i=0;i<14;++i) {
+            auto a=angle+i*6.283185307/14;
+            disc(x+.88f*r*std::sin(a),y-.88f*r*std::cos(a),r*.15,
                  mixColor(cap,trim,.25-.12*std::cos(a)));
         }
         disc(x,y,r*.88,rgba(128,124,126));
         disc(x,y,r*.81,active?rgba(158,151,153):rgba(108,105,108));
         for (int i=0;i<8;++i) disc(x,y+i*r*.024,r*(.75-i*.067),withAlpha(trim,13));
-        disc(x+1,y+r*.18,r*.16,withAlpha(trim,73));
+        bench::dimple(g,pt(x,y),r*s,angle,true,pressed);
     }
 };
 struct SdsScope {
@@ -136,16 +132,17 @@ struct SdsScope {
     }
     std::deque<Record> history;
     int frame=-1, direction=0, active=0, mathA=0, mathB=1, op=0, window=0, measureCh=0, cursorCh=0;
-    int cursor=0, drag=-1, lastTick=0, intensity=85, light=100, grid=40, gridType=0;
+    int cursor=0, drag=-1, intensity=85, light=100, grid=40, gridType=0;
     int field=-1, selected=-1, choice=-1, scroll=0;
-    std::array<double,6> angles{};
+    std::array<bench::Rotor,6> rotors{};
     std::array<double,4> cursors{.25,.75,.25,.75};
     double zoomFactor=2, zoomCenter=.5, oldTime=.0002, firstPos=0, firstDelay=0;
     double lastCapture=-1;
     Vec2 origin;
     bool touch=true, power=true, math=false, reference=false, zoom=false, zoomActive=false;
     bool measure=false, showCursors=false, persist=false, xy=false, dots=false, autoPending=false;
-    bool floatMenu=false, axes=false, hasMoved=false;
+    bool floatMenu=false, axes=false;
+    bench::DialDrag gesture;
     std::string page, drop, message;
     Strings options;
     std::function<void(int)> choose;
@@ -396,19 +393,16 @@ struct SdsScope {
             auto hit=f.rect(x-r,y-r,r*2,r*2);
             bool hot=power && f.ui.hotRect(hit);
             if (hot) f.ui.tooltip(hit,hints[i]);
-            if (hot && in.pressed) { drag=i; origin=in.mouse; lastTick=0; hasMoved=false; }
+            if (hot && in.pressed) { drag=i; gesture.begin(in.pressPos-hit.center(),r*f.s*.65f); }
             int ticks=0;
             bool push=false;
             if (drag==i) {
-                int step=int((origin.y-in.mouse.y)/std::max(3.f,3*f.s));
-                ticks=step-lastTick;
-                lastTick=step;
-                if (step) hasMoved=true;
-                if (!in.down) { push=hot && in.released && !hasMoved; drag=-1; }
+                ticks=gesture.delta(in,hit,std::max(3.f,3*f.s),32);
+                if (!in.down) { push=hot && in.released && !gesture.moved; drag=-1; }
             } else if (hot) ticks=f.ui.wheelSteps("sds.knob."+n(i),hit);
             turn(i,ticks,push);
-            angles[i]+=ticks*.19635;
-            f.dial(x,y,r,angles[i],hot || drag==i);
+            double angle=rotors[i].turn(ticks*bench::revolution/32,drag!=i && !f.ui.reduceMotion);
+            f.dial(x,y,r,angle,hot || drag==i,drag==i && !gesture.moved);
         }
         f.disc(701,242,7,power && (field>=0 || showCursors || !options.empty())?F::lime:grey);
         f.label(701,242,"↻",10,F::trim);

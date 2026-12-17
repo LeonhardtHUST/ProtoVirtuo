@@ -1,5 +1,5 @@
 #pragma once
-#include "ui.h"
+#include "bench_controls.h"
 #include <array>
 #include <cmath>
 #include <functional>
@@ -50,7 +50,6 @@ struct Face {
                         point(177,61),point(302,82),point(302,105),point(103,105),point(80,114),point(74,157)},rubber);
             g.fillPoly({point(44,149),point(50,103),point(74,80),point(176,76),point(282,96),point(100,96),
                         point(75,104),point(62,149)},rgba(126,129,141));
-            g.fillRoundRect(r(i%2?743:172,i/2?498:7,122,i/2?31:30),10*s,rgba(139,141,152));
         }
         // Plain captions with common baselines and explicit column bounds.
         label(137,138,"SIGLENT",21,dark,0,102);
@@ -101,11 +100,7 @@ struct Face {
              float px=13,const std::string& second="") {
         const auto hit = r(x-w/2-2,y-h/2-3,w+4,h+6);
         const bool over = ui.hotRect(hit), pressed = over && hit.contains(ui.in->pressPos);
-        const float d = pressed && ui.in->down ? 2 : 0;
-        g.fillRoundRect(r(x-w/2+2,y-h/2-1,w+8,h+6),8*s,rgba(28,26,28,42));
-        g.fillRoundRect(r(x-w/2-2,y-h/2-2,w+6,h+5),7*s,rgba(103,99,96));
-        g.fillRoundRect(r(x-w/2,y-h/2+d,w,h),6*s,over?mixColor(color,white,.23f):color);
-        g.strokeRoundRect(r(x-w/2+1,y-h/2+d+1,w-2,h-2),5*s,s,mixColor(color,white,.48f));
+        float d=bench::keycap(g,r(x-w/2,y-h/2,w,h),6*s,color,over,pressed && ui.in->down)/s;
         label(x,y+d-(second.empty()?0:5),t,px,dark,1,w-4);
         if (!second.empty()) label(x,y+d+5,second,px,dark,1,w-4);
         if (!pressed || !ui.in->released) return false;
@@ -194,18 +189,24 @@ struct Face {
         g.fillCircle(lcd(354,86).center(),31*s,color(32));
         if (!leds) txt(354,86,std::to_string(count),17,rgba(255,0,0),1,55);
     }
-    void dial(float rotation) {
+    void dial(double rotation,bool pressed=false) {
         auto c = r(847,205).center();
-        g.fillCircle(r(853,208).center(),59*s,rgba(60,54,50,45));
+        if (pressed) c.y+=5*s;
+        else g.fillCircle(r(853,208).center(),59*s,rgba(60,54,50,45));
         g.fillCircle(c,57*s,rgba(170,168,166));
         g.fillCircle(c,55*s,rgba(201,199,196));
         g.fillCircle(c,50*s,rgba(228,225,220));
-        for (int j=0;j<16;++j) {
-            const auto a = rotation+j*.3926991f;
+        for (int j=0;j<10;++j) {
+            const auto a = rotation+j*.62831853f;
             Vec2 v(std::sin(a),-std::cos(a));
             g.line(c+v*(39*s),c+v*(52*s),4*s,rgba(182,180,175));
             g.line(c+v*(40*s),c+v*(48*s),1.4f*s,white);
         }
+        g.fillCircle(c,38*s,rgba(174,170,163));
+        g.fillCircle(c+Vec2{0,s},36*s,rgba(241,239,233));
+        for (int j=0;j<8;++j)
+            g.fillCircle(c+Vec2{0,j*s},(34-j*1.6f)*s,mixColor(plastic,white,.05f*j));
+        bench::dimple(g,c,55*s,rotation,false,pressed);
         for (int j=-4;j<=4;++j) {
             const auto a = j*.21f;
             g.fillCircle(c+Vec2(std::cos(a),std::sin(a))*(64*s),3*s,rgba(113,113,114));

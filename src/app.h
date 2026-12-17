@@ -160,6 +160,7 @@ public:
     int anchorPart = -1;
     bool drawFreehand = false;
     std::vector<Vec2> wireStroke;
+    std::vector<Vec2> wirePrefix;  // unchanged section behind a loose end being extended
     int dragWire = -1, dragWireEnd = -1, dragBend = -1;
     Vec2 rubberA, rubberB;
     Hit hover;

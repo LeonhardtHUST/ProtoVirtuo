@@ -13,7 +13,7 @@ struct GeneratorPanel {
     int channel=0, decade=0, selection=0;
     Page page=Page::Parameter;
     bool period=false, levels=false, centerSpan=false, duty=false, fall=false;
-    bool turning=false, circular=false, factory=false, comma=false;
+    bool turning=false, factory=false, comma=false;
     int separator=1, testIndex=0, tested=-1, dialCount=0;
     bool rms[2]{};
     bool saveData=false;
@@ -51,7 +51,8 @@ struct GeneratorPanel {
         menu(Page::Parameter);
     }
     std::string savedArb;
-    float startY=0, angle=0, travel=0, rotation=0;
+    bench::DialDrag gesture;
+    bench::Rotor rotor;
     std::string entry;
     Props saved;
     void select(int item) { selection=item; entry.clear(); decade=0; turning=false; }
@@ -231,7 +232,7 @@ void App::openGenerator(int pid) {
         for (int k=0;k<6;++k) if (f.key(186+67*k,442,42,22)) soft=k;
         if (keyboard && !in.keys.empty()) st.lastKey=now;
         if (!powered || asleep || info || menu!=st.page || ch!=st.channel) {
-            f.dial(st.rotation);
+            f.dial(st.rotor.angle);
             if (powered && info && !asleep) f.info(st.starts,st.chinese);
             return;
         }
@@ -352,23 +353,20 @@ void App::openGenerator(int pid) {
         else if (numeric && st.entry.empty() && (left||right)) st.decade=std::clamp(st.decade+(left?1:-1),-6,6);
 
         const auto dial=f.r(788,146,118,118);
-        const auto delta=in.mouse-dial.center();
-        const float angle=std::atan2(delta.y,delta.x);
         bool over=ui.hotRect(dial)&&dist(dial.center(),in.mouse)<59*s;
         if (over && in.pressed && st.entry.empty() && (numeric||menu==Page::Arb||menu==Page::KeyTest||menu==Page::Help)) {
-            st.turning=true; st.travel=0; st.angle=angle; st.startY=in.mouse.y;
-            st.circular=dist(dial.center(),in.mouse)>30*s;
+            st.turning=true;
+            st.gesture.begin(in.pressPos-dial.center(),30*s);
         }
         int ticks=0;
-        if (st.turning) {
-            st.travel+=std::remainder(angle-st.angle,6.2831853f);
-            st.angle=angle;
-            ticks=int(std::round(st.circular ? st.travel/.2617994f:(st.startY-in.mouse.y)/(5*s)));
-        } else if (over && st.entry.empty()) ticks=ui.wheelSteps("sdg-dial-"+std::to_string(pid),dial);
+        if (st.turning) ticks=st.gesture.steps(in,dial.center(),59*s,5*s,24);
+        else if (over && st.entry.empty()) ticks=ui.wheelSteps("sdg-dial-"+std::to_string(pid),dial);
         if (over) ui.tooltip(dial,zh?"转动外圈或滚动调值，方向键选位":"Turn the rim or scroll to edit. Arrows select a digit.");
         const bool commit=!st.turning||!in.down||in.released;
-        f.dial(st.rotation+ticks*.2617994f);
-        if (commit) {st.rotation+=ticks*.2617994f;st.turning=false;}
+        const bool push=st.turning && !st.gesture.moved && in.released && over;
+        double rotation=st.rotor.turn(commit?ticks*bench::revolution/24:0,!st.turning && !ui.reduceMotion);
+        f.dial(rotation+(commit?0:ticks*bench::revolution/24),st.turning && !st.gesture.moved && in.down);
+        if (commit) st.turning=false;
         if (testing) {
             if (typed) hit=static_cast<int>(std::string("789456123.0-").find(typed));
             if (left||right) hit=left?20:21;
@@ -380,7 +378,7 @@ void App::openGenerator(int pid) {
                     if (st.testIndex==3) st.menu(Page::SelfTest);
                 }
                 if (commit && ticks) st.dialCount+=ticks;
-                if (ticks || (over&&in.released)) st.tested=ticks<0?30:ticks>0?31:32;
+                if (ticks || push) st.tested=ticks<0?30:ticks>0?31:32;
             } else if (typed=='8') st.menu(Page::SelfTest);
             else if (typed=='7') {
                 if (menu==Page::LedTest) {
@@ -658,7 +656,7 @@ void App::openGenerator(int pid) {
         } else if (menu==Page::Arb) {
             keys[0]={"Common","",true};keys[1]={"Math"};keys[2]={"Engine"};keys[3]={"Window"};keys[4]={"Trigo"};keys[5]={"Page","1 / 2"};
             if (commit && (ticks||left||right)) st.selection=std::clamp(st.selection+ticks+int(right)-int(left),0,7);
-            if (commit && !ticks && in.released && over && dial.contains(in.pressPos)) {
+            if (push) {
                 set("arb",arbPreset(st.selection));
                 st.menu(Page::Parameter);
             }

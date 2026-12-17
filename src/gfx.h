@@ -22,6 +22,7 @@ public:
     SDL_Renderer* renderer() const { return r_; }
 
     void flush();
+    int viewTurns() const { return turns_; }
     void setViewTurns(int turns, Vec2 center = {});
     void setClip(const Rect* r);
     // Nested clipping for a single drawable (a text box clips its glyphs): the requested

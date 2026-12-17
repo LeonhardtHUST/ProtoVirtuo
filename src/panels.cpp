@@ -149,8 +149,8 @@ std::vector<MenuItem> App::editMenu() {
 std::vector<MenuItem> App::partMenu() {
     bool any = !selParts.empty();
     return {
-        item(tr("menu.part.rotate_cw"), [this]() { rotateSelection(1); }, "R", any),
-        item(tr("menu.part.rotate_ccw"), [this]() { rotateSelection(-1); }, "⇧R", any),
+        item(tr("menu.part.rotate_cw"), [this]() { rotateSelection(1); }, rotationHint(binds), any),
+        item(tr("menu.part.rotate_ccw"), [this]() { rotateSelection(-1); }, rotationHint(binds,true), any),
         item(tr("menu.part.flip"), [this]() { flipSelection(); }, "F", any),
         MenuItem::sep(),
         item(tr("menu.part.front"), [this]() { bringToFront(true); }, "", any),
@@ -706,7 +706,7 @@ void App::drawInspector(Rect r) {
                 }
                 y += 36 * s;
             }
-            if (ui.button("straight", Rect(x, y, w, rowH), tr("insp.btn.straighten"), BTN_NORMAL)) {
+            if (ui.button("straight", Rect(x, y, w, rowH), tr(wr->freehand ? "insp.btn.remove_bends" : "insp.btn.straighten"), BTN_NORMAL)) {
                 checkpoint();
                 if (Wire* ww = doc.wire(wid)) {
                     if (ww->freehand) setWireFreehand(doc, *ww, false);
@@ -1191,7 +1191,7 @@ void App::drawToolbar() {
     tools.push_back({"t-text", "text", tr("tb.text"), [this]() { setTool(TOOL_TEXT); }, tool == TOOL_TEXT, true, tr("tip.tool_text")});
     tools.push_back({"t-img", "image", tr("tb.image"), [this]() { insertImageDialog(); }, false, true, tr("tip.add_image")});
     if (!compact || view != PCB) tools.push_back({"t-note", "note", tr("tb.note"), [this]() { addNote(); }, false, true, tr("tip.add_note")});
-    tools.push_back({"t-rot", "rotate", tr("tb.rotate"), [this]() { rotateSelection(1); }, false, !selParts.empty(), tr("tip.rotate")});
+    tools.push_back({"t-rot", "rotate", tr("tb.rotate"), [this]() { rotateSelection(1); }, false, !selParts.empty(), trf("tip.rotate", {rotationHint(binds)})});
     if (!compact) tools.push_back({"t-flip", "flip", tr("tb.flip"), [this]() { flipSelection(); }, false, !selParts.empty(), tr("tip.flip")});
     tools.push_back({"t-del", "delete", tr("tb.delete"), [this]() { deleteSelection(); }, false, anySel, tr("tip.delete")});
     if (view == PCB) {

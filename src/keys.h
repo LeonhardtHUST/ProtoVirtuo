@@ -65,6 +65,12 @@ int actionFor(const Bindings& b, const Input& in);
 // names stay ASCII: they are the same in every language, and the settings file stores
 // exactly this spelling.
 std::string chordToText(const KeyChord& c);
+inline std::string rotationHint(const Bindings& b, bool reverse=false) {
+    auto c=b.chord[(int)Action::Rotate];
+    if (!c.bound()) c.key=SDLK_R;
+    c.shift=reverse;
+    return chordToText(c);
+}
 // "ctrl+shift+r", "escape", "none" or "" (clears it). Case-insensitive.
 bool chordFromText(const std::string& text, KeyChord* out);
 // The canonical spelling stored in config.toml ("ctrl+shift+r", "" when unbound).

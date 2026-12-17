@@ -4,6 +4,7 @@
 
 // UNI-T UTP1306. See docs/UTP1306.md for front-panel and protection behavior.
 #include "bench.h"
+#include "bench_controls.h"
 #include <memory>
 
 void App::openSupply(int pid) {
@@ -18,9 +19,8 @@ void App::openSupply(int pid) {
         int focus = -1;
         Uint64 lastEdit = 0;
         int dial = -1;
-        bool rotary = false;
-        double lastAngle = 0, travel = 0;
-        bool dragged = false;
+        bench::Rotor rotor[2];
+        bench::DialDrag gesture;
         bool longPress = false;
         // Isolated exercise from UTP1306S 电压校准, photos on pp. 1–3.
         // Points 0–2 are followed by two OCP presses, then a power cycle.
@@ -55,12 +55,12 @@ void App::openSupply(int pid) {
         auto& panel = *state;
         if (in.pressed) {
             panel.dial = -1;
-            panel.dragged = panel.longPress = false;
+            panel.gesture.moved = panel.longPress = false;
         }
         // Trigger a hold while the indicator is still visible under the
         // pointer. Releasing it must not generate a second, short press.
         auto hold = [&](Rect hit, bool clicked) {
-            if (!held || panel.longPress || panel.dragged) return false;
+            if (!held || panel.longPress || panel.gesture.moved) return false;
             if (!clicked && !(in.down && hit.contains(in.pressPos) && ui.hovered(hit))) return false;
             panel.longPress = true;
             return true;
@@ -122,24 +122,19 @@ void App::openSupply(int pid) {
             const Rect hit = R(x-30,y-22,60,44);
             bool hovered = active && ui.hotRect(hit);
             bool pressed = hovered && hit.contains(in.pressPos);
-            float z = ui.transition("ut."+title,pressed && in.down);
             uint32_t plastic = out ? rgba(155,175,192) : shell;
             // The calibration photographs show green ON/OFF illumination
             // and blue legends on the selected memory, not a glowing key.
             uint32_t color = mixColor(plastic,white,hovered?.58f:0.f);
             if (lit && column) color = out ? rgba(24,246,126) : rgba(166,236,251);
-            surface(x-24,y-13,55,32,8,rgba(86,77,68,35));
-            surface(x-26,y-16,52,32,7,rgba(120,123,119));
-            surface(x-26,y-15,50,31,7,rgba(189,186,175));
-            surface(x-26+z,y-15+z,48,29,6,mixColor(color,white,.5f));
-            surface(x-25+z,y-13+z,46,26,5,color);
-            print(x-2+z,y+1+z,title,out ? 11 : 14,lit && !column ? rgba(35,46,177) : ink);
+            float dy=bench::keycap(g,R(x-26,y-15,50,30),7*s,color,hovered,pressed && in.down)/s;
+            print(x-1,y+dy,title,out ? 11 : 14,lit && !column ? rgba(35,46,177) : ink);
             return pressed && in.released;
         };
         // The rear rocker and application actions are outside the case.
         // Latch the held VOLTAGE knob for a single-pointer rear power click.
         if (!powered) {
-            const auto knob = R(239,329,76,76);
+            const auto knob = R(239,322,76,76);
             const bool released = in.released && knob.contains(in.pressPos) && ui.hovered(knob);
             if (hold(knob,released)) panel.armed = !panel.armed;
             ui.tooltip(knob,zh ? "长按模拟按住 VOLTAGE 开机，再次长按取消" :
@@ -208,16 +203,12 @@ void App::openSupply(int pid) {
             const char* unit = ch ? "A" : "V";
             const double original = cal ? actual[ch] : protect ? threshold[ch] : value[ch];
             const double step = std::pow(10., (ch ? 0 : 1) - panel.digit[ch]);
-            const std::string id = ch ? "ps-i" : "ps-v";
-            Rect knob = R(239,ch ? 431 : 329,76,76);
+            Rect knob = R(239,ch ? 424 : 322,76,76);
             const bool overKnob = ui.hovered(knob) && dist(in.mouse,knob.center())<=38*s;
             const Vec2 center = knob.center();
-            const auto angleAt = [&](Vec2 pt) { return std::atan2(pt.y-center.y,pt.x-center.x); };
             if (editable && in.pressed && overKnob) {
                 panel.dial = ch;
-                panel.rotary = dist(in.pressPos,center) >= 24*s;
-                panel.lastAngle = angleAt(in.pressPos);
-                panel.travel = 0;
+                panel.gesture.begin(in.pressPos-center,24*s);
             }
             if (powered && overKnob && (!cal || editable)) {
                 if (locked && !cal) ui.tooltip(knob,zh ? "长按电流旋钮解锁" : "Hold CURRENT to unlock");
@@ -226,17 +217,8 @@ void App::openSupply(int pid) {
             }
             int ticks = 0;
             if (panel.dial == ch && !panel.longPress && (in.down || in.released)) {
-                if (panel.rotary) {
-                    // SDL coordinates increase downwards, so increasing angles
-                    // turn clockwise. Unwrap the seam over multiple revolutions.
-                    const auto angle = angleAt(in.mouse);
-                    if (dist(in.mouse,center) >= 12*s)
-                        panel.travel += std::remainder(angle-panel.lastAngle, 6.283185307179586);
-                    panel.lastAngle = angle;
-                    ticks = (int)std::round(panel.travel * (24 / 6.283185307179586));
-                } else ticks = (int)((in.pressPos.y-in.mouse.y)/(6*s));
-                if (ticks) panel.dragged = true;
-                if (panel.dragged) { panel.focus = ch; panel.lastEdit = now; }
+                ticks = panel.gesture.steps(in,center,38*s,6*s,24);
+                if (panel.gesture.moved) { panel.focus = ch; panel.lastEdit = now; }
             }
             if (editable && overKnob && panel.dial != ch)
                 ticks = ui.wheelSteps("ps."+std::to_string(pid)+"."+key,knob);
@@ -265,15 +247,19 @@ void App::openSupply(int pid) {
             };
             if (stepKey(233)) --ticks;
             if (stepKey(320)) ++ticks;
-            float press = ui.transition(id+"-dial",startedOnDial && overKnob && in.down && !panel.dragged);
-            Vec2 face = center+Vec2{0,(2-press*2)*s};
-            g.fillCircle(face+Vec2{4*s,3*s},35*s,rgba(76,67,52,47));
+            bool down = startedOnDial && overKnob && in.down && !panel.gesture.moved;
+            Vec2 face = center+Vec2{0,(down?5.f:1.f)*s};
+            if (!down) for (int j=5;j>0;--j)
+                g.fillCircle(face+Vec2{.7f*j*s,j*s},(33+.45f*j)*s,rgba(65,53,40,17));
             g.fillCircle(P(277,y),34*s,rgba(192,191,184));
             g.fillCircle(face,32*s,rgba(221,219,213));
-            // The white cap has radial flutes, not a pointer or scale ticks.
-            float angle = float(std::fmod(setting/step,24.)*.26179939);
-            for (int j=0;j<14;++j) {
-                float a = angle+j*.448799f;
+            bool preview = panel.dial==ch && in.down;
+            double angle = panel.rotor[ch].turn(preview?0:ticks*bench::revolution/24,panel.dial!=ch && !ui.reduceMotion);
+            if (preview) angle+=ticks*bench::revolution/24;
+            // Keep each 15° detent below half a flute pitch, otherwise
+            // the nearest identical flute appears to move backwards.
+            for (int j=0;j<10;++j) {
+                float a = angle+j*.62831853f;
                 Vec2 u{std::cos(a),std::sin(a)};
                 g.line(face+u*(24*s),face+u*(30*s),4*s,
                        mixColor(white,edge,.5f+.25f*(u.x+u.y)));
@@ -281,13 +267,16 @@ void App::openSupply(int pid) {
             g.fillCircle(face,26*s,shell);
             g.arc(face,25*s,150,315,2*s,white);
             g.arc(face,24*s,0,150,1.5f*s,edge);
-            g.fillCircle(face,19*s,rgba(226,224,217));
+            for (int i=0;i<8;++i)
+                g.fillCircle(face+Vec2{0,i*.65f*s},(19-i*.82f)*s,
+                             mixColor(rgba(197,193,185),shell,.32f+.085f*i));
             g.arc(face,19*s,190,300,s,rgba(200,199,195));
             g.arc(face,19*s,345,500,s,white);
+            bench::dimple(g,face,32*s,angle,false,down);
             if (ch && !cal && powered && !trip && startedOnDial && overKnob && hold(knob,pressed)) {
                 setPartProp(pid,"panelLock",locked ? "Off" : "On");
                 panel.focus = panel.protection = panel.dial = -1;
-            } else if (pressed && editable && panel.dial==ch && !panel.dragged && !panel.longPress) {
+            } else if (pressed && editable && panel.dial==ch && !panel.gesture.moved && !panel.longPress) {
                 if (panel.focus == ch) panel.digit[ch] = (panel.digit[ch]+1)%4;
                 panel.focus = ch;
                 panel.lastEdit = now;

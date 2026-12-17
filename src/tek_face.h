@@ -1,5 +1,5 @@
 #pragma once
-#include "ui.h"
+#include "bench_controls.h"
 #include <array>
 #include <cmath>
 
@@ -35,12 +35,6 @@ struct Face {
     void mark(float x,float y,float a,float b,float w,uint32_t c) { g.line(pt(x,y),pt(a,b),w*s,c); }
 
     void body() {
-        for (int i=0;i<2;++i) {
-            float x = i?575:71;
-            slab(x,385,74,27,3,rim);
-            slab(x+1,388,72,22,3,plastic);
-            slab(x+(i?19:28),397,17,16,2,dark);
-        }
         slab(59,122,602,277,10,rgba(173,173,165));
         slab(60,122,600,274,10,rgba(199,199,192));
         slab(62,123,596,270,9,pale);
@@ -131,18 +125,7 @@ struct Face {
         auto hit = rect(x-w/2-1,y-h/2-1,w+2,h+2);
         bool hot = ui.hotRect(hit), pressed = hot && in.down && hit.contains(in.pressPos);
         const bool activated = hot && in.released && hit.contains(in.pressPos);
-        float dy = pressed?1:0;
-        float r = std::min({radius,w*.5f,h*.5f});
-        slab(x-w/2-1,y-h/2-.6f,w+2,h+2,r+1,rgba(97,96,88));
-        slab(x-w/2-1.25,y-h/2+2,w+1,h+2,r,withAlpha(ink,55));
-        slab(x-w/2,y-h/2,w,h+1,r,ink);
-        slab(x-w/2,y-h/2+dy,w,h,r,pressed?rim:mixColor(color,ink,.3f));
-        slab(x-w/2+.5,y-h/2+dy,w-1,h-2,r,mixColor(color,pale,hot?.28f:.06f));
-        if (!pressed) for (int j=1;j<=4;++j) {
-            float y0=y-h/2+h*(.08f+j*.095f);
-            mark(x-w*.29f,y0,x+w*.29f,y0,1.4f,withAlpha(pale,88-j*19));
-        }
-        mark(x-w*.26f,y-h*.38f+dy,x+w*.26f,y-h*.38f+dy,.7,withAlpha(pale,155));
+        float dy = bench::keycap(g,rect(x-w/2,y-h/2,w,h),radius*s,color,hot,pressed)/s;
         auto fg = color==dark ? pale : ink;
         const float longest=std::max(g.textWidth(name,size*s),g.textWidth(second,size*s));
         if (longest>(w-3)*s) size*=(w-3)*s/longest;
@@ -150,21 +133,23 @@ struct Face {
         if (!second.empty()) label(x,y+dy+3,second,size,fg);
         return activated;
     }
-    void knob(float x,float y,float radius,double angle,bool active) {
-        for (int j=6;j>0;--j) disc(x-j*.65f,y+j,radius+.5f*j,withAlpha(ink,17));
+    void knob(float x,float y,float radius,double angle,bool active,bool pressed) {
+        if (pressed) y+=radius*.12f;
+        for (int j=pressed?2:6;j>0;--j) disc(x-j*.65f,y+j,radius+.5f*j,withAlpha(ink,17));
         disc(x-1.2,y+2,radius+1,rgba(157,156,145));
         disc(x,y,radius,rgba(201,200,190));
         disc(x,y,radius*.95f,pale);
-        for (int i=0;i<28;++i) {
-            const double a = angle+i*6.28318530718/28;
-            const float dx=radius*std::sin(a),dy=radius*std::cos(a);
-            mark(x+dx*.8f,y+dy*.8f,x+dx*.95f,y+dy*.95f,.85,
+        for (int i=0;i<12;++i) {
+            const double a = angle+i*6.28318530718/12;
+            const float dx=radius*std::sin(a),dy=-radius*std::cos(a);
+            mark(x+dx*.8f,y+dy*.8f,x+dx*.95f,y+dy*.95f,1.3,
                  mixColor(rim,plastic,.42f-.28f*std::cos(a)));
         }
         disc(x,y,radius*.8,rgba(191,190,183));
         disc(x,y-.5,radius*.76,pale);
         disc(x+.25,y,radius*.72,active?rgba(237,236,226):plastic);
         for (int i=0;i<9;++i) disc(x+i*radius*.014f,y-i*radius*.025f,radius*(.69f-i*.042f),withAlpha(pale,21));
+        bench::dimple(g,pt(x,y),radius*s,angle,false,pressed);
     }
 };
 } // namespace tek

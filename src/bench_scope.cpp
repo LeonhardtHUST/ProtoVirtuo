@@ -85,9 +85,9 @@ struct TekScope {
     double mathScale = 1, mathPos = 0, pan = 0, zoomFactor = 2, zoomCenter = .5;
     std::array<double,2> times{.25,.75}, levels{.25,.75};
     double span = 0, delay = 0;
-    std::array<double,8> angles{};
-    int drag = -1, lastTick = 0;
-    float startY = 0;
+    std::array<bench::Rotor,8> rotors{};
+    int drag = -1;
+    bench::DialDrag gesture;
     Uint64 nextRange = 0, messageUntil = 0;
     std::string message;
     bool stopped = false, scan = false, peak = false;
@@ -184,20 +184,20 @@ struct TekScope {
         auto& in = f.in;
         bool hot = f.ui.hotRect(hit);
         if (hot) f.ui.tooltip(hit,hint);
-        if (hot && in.pressed) { drag=id; startY=in.mouse.y; lastTick=0; }
+        if (hot && in.pressed) { drag=id; gesture.begin(in.pressPos-hit.center(),r*f.s*.65f); }
         int ticks=0;
         bool press=false;
         if (drag==id) {
-            int step=int((startY-in.mouse.y)/std::max(3.f,f.s*3));
-            ticks=step-lastTick;
-            lastTick=step;
+            ticks=gesture.delta(in,hit,std::max(3.f,f.s*3),28);
             if (!in.down) {
-                press=in.released && step==0 && std::abs(in.mouse.y-startY)<3*f.s && hot;
+                press=in.released && !gesture.moved && hot;
                 drag=-1;
             }
         } else if (hot) ticks=f.ui.wheelSteps("tek.dial."+std::to_string(id),hit);
-        angles[id]+=ticks*.2244;
-        f.knob(x,y,r,angles[id],hot || drag==id);
+        double angle=rotors[id].turn(ticks*bench::revolution/28,drag!=id && !f.ui.reduceMotion);
+        // Only horizontal Position, Level and Multipurpose have push actions.
+        bool pushable=id==4 || id==6 || id==7;
+        f.knob(x,y,r,angle,hot || drag==id,pushable && drag==id && !gesture.moved);
         return {ticks,press};
     }
     void turnScale(int id,Rotation d) {

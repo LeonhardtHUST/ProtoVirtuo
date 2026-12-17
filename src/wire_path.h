@@ -22,7 +22,7 @@ inline std::vector<Vec2> smoothWirePath(const std::vector<Vec2>& samples, float 
     if (!std::isfinite(length)) return {};
     if (length<.01) return {samples.front(),samples.back()};
     tolerance = std::max(.01f,tolerance);
-    int intervals = int(std::clamp(std::ceil(length/(6*tolerance)),2.,127.));
+    int intervals = int(std::clamp(std::ceil(length/(6*tolerance)),8.,127.));
     std::vector<Vec2> path{samples.front()};
     double covered = 0;
     int next = 1;
@@ -38,14 +38,24 @@ inline std::vector<Vec2> smoothWirePath(const std::vector<Vec2>& samples, float 
         covered += segment;
     }
     path.push_back(samples.back());
-    // Endpoint-preserving Chaikin corner cutting stays inside the input
-    // hull and cannot increase cable length or overshoot at a tight turn.
+    // Low-pass the evenly spaced controls before subdivision. Four
+    // binomial passes suppress hand jitter over about 13 screen pixels,
+    // while the minimum of eight intervals keeps short arcs recognizable.
+    std::vector<Vec2> filtered = path;
+    for (int pass=0; pass<4; ++pass) {
+        for (size_t i=1; i+1<path.size(); ++i)
+            filtered[i] = lerp(path[i],lerp(path[i-1],path[i+1],.5f),.5f);
+        path.swap(filtered);
+    }
+    // Cubic B-spline subdivision. Pin the two end controls so snapping
+    // remains exact and the curve stays within the original stroke hull.
     for (int pass=0; pass<2; ++pass) {
         std::vector<Vec2> refined{path.front()};
-        refined.reserve(2*path.size());
+        refined.reserve(2*path.size()-1);
         for (size_t i=1; i<path.size(); ++i) {
-            refined.push_back(lerp(path[i-1],path[i],.25f));
-            refined.push_back(lerp(path[i-1],path[i],.75f));
+            refined.push_back(lerp(path[i-1],path[i],.5f));
+            if (i+1<path.size())
+                refined.push_back(lerp(path[i],lerp(path[i-1],path[i+1],.5f),.25f));
         }
         refined.push_back(path.back());
         path.swap(refined);
@@ -54,7 +64,7 @@ inline std::vector<Vec2> smoothWirePath(const std::vector<Vec2>& samples, float 
     std::vector<Vec2> result{path.front()};
     auto simplify = [&](auto&& self, size_t a, size_t b) -> void {
         size_t farthest = a;
-        float error = tolerance*.25f;
+        float error = tolerance*.04f;
         for (size_t i=a+1; i<b; ++i) {
             float d = distPointSeg(path[i],path[a],path[b]);
             if (d>error) { error=d; farthest=i; }

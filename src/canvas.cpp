@@ -78,10 +78,14 @@ bool App::pinAt(Vec2 s, int& part, int& pin, int exPart, int exPin, float magnet
     float minPx = (in.touch ? 14.f : 7.f) * ui.s;
     float best = 1e30f, nearest = magnetPx * ui.s / cam[view].zoom;
     int nearPart = -1, nearPin = -1;
+    // A bench enclosure covers the board even when none of its jacks are nearby.
+    const bool covered = view == BB && std::any_of(doc.parts.begin(), doc.parts.end(), [&](const PartInst& p) {
+        return p.benchInstrument() && partShown(p, view) && p.worldBounds(view).contains(w);
+    });
     part = pin = -1;
     for (int i = (int)doc.parts.size() - 1; i >= 0; i--) {
         const PartInst& p = doc.parts[(size_t)i];
-        if (!partShown(p, view)) continue;
+        if (!partShown(p, view) || (covered && p.def->isBreadboard)) continue;
         Rect b = p.worldBounds(view);
         float pad = 80 + std::max(minPx / cam[view].zoom, nearest);
         if (!Rect(b.x - pad, b.y - pad, b.w + 2 * pad, b.h + 2 * pad).contains(w)) continue;
@@ -596,7 +600,11 @@ void App::startDrag() {
     if (readOnly) { drag = DRAG_PAN; return; }  // viewers can only pan
     Vec2 w = toWorld(in.mouse);
     const bool freeStroke = supportsFreehand(view) && (drawFreehand || (in.mods & SDL_KMOD_ALT));
-    if (freeStroke) {
+    wireStroke.clear();
+    wirePrefix.clear();
+    const Wire* lead = pressHit.kind == Hit::WIRE_END ? doc.wire(pressHit.wire) : nullptr;
+    const bool extend = lead && lead->freehand && lead->ends[pressHit.index].free();
+    if (freeStroke && !extend) {
         pressHit = {};
         pressHit.kind = Hit::PIN;
         pinAt(in.pressPos, pressHit.part, pressHit.pin, -1, -1);
@@ -631,6 +639,28 @@ void App::startDrag() {
             beginEdit();
             dragWire = pressHit.wire;
             dragWireEnd = pressHit.index;
+            if (extend) {
+                // Work from the fixed end towards the pointer. Blend only the
+                // last few pixels into the new stroke, so repeated extensions
+                // cannot progressively flatten the rest of the cable.
+                wirePrefix = lead->pts;
+                if (dragWireEnd == 0) std::reverse(wirePrefix.begin(), wirePrefix.end());
+                float remaining = 36 * ui.s / cam[view].zoom;
+                while (!wirePrefix.empty()) {
+                    Vec2 b = wirePrefix.back();
+                    wirePrefix.pop_back();
+                    wireStroke.push_back(b);
+                    if (wirePrefix.empty() || remaining <= 0) break;
+                    Vec2 a = wirePrefix.back();
+                    float segment = dist(a, b);
+                    if (segment > remaining) {
+                        wireStroke.push_back(lerp(b, a, remaining / segment));
+                        break;
+                    }
+                    remaining -= segment;
+                }
+                std::reverse(wireStroke.begin(), wireStroke.end());
+            }
             if (Wire* wr = doc.wire(dragWire)) wr->ends[dragWireEnd] = WireEnd();
             drag = DRAG_WIRE_END;
             changed();
@@ -864,6 +894,7 @@ void App::finishPointer() {
                     markWireAttached(doc, *wr, dragWireEnd);
                 }
                 wireStroke.clear();
+                wirePrefix.clear();
                 if (drag == DRAG_WIRE_NEW) wr->color = newWireColor(*wr);
                 doc.syncWireEnds();
                 float l = 0;
@@ -1215,10 +1246,15 @@ void App::canvasInput() {
                 if (pinAt(m, wireTargetPart, wireTargetPin, other.part, other.pin)) {
                     target = doc.part(wireTargetPart)->pinPos(wireTargetPin, view);
                 }
-                if (drag == DRAG_WIRE_NEW && wr->freehand) {
+                if (!wireStroke.empty()) {
                     // Keep raw input separate so repeated previews never smooth the same samples twice.
                     wireStroke.push_back(target);
-                    wr->pts = smoothWirePath(wireStroke, 1.5f * s / c.zoom);
+                    auto curve = smoothWirePath(wireStroke, 1.5f * s / c.zoom);
+                    if (!curve.empty()) {
+                        wr->pts = wirePrefix;
+                        wr->pts.insert(wr->pts.end(), curve.begin(), curve.end());
+                        if (dragWireEnd == 0) std::reverse(wr->pts.begin(), wr->pts.end());
+                    }
                     wireStroke.pop_back();
                     if (dist(wireStroke.back(), w) * c.zoom >= 3*s) {
                         if (wireStroke.size() >= 4096) {
@@ -1336,14 +1372,16 @@ std::vector<MenuItem> App::contextMenu(const Hit& h) {
                 const Vec2 tip = p->pinPos(target.pin, BB);
                 checkpoint();
                 clearSelection();
-                selParts.insert(doc.addPart("test_probe", {}, tip).id);
+                auto& probe = doc.addPart("test_probe", {}, tip);
+                probe.place[BB].rot = cam[BB].turns;
+                selParts.insert(probe.id);
                 changed();
             }));
         }
     }
     if (h.kind == Hit::PART || h.kind == Hit::PIN) {
-        m.push_back(item(tr("menu.part.rotate_cw"), [this]() { rotateSelection(1); }, "R"));
-        m.push_back(item(tr("menu.part.rotate_ccw"), [this]() { rotateSelection(-1); }, "⇧R"));
+        m.push_back(item(tr("menu.part.rotate_cw"), [this]() { rotateSelection(1); }, rotationHint(binds)));
+        m.push_back(item(tr("menu.part.rotate_ccw"), [this]() { rotateSelection(-1); }, rotationHint(binds,true)));
         m.push_back(item(tr("menu.part.flip"), [this]() { flipSelection(); }, "F"));
         m.push_back(MenuItem::sep());
         m.push_back(item(tr("menu.edit.duplicate"), [this]() { duplicate(); }, "Ctrl+D"));
@@ -1415,7 +1453,8 @@ std::vector<MenuItem> App::contextMenu(const Hit& h) {
             returnPathRev = -1;
         }));
         m.push_back(item(tr("ctx.tidy_wire"), [this]() { tidyCommand(); }));
-        m.push_back(item(tr("insp.btn.straighten"), [this, wid]() {
+        const Wire* selected = doc.wire(wid);
+        m.push_back(item(tr(selected && selected->freehand ? "insp.btn.remove_bends" : "insp.btn.straighten"), [this, wid]() {
             checkpoint();
             if (Wire* w = doc.wire(wid)) {
                 if (w->freehand) setWireFreehand(doc, *w, false);
@@ -1562,7 +1601,7 @@ void App::drawPrims(const PartInst& p, int v, const Camera& c, bool forIcon) {
                 }
                 int align = pr.align;
                 if (xf.flip) align = 2 - align;
-                float ang = xf.rot == 1 ? 90.f : xf.rot == 3 ? -90.f : 0.f;
+                float ang = (xf.rot-g.viewTurns()+4)%4 == 2 ? 90.f*g.viewTurns() : 90.f*xf.rot;
                 // Everything printed on a component (breadboard bodies, PCB silkscreen) is monospaced,
          // like marking ink; only the schematic symbols keep the interface face.
          FontFace face = (pr.tag == 2 || v != SCH) ? FONT_MONO : FONT_UI;
@@ -1631,7 +1670,7 @@ void App::drawOledFrame(const ard::OledFrame& f, const Prim& screen, const Xform
             x = x1;
         }
     // text in the app's monospace font, sized to the library's 6×8 character cells
-    float ang = xf.rot == 1 ? 90.f : xf.rot == 3 ? -90.f : 0.f;
+    float ang = (xf.rot-g.viewTurns()+4)%4 == 2 ? 90.f*g.viewTurns() : 90.f*xf.rot;
     for (auto& t : f.text) {
         float px = 8 * t.size * cell * c.zoom;
         if (px < 3.5f || t.x >= f.w || t.y >= f.h) continue;

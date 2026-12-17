@@ -17,7 +17,7 @@ ProtoVirtuo is a free, open-source circuit designer and simulator. Build a circu
 
 ## Download
 
-If the original Windows 1.1.0 download exits before opening a window, download and extract the reissued archive below. You can keep your projects and parts library.
+**Version 1.2.0** lets you drag the rim of a knob and continue a freehand wire from its loose end. After you rotate the view, new parts stay upright on screen. See the [bench guide](docs/BENCH_WORKSPACE.md) (Chinese).
 
 | macOS 11+ (Apple Silicon & Intel) | Windows 10/11 (64-bit) | Linux x86_64 |
 | --- | --- | --- |

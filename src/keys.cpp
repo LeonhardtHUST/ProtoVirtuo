@@ -128,7 +128,7 @@ bool actionUsesShift(Action a) { return a == Action::Rotate || a == Action::Save
 
 int actionFor(const Bindings& b, const Input& in) {
     for (int i = 0; i < kActionCount; i++) {
-        if (i == (int)Action::Rotate && b.chord[i].key == SDLK_SPACE) continue;  // handled as a tap gesture
+        if (i == (int)Action::Rotate && b.chord[i] == KeyChord{SDLK_SPACE}) continue;  // handled as a tap gesture
         if (chordMatches(b.chord[i], in)) return i;
     }
     // Shift-tolerant second pass, for the actions that treat Shift as a variant of
@@ -137,7 +137,7 @@ int actionFor(const Bindings& b, const Input& in) {
     for (int i = 0; i < kActionCount; i++) {
         const KeyChord& c = b.chord[i];
         if (!c.bound() || !actionUsesShift((Action)i)) continue;
-        if (i == (int)Action::Rotate && c.key == SDLK_SPACE) continue;
+        if (i == (int)Action::Rotate && c == KeyChord{SDLK_SPACE}) continue;
         if (c.ctrl != in.cmd() || c.alt != ((in.mods & SDL_KMOD_ALT) != 0)) continue;
         if (in.key(c.key)) return i;
     }

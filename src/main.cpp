@@ -1494,6 +1494,37 @@ void schematicLabelTests(int& failures) {
           "schematic SVG export also contains each model once and keeps passive values", failures);
 }
 
+static void placementWorkflowTests(int& failures) {
+    App app;
+    app.scratchSession = true;
+    app.doc.multiView = true;
+    app.binds = defaultBindings();
+    app.ui.g = &app.g;
+    app.ui.in = &app.in;
+    app.ui.s = 1;
+    for (int view : {BB, SCH, PCB}) {
+        app.view = view;
+        for (int turn=0; turn<4; ++turn) {
+            app.cam[view].turns = turn;
+            Vec2 target{2500, 1500};
+            app.addPart({"resistor", {}, {}, {}}, target);
+            const auto& part = app.doc.parts.back();
+            auto screenDir = quarterTurn(part.place[view].dir({1,0}), turn);
+            check(screenDir == Vec2(1,0) && dist(part.worldBounds(view).center(),target) <= app.gridSize(view),
+                  "new part follows the screen axes and stays at the drop point", failures);
+            app.in.keys = {SDLK_SPACE};
+            app.spaceDown = true;
+            app.handleShortcuts();
+            app.in.endFrame();
+            app.spaceDown = false;
+            app.handleShortcuts();
+            check(part.place[view].rot == (turn+1)%4, "Space rotates on release in every view", failures);
+            app.in.endFrame();
+        }
+        app.cam[view].turns = 0;
+    }
+}
+
 void schematicWorkflowTests(int& failures) {
     printf("Schematic keyboard workflow\n");
     App app;
@@ -2181,6 +2212,7 @@ int selftest() {
     tooltipTests(failures);
     simulationMenuTests(failures);
     schematicLabelTests(failures);
+    placementWorkflowTests(failures);
     schematicWorkflowTests(failures);
     configTests(failures);
     fontSizeTests(failures);
