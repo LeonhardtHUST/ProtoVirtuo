@@ -45,25 +45,47 @@ cmake -S . -B build -DCMAKE_PREFIX_PATH="C:\path\to\SDL3-3.x;C:\path\to\SDL3_ttf
 cmake --build build --config Release
 ```
 
+To check the embedded breadboards before distributing the Windows build, run
+the following commands from the project root with `BUILD_TESTING=ON`.
+
+```bat
+ctest --test-dir build -C Release --no-tests=error --output-on-failure -R "^pv_builtin_templates$"
+build\Release\ProtoVirtuo.exe --selftest
+```
+
+The original 1.1.0 Windows download can exit before opening a window with
+`EMBEDDED_TEMPLATE_SET`. Use the reissued archive or rebuild with the corrected
+`cmake/embed_parts.cmake`.
+The manifest is embedded in the executable. Replacing files in the user
+library cannot repair it.
+
 Git ignores `build/`. You can delete `build/` to start a clean build.
 
 ### Releases
 
-GitHub Actions (`.github/workflows/build.yml`) builds the project on every
-push. Pushing a `v*` tag also publishes downloads for macOS, Windows and
-Linux. Update `.github/release-notes.md` before tagging. The workflow uses
-that file for the GitHub release notes.
+The [Build workflow](../.github/workflows/build.yml) tests the desktop apps
+and compiles the Android library. Build iOS locally with Xcode using the
+instructions below. The macOS job builds just the universal app with Ninja
+and three parallel jobs, verifies arm64 and x86_64, and runs the app self-test.
+
+Update [.github/release-notes.md](../.github/release-notes.md) before pushing
+a `v*` tag. The `main` push and the tag push can arrive in either order.
+They share a queue for that commit. The second run looks for a successful
+push of the same commit in this repository and reuses its three desktop
+archives. It rebuilds if an archive is missing or expired. The tag run
+publishes the release. The separate Pages workflow still deploys from `main`.
 
 ```sh
-git tag -a v0.3.0 -m "ProtoVirtuo 0.3.0"
-git push origin v0.3.0
+git tag -a vX.Y.Z -m "ProtoVirtuo X.Y.Z"
+git push --atomic origin main refs/tags/vX.Y.Z
 ```
 
 The workflow attaches all three archives to the GitHub release. To publish
 without pushing a tag, open **Actions ▸ Build ▸ Run workflow** and enter the
 tag name in the `release` field. This builds all three platforms and publishes
-a release for the selected commit. Leave the field blank to keep the archives
-as workflow artifacts without publishing a release.
+a release for the selected commit. To build without publishing, select a
+branch and leave the field blank.
+Selecting a `v*` tag triggers publication even when the field is blank.
 
 ### Vendoring SDL (any platform)
 ```sh

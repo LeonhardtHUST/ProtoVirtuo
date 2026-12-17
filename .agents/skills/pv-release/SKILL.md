@@ -21,4 +21,4 @@ description: 清点 ProtoVirtuo 上次发布以来的差异，准备版本、审
 
 确认目标远端、标签、SHA 和版本。检查同名标签、Release 和在途运行，选择一种触发方式。结果未知先回读，避免重复触发或覆盖已有发布。
 
-跟踪对应 SHA 的桌面、移动构建及发布任务至终态。核对远端标签解析出的提交、标题、正文和附件。当前桌面附件应为 ProtoVirtuo-macOS.zip、ProtoVirtuo-Windows-x64.zip、ProtoVirtuo-Linux-x86_64.tar.gz。回下载到私有临时目录，逐包检查内容并记录 SHA-256，与可得的同次构建摘要比对。按实际平台报告启动或安装验证，单列失败任务、缺失资产和未测平台。
+跟踪对应 SHA 的桌面、Android 构建及发布任务至终态。iOS 仅在本地按需构建。若标签复用了同一提交的构建产物，回读来源运行的 SHA、结论和三份附件。核对远端标签解析出的提交、标题、正文和附件。当前桌面附件应为 ProtoVirtuo-macOS.zip、ProtoVirtuo-Windows-x64.zip、ProtoVirtuo-Linux-x86_64.tar.gz。回下载到私有临时目录，逐包检查内容并记录 SHA-256，与可得的同次构建摘要比对。按实际平台报告启动或安装验证，单列失败任务、缺失资产和未测平台。

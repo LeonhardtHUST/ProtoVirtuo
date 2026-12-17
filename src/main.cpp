@@ -38,6 +38,7 @@
 #include "mcp.h"
 #include "ngspice_backend.h"
 #include "partmodels.h"
+#include "resources/builtin_templates.h"
 #include "resources/resource_validation.h"
 #include "settings.h"
 #include "toml.h"
@@ -2025,6 +2026,13 @@ int selftest() {
     i18n::initEmbedded();
     i18n::setLang("en");
     printf("ProtoVirtuo %s self-test\n", kAppVersion);
+    // --selftest exits before App::init. Exercise its compiled-in template
+    // loader here too, using the exact bytes linked into the shipped binary.
+    pv::ResourceIssues templateIssues;
+    check(pv::loadBuiltinTemplates(templateIssues).has_value(), "load embedded breadboard templates", failures);
+    const auto templateReport = templateIssues.report();
+    for (const auto& issue : templateReport.issues)
+        printf("  %s %s\n", issue.code.c_str(), issue.jsonPointer.c_str());
     printf("Part library: %zu entries\n", partLibrary().size());
     for (auto& e : partLibrary()) {
         PartDefPtr d = getPartDef(e.type, e.props);

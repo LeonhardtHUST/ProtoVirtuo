@@ -9,16 +9,17 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: "Tag to publish from this build (e.g. v0.2.2). Leave empty to only build."
+        description: "Tag to publish from this build (e.g. v0.2.2). Leave empty on a branch to only build."
         required: false
 
 permissions:
   contents: read
 
-# a new push to the same branch/tag makes the older run obsolete
+# A main push and a v* tag may arrive in either order. Serialize that SHA
+# through publication, so the second run can reuse a complete, tested set.
 concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: true
+  group: build-${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name != 'main') }}
 
 env:
   # Latest stable SDL3 tag. release-3.4.x tip (3.4.23-dev) briefly used an
@@ -28,7 +29,45 @@ env:
   SDL_TTF_BRANCH: release-3.2.2
 
 jobs:
+  plan:
+    if: github.event.deleted != true
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      source: ${{ steps.previous.outputs.result }}
+    steps:
+      - name: Find a successful push with all three archives for this commit
+        id: previous
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        uses: actions/github-script@v8
+        with:
+          result-encoding: string
+          retries: 3
+          script: |
+            const { data } = await github.rest.actions.listWorkflowRuns({
+              ...context.repo, workflow_id: 'build.yml', event: 'push',
+              head_sha: context.sha, status: 'success'
+            });
+            for (const run of data.workflow_runs) {
+              if (run.id === context.runId || run.head_sha !== context.sha ||
+                  run.event !== 'push' || run.conclusion !== 'success' ||
+                  run.head_repository?.id !== context.payload.repository.id ||
+                  !(run.head_branch === 'main' || run.head_branch?.startsWith('v'))) continue;
+              const { data: { artifacts } } = await github.rest.actions.listWorkflowRunArtifacts({
+                ...context.repo, run_id: run.id
+              });
+              const live = artifacts.filter(a => !a.expired).map(a => a.name);
+              if (['macOS', 'Windows', 'Linux'].every(name => live.includes(name))) {
+                core.info(`Reusing tested archives from ${run.html_url}`);
+                return String(run.id);
+              }
+            }
+            return '';
+
   build:
+    needs: plan
+    if: needs.plan.outputs.source == ''
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     strategy:
@@ -65,20 +104,34 @@ jobs:
       - name: Configure (macOS, universal arm64 + x86_64)
         if: runner.os == 'macOS'
         run: >
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DDE_VENDOR_SDL=ON
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDE_VENDOR_SDL=ON
+          -DBUILD_TESTING=OFF
           -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
 
       - name: Configure (Windows, static runtime)
         if: runner.os == 'Windows'
         run: >
-          cmake -S . -B build -DDE_VENDOR_SDL=ON -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+          cmake -S . -B build -DDE_VENDOR_SDL=ON -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DBUILD_TESTING=ON
 
       - name: Configure (Linux)
         if: runner.os == 'Linux'
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDE_VENDOR_SDL=ON
 
+      # Universal Clang builds compile each translation unit for both CPUs.
+      # Bound parallelism and avoid compiling standalone tests we never run.
+      - name: Build universal app
+        if: runner.os == 'macOS'
+        run: |
+          cmake --build build --config Release --target ProtoVirtuo --parallel 3
+          lipo build/ProtoVirtuo.app/Contents/MacOS/ProtoVirtuo -verify_arch arm64 x86_64
+
       - name: Build
+        if: runner.os != 'macOS'
         run: cmake --build build --config Release --parallel
+
+      - name: Verify embedded templates (Windows)
+        if: runner.os == 'Windows'
+        run: ctest --test-dir build -C Release --no-tests=error --output-on-failure -R '^pv_builtin_templates$'
 
       - name: Locate the binary
         id: bin
@@ -229,19 +282,11 @@ jobs:
           path: dist/${{ matrix.asset }}
           if-no-files-found: error
 
-  mobile:
-    # Compile checks so a change can't break the phone builds unnoticed. The apps
-    # themselves are built and signed locally (docs/BUILDING.md).
-    name: ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: iOS
-            os: macos-15
-          - name: Android
-            os: ubuntu-22.04
+  android:
+    needs: plan
+    if: needs.plan.outputs.source == ''
+    name: Android
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v5
 
@@ -251,15 +296,7 @@ jobs:
           git clone --depth 1 -b "$SDL_BRANCH" https://github.com/libsdl-org/SDL.git external/SDL
           git clone --depth 1 --recursive -b "$SDL_TTF_BRANCH" https://github.com/libsdl-org/SDL_ttf.git external/SDL_ttf
 
-      - name: Build for the iOS simulator
-        if: matrix.name == 'iOS'
-        run: |
-          cmake -S . -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 -DDE_VENDOR_SDL=ON
-          xcodebuild -project build-ios/ProtoVirtuo.xcodeproj -target ProtoVirtuo \
-            -configuration Release -sdk iphonesimulator -arch arm64 CODE_SIGNING_ALLOWED=NO build -quiet
-
       - name: Build the Android library (arm64-v8a)
-        if: matrix.name == 'Android'
         run: |
           cmake -S . -B build-android -G Ninja -DCMAKE_BUILD_TYPE=Release -DDE_VENDOR_SDL=ON \
             -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake" \
@@ -269,15 +306,22 @@ jobs:
 
   release:
     name: Publish release
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release != '')
-    needs: [build, mobile]
+    needs: [plan, build, android]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' &&
+      (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release != '')) &&
+      (needs.plan.outputs.source != '' || (needs.build.result == 'success' && needs.android.result == 'success'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with:
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.plan.outputs.source || github.run_id }}
+          pattern: '{macOS,Windows,Linux}'
           path: dist
           merge-multiple: true
       - name: Create GitHub release
@@ -288,11 +332,10 @@ jobs:
           # a tag push already has its tag; a manual run creates it here
           extra=""
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then extra="--target $GITHUB_SHA"; fi
-          # Dist also receives the headless-GUI evidence artifact; only regular
-          # files are release assets.
-          assets=()
-          for f in dist/*; do [ -f "$f" ] && assets+=("$f"); done
-          if [ ${#assets[@]} -eq 0 ]; then echo "no release assets found" >&2; exit 1; fi
+          assets=(dist/ProtoVirtuo-macOS.zip dist/ProtoVirtuo-Windows-x64.zip dist/ProtoVirtuo-Linux-x86_64.tar.gz)
+          for f in "${assets[@]}"; do
+            test -s "$f" || { echo "Missing release asset: $f" >&2; exit 1; }
+          done
           gh release create "$TAG" "${assets[@]}" $extra \
             --title "ProtoVirtuo ${TAG#v}" \
             --notes-file .github/release-notes.md

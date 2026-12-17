@@ -16,6 +16,8 @@ ProtoVirtuo 是一款免费的电路设计与仿真工具。你可以在桌面�
 
 ## 下载
 
+若之前下载的 Windows 版 1.1.0 双击后没有窗口，请重新下载下方的修复包并解压。原有工程和元件库可以继续使用。
+
 [macOS](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/ProtoVirtuo-macOS.zip) / [Windows x64](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/ProtoVirtuo-Windows-x64.zip) / [Linux x86_64](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/ProtoVirtuo-Linux-x86_64.tar.gz)
 
 各版本的下载链接和校验信息见 [Releases](https://github.com/LeonhardtHUST/ProtoVirtuo/releases)。

@@ -17,7 +17,7 @@ macOS-15 CI、Windows 复制 SDL 运行时 DLL。
 | `measure` 时序测量（示波器式） | `6dd6f19` | `src/probe.*`、MCP `measure` |
 | `list_parts` 同义词/词边界/描述检索 | `8bc5c0c` | `src/mcp.cpp` |
 | 无人机芯片数据 + LGA 封装 | `345ca49`（仅数据与几何） | `parts/drone_chips.txt`、`src/packages.*` |
-| iOS/Android 编译检查 | `f94602f`（仅 CI） | `.github/workflows/build.yml` |
+| Android 编译检查 | `f94602f` | [Build](../.github/workflows/build.yml) 保留 Android，iOS 改为[本地构建](BUILDING.md#ios--ipados) |
 | `look`：视图 PNG 图像通道 | `6dc6582` | `src/canvas.cpp`、`src/mcp.*`、`src/agent.cpp` |
 | 活规格 specs（主体） | `6dd6f19`、`e768690` | `src/doc.*`、`src/probe.*`、`src/panels_ai.cpp`、MCP `add_spec`/`remove_spec`/`check_specs` |
 

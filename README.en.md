@@ -17,6 +17,8 @@ ProtoVirtuo is a free, open-source circuit designer and simulator. Build a circu
 
 ## Download
 
+If the original Windows 1.1.0 download exits before opening a window, download and extract the reissued archive below. You can keep your projects and parts library.
+
 | macOS 11+ (Apple Silicon & Intel) | Windows 10/11 (64-bit) | Linux x86_64 |
 | --- | --- | --- |
 | [ProtoVirtuo-macOS.zip](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/ProtoVirtuo-macOS.zip) | [ProtoVirtuo-Windows-x64.zip](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/ProtoVirtuo-Windows-x64.zip) | [ProtoVirtuo-Linux-x86_64.tar.gz](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/ProtoVirtuo-Linux-x86_64.tar.gz) |
