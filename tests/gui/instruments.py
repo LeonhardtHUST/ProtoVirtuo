@@ -22,6 +22,14 @@ def fixture(binary, root, path, model):
             assert not result["isError"], result
 
         tool("open_design", path=str(path))
+        if model == "overlap":
+            # One resistor pin is hidden by VT1, the other is exposed.
+            for kind, x, y in [("resistor", 600, 500), ("vep_terminal", 500, 700),
+                               ("vep_twoport", 1300, 700), ("resistor", 2100, 500),
+                               ("multimeter", 2650, 1400)]:
+                tool("add_part", type=kind, x=x, y=y)
+            tool("save_design", path=str(path))
+            return
         tool("add_part", type=model, x=1500, y=1900)
         tool("save_design", path=str(path))
     doc = json.loads(path.read_text(encoding="utf8"))
@@ -30,9 +38,53 @@ def fixture(binary, root, path, model):
     assert part["label"] == expected, (model, part["label"])
 
 
+def exercise_overlap(s):
+    # Same fitted half+ board as freehand.py. All drags start on a hole.
+    def xy(x, y):
+        scale = 950 * .92 / 3600
+        return round(475 + (x - 1450) * scale), round(394 + (y - 850) * scale)
+
+    def save():
+        before = s.document.stat().st_mtime_ns
+        s.key("ctrl+s", delay=300)
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            if s.document.stat().st_mtime_ns > before:
+                return json.loads(s.document.read_text(encoding="utf8"))
+            time.sleep(.05)
+        raise gui.ScenarioFailure("overlap fixture did not save")
+
+    for label, x in [("VT1", 500), ("VT1", 600), ("VY1", 1500), ("R2", 2300)]:
+        s.drag(xy(x, 500), xy(x, 800), steps=15)
+        doc = save()
+        assert not doc["wires"], (label, doc["wires"])
+        positions = {p["label"]: p["placement"]["breadboard"]["at"] for p in doc["parts"]}
+        assert positions[label][1] == (800 if label == "R2" else 1000), positions
+        assert positions["BB1"] == [0, 300] and positions["R1"] == [600, 500], positions
+        s.key("ctrl+z", delay=350)
+        s.key("Escape")
+
+    # Only the visible VEP socket and bare hole may receive the wire.
+    s.drag(xy(500, 700), xy(200, 700), steps=15)
+    doc = save()
+    wire, = doc["wires"]
+    assert wire["from"]["pin"] == "plus" and wire["to"]["pin"] == "f3", wire
+    s.key("Escape")
+    s.drag(xy(1300, 700), xy(1500, 500), steps=15)
+    wire = save()["wires"][-1]
+    assert wire["from"]["pin"] == "plus1" and wire["to"] is None, wire
+    # The space between the meter leads is transparent, even inside its bounds.
+    s.key("Escape")
+    s.drag(xy(2700, 1200), xy(2400, 1200), steps=15)
+    wire = save()["wires"][-1]
+    assert wire["from"]["pin"] == "c28" and wire["to"]["pin"] == "c25", wire
+
+
 def exercise(s, root, model):
     s.key("0")
     s.capture(root / "board.png")
+    if model == "overlap":
+        return exercise_overlap(s)
     # This pixel on the scope screen covers BB1.f16. A click-through
     # would select the board and leave the panel closed.
     s._xdotool("mousemove", "--window", s.window_id, "486", "356")
@@ -72,7 +124,12 @@ def exercise(s, root, model):
         # The center crop excludes adjacent legends, status lights and LCD.
         r = 40 if model == "sdg1032x" else 22
         region = f"{2*r}x{r}+{x-r}+{y-r}"
+        # The TBS face changes colour on hover. Wait for that frame before
+        # comparing rotation, even if mouse motion and a redraw span two frames.
+        cold = pixels(region) if model == "tbs1052b" else None
         s._xdotool("mousemove", "--window", s.window_id, str(x), str(y))
+        if cold is not None:
+            wait_pixels(region, cold, False, "no visible knob hover")
         time.sleep(.25)
         initial = pixels(region)
         s._xdotool("click", "4")
@@ -229,6 +286,6 @@ def main(binary, model):
 
 
 if __name__ == "__main__":
-    for model in sys.argv[2:] or ["utp1306", "sdg1032x", "sds824xhd", "tbs1052b"]:
+    for model in sys.argv[2:] or ["overlap", "utp1306", "sdg1032x", "sds824xhd", "tbs1052b"]:
         print(model, flush=True)
         main(Path(sys.argv[1]).resolve(), model)

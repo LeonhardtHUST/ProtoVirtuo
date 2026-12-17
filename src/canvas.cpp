@@ -73,32 +73,105 @@ static float pinRadius(const PartInst& p, int pin, int v) {
     return 35;
 }
 
+static bool isSubstrate(const PartInst& p) {
+    return p.def && (p.def->isBoard || p.def->isBreadboard);
+}
+
+// Only the painted body hides pins. A bounding box alone would block e.g.
+// the open space between meter leads and the holes in imported artwork.
+static bool coversBreadboardPoint(const PartInst& p, Vec2 world) {
+    if (!p.worldBounds(BB).contains(world)) return false;
+    const Vec2 q = p.place[BB].inverse(world);
+    for (const auto& g : p.def->gfx[BB]) {
+        const bool fill = (g.fill & 255) != 0;
+        const float half = (g.stroke & 255) ? g.w / 2 : 0;
+        if (!fill && half <= 0) continue;
+        switch (g.kind) {
+            case Prim::RECT: {
+                const Rect b = Rect::fromPoints(g.a, g.b);
+                const float r = std::min({g.r, b.w/2, b.h/2});
+                const Vec2 d = q - b.center();
+                const float x = std::abs(d.x) - b.w/2 + r, y = std::abs(d.y) - b.h/2 + r;
+                // Signed distance to the rounded rectangle, including its border.
+                const float edge = len({std::max(x, 0.f), std::max(y, 0.f)}) + std::min(std::max(x,y), 0.f) - r;
+                if (edge <= half && (fill || edge >= -half)) return true;
+                break;
+            }
+            case Prim::CIRCLE: {
+                const float edge = dist(q, g.a) - g.r;
+                if (edge <= half && (fill || edge >= -half)) return true;
+                break;
+            }
+            case Prim::LINE:
+                if (distPointSeg(q, g.a, g.b) <= half) return true;
+                break;
+            case Prim::POLY: {
+                bool inside = false;
+                for (size_t i = 0; i < g.pts.size(); ++i) {
+                    const Vec2 a = g.pts[i], b = g.pts[(i + 1) % g.pts.size()];
+                    if ((fill || i + 1 < g.pts.size()) && distPointSeg(q, a, b) <= half) return true;
+                    if ((a.y > q.y) != (b.y > q.y) && q.x < a.x + (q.y-a.y)*(b.x-a.x)/(b.y-a.y))
+                        inside = !inside;
+                }
+                if (fill && inside) return true;
+                break;
+            }
+            case Prim::MESH:
+                for (size_t i = 2; fill && i < g.pts.size(); i += 3) {
+                    const Vec2 a = g.pts[i-2], b = g.pts[i-1], c = g.pts[i];
+                    const float u = cross(b-a,q-a), v = cross(c-b,q-b), w = cross(a-c,q-c);
+                    if (((u >= 0 && v >= 0 && w >= 0) || (u <= 0 && v <= 0 && w <= 0)) &&
+                        cross(b-a,c-a) != 0) return true;
+                }
+                break;
+            case Prim::ARC:
+            case Prim::TEXT:
+                break; // legends and dial markings do not form a body
+        }
+    }
+    return false;
+}
+
 bool App::pinAt(Vec2 s, int& part, int& pin, int exPart, int exPin, float magnetPx) {
     Vec2 w = toWorld(s);
     float minPx = (in.touch ? 14.f : 7.f) * ui.s;
     float best = 1e30f, nearest = magnetPx * ui.s / cam[view].zoom;
     int nearPart = -1, nearPin = -1;
-    // A bench enclosure covers the board even when none of its jacks are nearby.
-    const bool covered = view == BB && std::any_of(doc.parts.begin(), doc.parts.end(), [&](const PartInst& p) {
-        return p.benchInstrument() && partShown(p, view) && p.worldBounds(view).contains(w);
-    });
+    // Match drawCanvas: parts are in front of every breadboard, regardless
+    // of insertion order. Test a part's own pins before it hides lower layers.
+    std::vector<const PartInst*> foreground;
     part = pin = -1;
-    for (int i = (int)doc.parts.size() - 1; i >= 0; i--) {
-        const PartInst& p = doc.parts[(size_t)i];
-        if (!partShown(p, view) || (covered && p.def->isBreadboard)) continue;
-        Rect b = p.worldBounds(view);
-        float pad = 80 + std::max(minPx / cam[view].zoom, nearest);
-        if (!Rect(b.x - pad, b.y - pad, b.w + 2 * pad, b.h + 2 * pad).contains(w)) continue;
-        for (size_t k = 0; k < p.def->pins.size(); k++) {
-            if (p.id == exPart && (int)k == exPin) continue;
-            float r = std::max(pinRadius(p, (int)k, view), minPx / cam[view].zoom);
-            float d = dist(p.pinPos((int)k, view), w);
-            // Parts in front win over breadboard holes underneath.
-            float score = d + (p.def->isBreadboard ? 1000.f : 0.f);
-            if (d <= r && score < best) { best = score; part = p.id; pin = (int)k; }
-            if (d < nearest) { nearest = d; nearPart = p.id; nearPin = (int)k; }
+    auto scan = [&](bool boards) {
+        for (auto it = doc.parts.rbegin(); it != doc.parts.rend(); ++it) {
+            const PartInst& p = *it;
+            if (!partShown(p, view)) continue;
+            if (view == BB && isSubstrate(p) != boards) continue;
+            // A moving probe must still find the contact under its own tip.
+            if (view == BB && drag == DRAG_MOVE && p.id == exPart) continue;
+            float pad = 80 + std::max(minPx / cam[view].zoom, nearest);
+            if (!p.worldBounds(view).inset(-pad).contains(w)) continue;
+            for (size_t k = 0; k < p.def->pins.size(); k++) {
+                if (p.id == exPart && (int)k == exPin) continue;
+                float r = std::max(pinRadius(p, (int)k, view), minPx / cam[view].zoom);
+                Vec2 center = p.pinPos((int)k, view);
+                float d = dist(center, w);
+                if (d > r && d >= nearest) continue;
+                // A magnet or a touch radius can reach behind the edge of a part.
+                if (std::any_of(foreground.begin(), foreground.end(), [&](const PartInst* above) {
+                    return coversBreadboardPoint(*above, center);
+                })) continue;
+                float score = d + (p.def->isBreadboard ? 1000.f : 0.f);
+                if (d <= r && score < best) { best = score; part = p.id; pin = (int)k; }
+                if (d < nearest) { nearest = d; nearPart = p.id; nearPin = (int)k; }
+            }
+            if (view == BB) {
+                if (boards ? p.worldBounds(BB).contains(w) : coversBreadboardPoint(p, w)) return true;
+                foreground.push_back(&p);
+            }
         }
-    }
+        return false;
+    };
+    if (!scan(false) && view == BB) scan(true);
     if (part < 0) { part = nearPart; pin = nearPin; }
     return part >= 0;
 }
@@ -243,7 +316,7 @@ void App::collectHits(Vec2 s, std::vector<HitCand>& out) {
         }
     }
 
-    // 4 — pins (pinAt is left exactly as it was: snapping must not get pickier)
+    // 4 — visible pins, using the same occlusion rules as wire snapping
     int part = -1, pin = -1;
     if (pinAt(s, part, pin, -1, -1)) {
         const PartInst* p = doc.part(part);
@@ -274,7 +347,9 @@ void App::collectHits(Vec2 s, std::vector<HitCand>& out) {
         }
     }
 
-    // 5 — part bodies, front-most first so equal distances keep the drawn order
+    // 5 — prefer the first painted body under the pointer. Keep the usual
+    // bounding-box target for sparse artwork when there is no body behind it.
+    int frontBody = -1, fallback = -1;
     for (int i = (int)doc.parts.size() - 1; i >= 0; i--) {
         const PartInst& p = doc.parts[(size_t)i];
         if (!partShown(p, view)) continue;
@@ -282,13 +357,19 @@ void App::collectHits(Vec2 s, std::vector<HitCand>& out) {
         Hit h;
         h.kind = Hit::PART;
         h.part = p.id;
-        // A raised handle covers the rows below it. Leave the ends available for wiring.
-        if (p.type == "test_probe" && p.def->pins.size() == 2 &&
-            dist(w, p.pinPos(0, view)) > 95 && dist(w, p.pinPos(1, view)) > 95) {
-            push(h, 4, 0.f, levelRank[p.id]);
+        if (view == BB && !isSubstrate(p)) {
+            if (frontBody < 0 && coversBreadboardPoint(p, w)) frontBody = p.id;
+            if (fallback < 0) fallback = p.id;
             continue;
         }
         push(h, 5, 0.f, levelRank.count(p.id) ? levelRank[p.id] : 0);
+    }
+
+    if (frontBody >= 0 || fallback >= 0) {
+        Hit h;
+        h.kind = Hit::PART;
+        h.part = frontBody >= 0 ? frontBody : fallback;
+        push(h, 5, 0.f, levelRank.at(h.part));
     }
 
     // 6, 7 — annotations and notes (markup under the parts, and under their clicks
@@ -1098,8 +1179,8 @@ void App::canvasInput() {
     // press
     if (in.pressed && overCanvas && !ui.editingText() && !ui.blocking() && !in.pinching) {
         canvasOwnsPointer = true;
-        pressWorld = toWorld(m);
-        pressHit = hitTest(m);
+        pressWorld = toWorld(in.pressPos);
+        pressHit = hitTest(in.pressPos);
         // Nets panel: while pins are being collected, a click on a pin adds it to (or
         // removes it from) the net under construction instead of starting a drag.
         if (!readOnly && netPickMode && pressHit.kind == Hit::PIN) {
@@ -1864,7 +1945,6 @@ void App::drawCanvas(int v, const Camera& c, Rect vp, bool exporting) {
     // Board and backboard bodies are drawn first, then the notes and the markup, and
     // only then every other part: markup is meant to frame a circuit, so it has to sit
     // on top of the board it frames, while pins and silkscreen stay above the markup.
-    auto isSubstrate = [](const PartInst& p) { return p.def && (p.def->isBoard || p.def->isBreadboard); };
     for (auto& p : doc.parts) {
         if (!p.inView(v) || !isSubstrate(p) || !visible(p.worldBounds(v))) continue;
         if (!exporting && !partShown(p, v)) continue;

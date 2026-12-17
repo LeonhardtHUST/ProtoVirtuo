@@ -17,7 +17,7 @@ ProtoVirtuo is a free, open-source circuit designer and simulator. Build a circu
 
 ## Download
 
-**Version 1.3.0** lets MCP clients check instrument limits and request a single trace or just the analysis results. The TBS1052B also gains three knob shortcuts. See the [MCP guide](docs/MCP.md#instruments-and-physical-wiring).
+**Version 1.3.1** fixes accidental wires from hidden breadboard holes when you drag a component. Its pins and any exposed holes remain available for wiring. See the [bench guide](docs/BENCH_WORKSPACE.md) (Chinese).
 
 | macOS 11+ (Apple Silicon & Intel) | Windows 10/11 (64-bit) | Linux x86_64 |
 | --- | --- | --- |

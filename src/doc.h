@@ -21,7 +21,7 @@ pv::ResourceValidationOptions documentResourceOptions();
 // accepted on save; only the default changes.
 constexpr const char* kFileExt = ".pvt";
 constexpr const char* kLegacyFileExt = ".dez";
-constexpr const char* kAppVersion = "1.3.0";
+constexpr const char* kAppVersion = "1.3.1";
 
 // A user-given name on one pin. Pins that carry the same name are one net even
 // without a wire between them — a schematic-style net label. Names are matched

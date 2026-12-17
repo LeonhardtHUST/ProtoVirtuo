@@ -16,7 +16,7 @@ ProtoVirtuo 是一款免费的电路设计与仿真工具。你可以在桌面�
 
 ## 下载
 
-**1.3.0** 让 AI 通过 MCP 查询仪器的参数范围，按需读取单通道波形或分析结果。TBS1052B 也新增了三个旋钮按压快捷操作。详见[仪器能力与调用成本](docs/MCP_INSTRUMENT_AUDIT.md)和[示波器指南](docs/TBS1052B.md)。
+**1.3.1** 修复了拖动元件时误从下方的面包板孔引线的问题。元件自身的引脚和露出的板孔仍可接线。详见[实验台操作指南](docs/BENCH_WORKSPACE.md)。
 
 [macOS](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/ProtoVirtuo-macOS.zip) / [Windows x64](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/ProtoVirtuo-Windows-x64.zip) / [Linux x86_64](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/ProtoVirtuo-Linux-x86_64.tar.gz)
 
