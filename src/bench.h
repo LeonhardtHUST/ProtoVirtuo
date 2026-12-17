@@ -23,6 +23,7 @@ struct Channel {
     bool burst = false;
     int index;
     double rise, fall, delay, stdev, modFreq, depth, fmDev, pmDev, hop, pwmDev;
+    double minDuty=.001, maxEdge, maxPwmDev;
     double burstCycles, burstPeriod, burstDelay, burstPhase;
     double maxHz() const {
         if (sweeping) return sweepStop;
@@ -107,22 +108,23 @@ struct Channel {
         // duty limits (1, 10, 20 and 30 MHz), not a measured edge model.
         if (wave == "Square") {
             const double fastest = maxHz();
-            double minimum = fastest <= 10e6 ? std::max(.001,3.26e-8*fastest)
+            minDuty = fastest <= 10e6 ? std::max(.001,3.26e-8*fastest)
                                         : .326 + .084*std::min(1.,(fastest-10e6)/10e6);
-            duty = std::clamp(duty,minimum,1-minimum);
+            duty = std::clamp(duty,minDuty,1-minDuty);
         }
         // EN01I pp. 7-8. Edges are specified at 10% and 90%. Bound the
         // full linear ramps so neither overlaps the opposite edge.
         if (wave=="Pulse") {
-            const double minimum = std::max(1e-5,32.6e-9*hz);
-            duty = std::clamp(setting(p,"duty"+suffix,20,.001,99.999)/100,minimum,1-minimum);
+            minDuty = std::max(1e-5,32.6e-9*hz);
+            duty = std::clamp(setting(p,"duty"+suffix,20,.001,99.999)/100,minDuty,1-minDuty);
         }
-        double edgeMax = std::min(22.4,.8*std::min(duty,1-duty)/hz);
-        rise = setting(p,"rise"+suffix,16.8e-9,16.8e-9,std::max(16.8e-9,edgeMax));
-        fall = setting(p,"fall"+suffix,16.8e-9,16.8e-9,std::max(16.8e-9,edgeMax));
+        maxEdge = std::clamp(.8*std::min(duty,1-duty)/hz,16.8e-9,22.4);
+        rise = setting(p,"rise"+suffix,16.8e-9,16.8e-9,maxEdge);
+        fall = setting(p,"fall"+suffix,16.8e-9,16.8e-9,maxEdge);
         delay = setting(p,"delay"+suffix,0,0,1/hz);
         const double minWidth = std::max(32.6e-9,(rise+fall)/1.6);
-        pwmDev = setting(p,"pwmDev"+suffix,190e-6,0,std::max(0.,std::min(duty,1-duty)/hz-minWidth));
+        maxPwmDev = std::max(0.,std::min(duty,1-duty)/hz-minWidth);
+        pwmDev = setting(p,"pwmDev"+suffix,190e-6,0,maxPwmDev);
         enabled = (!p.count("mains") || p.at("mains")!="Off") && get("enable") == "On" &&
                   (wave=="DC" || wave=="Noise" || wave=="Pulse" || wave == "Sine" || wave == "Square" || wave == "Triangle" ||
                                              (wave == "Arb" && !invalidArb));

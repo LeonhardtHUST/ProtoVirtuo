@@ -45,6 +45,7 @@
 #include "live.h"
 #include "mcp.h"
 #include "mcp/bench_tools.h"
+#include "mcp/instrument_settings.h"
 #include "mcp/vep_tools.h"
 #include "bench_compat.h"
 #include "wire_path.h"
@@ -151,7 +152,47 @@ bool isInt(const Json& value) {
            n <= std::numeric_limits<int>::max() && std::trunc(n) == n;
 }
 
-void validateSerial(const Json& args, const std::string& op, int channels) {
+bool instrumentType(const std::string& type) {
+    return type=="tbs1052b" || type=="sds824xhd" || type=="sdg1032x" || type=="utp1306" ||
+           type=="multimeter" || type=="test_probe";
+}
+
+void validateInstrument(const std::string& type, const Props& current, const Props& patch) {
+    if (patch.empty() || !instrumentType(type)) return;
+    auto candidate=mergedProps(type,current);
+    for (const auto& kv:patch) candidate[kv.first]=kv.second;
+    const auto fields=pv::mcp::instrumentSettings(type,candidate);
+    for (const auto& kv:patch) {
+        auto it=fields.find(kv.first);
+        std::string path="/arguments/properties/";
+        for (char c:kv.first) {
+            if (c=='~') path+="~0";
+            else if (c=='/') path+="~1";
+            else path+=c;
+        }
+        if (it==fields.end()) failIssue("INVALID_ARGUMENTS",path,"Unknown "+type+" setting. Check get_part_info or bench_status detail=controls.");
+        if (!it->second.accepts(kv.second))
+            failIssue("INVALID_ARGUMENTS",path,"Invalid "+type+" setting. Expected "+it->second.describe().dump());
+    }
+    if (type=="sds824xhd" && candidate.at("triggerType")=="Serial" &&
+        (patch.count("triggerType") || patch.count("serialProtocol") || patch.count("trigger") ||
+         patch.count("serialSecond") || patch.count("serialCS"))) {
+        const auto& bus=candidate.at("serialProtocol");
+        const auto& source=candidate.at("trigger");
+        const auto& second=candidate.at("serialSecond");
+        if (!fields.at("serialCondition").accepts(candidate.at("serialCondition")))
+            failIssue("INVALID_ARGUMENTS","/arguments/properties/serialCondition",
+                      "Choose a condition for "+bus+": "+fields.at("serialCondition").describe().dump());
+        if (source=="Free")
+            failIssue("INVALID_ARGUMENTS","/arguments/properties/trigger","Choose a serial trigger channel.");
+        if ((bus=="SPI" || bus=="I2C") && source==second)
+            failIssue("INVALID_ARGUMENTS","/arguments/properties/serialSecond","Use separate clock and data channels.");
+        if (bus=="SPI" && (candidate.at("serialCS")==source || candidate.at("serialCS")==second))
+            failIssue("INVALID_ARGUMENTS","/arguments/properties/serialCS","Choose a separate SPI chip select.");
+    }
+}
+
+void validateAnalysis(const Json& args, const std::string& op, int channels) {
     const bool spi=op=="SPI", uart=op=="UART", i2c=op=="I2C", can=op=="CAN", lin=op=="LIN";
     const bool serial=spi || uart || i2c || can || lin;
     auto reject=[](const char* key,const char* message) {
@@ -163,7 +204,14 @@ void validateSerial(const Json& args, const std::string& op, int channels) {
     };
     if (serial && channels!=4) reject("analysis","Serial decoding requires an SDS824X HD.");
     requireMode(serial,{"threshold"});
-    requireMode(serial && !lin,{"second","threshold2"});
+    requireMode(serial && !lin,{"threshold2"});
+    if (op=="Add" || op=="Subtract" || op=="Multiply") {
+        if (channels!=4) reject("analysis","Arbitrary channel pairs require SDS824X HD.");
+        auto channel=[](const std::string& s) { return s=="CH1" || s=="CH2" || s=="CH3" || s=="CH4"; };
+        if (!channel(args["source"].str())) reject("source","Choose the first operand.");
+        if (!channel(args["second"].str()) || args["second"].str()==args["source"].str())
+            reject("second","Choose a distinct second input.");
+    } else requireMode(serial && !lin,{"second"});
     requireMode(uart,{"stop","parity","idleHigh"});
     requireMode(uart || can || lin,{"baud"});
     requireMode(uart || spi,{"bits","msb"});
@@ -953,6 +1001,16 @@ Json Server::callImpl(const std::string& name, const Json& a) {
             if (o.size()) x.set("options", o);
             defs.push(x);
         }
+        // Panel settings omitted from the historical inspector descriptor.
+        if (type=="tbs1052b") for (auto n:{"1","2"}) {
+            Json pos=Json::object(), display=Json::object(), options=Json::array();
+            pos.set("key",std::string("pos")+n);
+            pos.set("label",std::string("CH")+n+" position (div)");
+            display.set("key",std::string("display")+n);
+            display.set("label",std::string("CH")+n+" display");
+            options.push("On"); options.push("Off"); display.set("options",options);
+            defs.push(pos); defs.push(display);
+        }
         j.set("propertyDefinitions", defs);
         if (d->isBreadboard) {
             TiledHoles t = tiledHoles(d->pins);
@@ -1215,6 +1273,18 @@ Json Server::callImpl(const std::string& name, const Json& a) {
     if (name == "bench_status") {
         if (a.has("board")!=a.has("hole"))
             failIssue("INVALID_ARGUMENTS","/arguments","Supply board and hole together.");
+        const auto detail=a["detail"].str("full");
+        const auto* target=a.has("part")?&findPart(a["part"]):nullptr;
+        if (target && (!instrumentType(target->type) || a.has("board")))
+            failIssue("INVALID_ARGUMENTS","/arguments/part","Select one instrument without a hole query.");
+        if ((detail=="controls" || a.has("keys")) && !target)
+            failIssue("INVALID_ARGUMENTS","/arguments/part","Specify one instrument for controls or keys.");
+        std::set<std::string> keys;
+        if (a.has("keys")) {
+            if (detail=="summary" || !a["keys"].size())
+                failIssue("INVALID_ARGUMENTS","/arguments/keys","Use nonempty keys with full or controls.");
+            for (const auto& key:a["keys"].items()) keys.insert(key.str());
+        }
         Json result = Json::object(), parts = Json::array();
         result.set("mode",doc_.multiView ? "multi_view" : "breadboard");
         result.set("live",benchSession.live());
@@ -1247,12 +1317,26 @@ Json Server::callImpl(const std::string& name, const Json& a) {
             result.set("hole",hole);
         }
         for (const auto& p : doc_.parts) {
-            if (!p.def || !(p.def->isBreadboard || p.benchInstrument() || p.type=="test_probe")) continue;
-            Json row = partSummary(p);
+            if (!p.def || !(p.def->isBreadboard || instrumentType(p.type))) continue;
+            if (target && target!=&p) continue;
+            Json row = partSummary(p,detail!="full" || !keys.empty());
+            if (detail=="controls" || !keys.empty()) {
+                const auto values=p.effectiveProps();
+                const auto fields=pv::mcp::instrumentSettings(p.type,values);
+                for (const auto& key:keys) if (!fields.count(key))
+                    failIssue("INVALID_ARGUMENTS","/arguments/keys","Unknown "+p.type+" setting: "+key);
+                Json selected=Json::object();
+                for (const auto& field:fields) {
+                    if (!keys.empty() && !keys.count(field.first)) continue;
+                    if (detail=="controls") selected.set(field.first,field.second.describe());
+                    else if (values.count(field.first)) selected.set(field.first,values.at(field.first));
+                }
+                row.set(detail=="controls"?"controls":"properties",selected);
+            }
             if (p.def->isBreadboard) {
                 row.set("holesAndTerminals",(int)p.def->pins.size());
                 row.set("groups",(int)p.def->buses.size());
-                if (p.def->title=="SYB-500") row.set("layout",sybPins);
+                if (detail!="summary" && p.def->title=="SYB-500") row.set("layout",sybPins);
             } else {
                 Json pins = Json::object();
                 for (int i=0;i<(int)p.def->pins.size();++i) {
@@ -1296,7 +1380,9 @@ Json Server::callImpl(const std::string& name, const Json& a) {
                 failIssue("INVALID_ARGUMENTS","/arguments/analysis","CH3 and CH4 require an SDS824X HD.");
             if (upperMath && a.has("source") && !upper)
                 failIssue("INVALID_ARGUMENTS","/arguments/source","Omit source or select CH3 or CH4 for this operation.");
-            validateSerial(a,op,p.scopeChannels());
+            if (a["payload"].str()=="analysis" && !a.has("analysis"))
+                failIssue("INVALID_ARGUMENTS","/arguments/analysis","Choose an analysis for this payload.");
+            validateAnalysis(a,op,p.scopeChannels());
             bool cursors = op=="Time" || op=="Amplitude" || op=="Measure";
             for (auto key : {"cursor1","cursor2"}) {
                 if (!a.has(key)) continue;
@@ -1409,6 +1495,7 @@ Json Server::callImpl(const std::string& name, const Json& a) {
         std::string type = a["type"].str();
         if (!isKnownType(type)) fail("unknown part type '" + type + "' (use list_parts)");
         const Props props = propsFromJson(a["properties"]);
+        validateInstrument(type,{},props);
         PartDefPtr def = getPartDef(type, props);
         if (!def) fail("invalid properties for " + type);
         float x = coordinate(a["x"]), y = coordinate(a["y"]);
@@ -1448,6 +1535,7 @@ Json Server::callImpl(const std::string& name, const Json& a) {
         if (a.has("hidden_in"))
             for (const auto& v : a["hidden_in"].items()) hiddenViews.push_back(viewFromName(v.str()));
         const Props newProps = propsFromJson(a["properties"]);
+        if (instrumentType(type)) validateInstrument(type,p.effectiveProps(),newProps);
         if (wouldResizeConnectedBreadboard(doc_,p,newProps))
             fail("Cannot resize a breadboard in use. Disconnect its wires, components, net labels and ports first.");
         const bool propsChanged = !newProps.empty();
@@ -1485,7 +1573,12 @@ Json Server::callImpl(const std::string& name, const Json& a) {
             d.syncWireEnds();
         }, editHooks());
         if (!report.ok()) throwReport(report);
-        return partSummary(*doc_.part(id));
+        const auto& saved=*doc_.part(id);
+        if (!a["summary"].boolean()) return partSummary(saved);
+        Json brief=partSummary(saved,true), values=Json::object();
+        for (const auto& kv:newProps) values.set(kv.first,kv.first=="code"?saved.code:saved.prop(kv.first));
+        brief.set("properties",values);
+        return brief;
     }
     if (name == "move_part") {
         PartInst& p = findPart(a["part"]);

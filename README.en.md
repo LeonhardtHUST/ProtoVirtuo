@@ -17,7 +17,7 @@ ProtoVirtuo is a free, open-source circuit designer and simulator. Build a circu
 
 ## Download
 
-**Version 1.2.0** lets you drag the rim of a knob and continue a freehand wire from its loose end. After you rotate the view, new parts stay upright on screen. See the [bench guide](docs/BENCH_WORKSPACE.md) (Chinese).
+**Version 1.3.0** lets MCP clients check instrument limits and request a single trace or just the analysis results. The TBS1052B also gains three knob shortcuts. See the [MCP guide](docs/MCP.md#instruments-and-physical-wiring).
 
 | macOS 11+ (Apple Silicon & Intel) | Windows 10/11 (64-bit) | Linux x86_64 |
 | --- | --- | --- |

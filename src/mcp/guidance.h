@@ -13,7 +13,7 @@ namespace pv::mcp {
 inline constexpr char workflow[] =
     "Identify target with get_design (summary:true for orientation). list_parts finds types. get_part_info lists pins. "
     "Before placement use analyze_placement. Use simulate for snapshots, measure for timing/PWM, check_specs for requirements, look for live views. "
-    "Use vep to bind virtual ports and step external signals. Where available, bench_status inspects instruments. After autoroute verify run_drc and unrouted nets. Preview imports via library_plan_import or catalog_bundle_analyze. Preview subcircuits with assembly_bundle_insert. "
+    "Use vep to bind virtual ports and step external signals. Use bench_status detail=summary, then part + detail=controls for instrument settings. After autoroute verify run_drc and unrouted nets. Preview imports via library_plan_import or catalog_bundle_analyze. Preview subcircuits with assembly_bundle_insert. "
     "Save/export only on request. Report evidence and uncertainty.";
 
 // Select one concrete suggestion from the actual result, including negative
@@ -58,7 +58,7 @@ inline std::string_view suggestion(const std::string& name, const Json& result, 
     if (name == "control_scope") {
         if (result["budgetLimited"].boolean() && !live)
             return "Check advancedSeconds. Continue acquisition with control_scope action step before read_scope if needed.";
-        return "Use read_scope with limit 0 for measurements or page the waveform with offset and limit.";
+        return "Use read_scope limit=0 for readings, payload=analysis for analysis only, or page samples with offset and limit.";
     }
     if (name == "add_part" && result["type"].str() == "sds824xhd")
         return "Wire ch1 through ch4 and gnd. Set trigger to CH1 through CH4 and use scaleN, coupleN, invertN, bwN, "

@@ -441,13 +441,6 @@ struct SdsScope {
     static const char* primary(const std::string& p) {
         return p=="UART"?"RX":p=="I2C"?"SCL":p=="SPI"?"CLK":p=="CAN"?"CAN_H":"LIN";
     }
-    static Strings conditions(const std::string& p) {
-        if (p=="I2C") return {"Start","Stop","Restart","No Ack","Address","Data"};
-        if (p=="SPI") return {"Data"};
-        if (p=="CAN") return {"Start","ID","Remote","ID + Data","Error"};
-        if (p=="LIN") return {"ID","ID + Data","Error"};
-        return {"Start","Stop","Data","Error"};
-    }
     static sds::Decode defaultsFor(const std::string& p) {
         sds::Decode cfg;
         cfg.protocol=p;
@@ -469,7 +462,7 @@ struct SdsScope {
                 return note("SPI trigger needs CS, data and 8-bit MSB");
             if (p=="UART" && (c.bits!=8 || c.parity!="None" || c.stop!=1 || !c.idleHigh || c.msb))
                 return note("UART trigger needs 8N1, idle high, LSB");
-            Props next{{"triggerType","Serial"},{"serialProtocol",p},{"serialCondition",conditions(p).front()},
+            Props next{{"triggerType","Serial"},{"serialProtocol",p},{"serialCondition",sds::triggerConditions(p).front()},
                        {"trigger","CH"+n(c.source)},{"level",formatSI(c.threshold,"V")}};
             if (p=="I2C" || p=="SPI") {
                 next["serialSecond"]="CH"+n(c.second<0?c.miso:c.second);
@@ -637,7 +630,7 @@ struct SdsScope {
                 list("Bus",protocols,protocolIndex(proto),[this](int i) {
                     const auto& p=protocols[i];
                     if (p==props["serialProtocol"]) return;
-                    Props next{{"serialProtocol",p},{"serialCondition",conditions(p).front()},
+                    Props next{{"serialProtocol",p},{"serialCondition",sds::triggerConditions(p).front()},
                                {"serialBaud",std::to_string(defaultsFor(p).baud)}};
                     customBaud=false;
                     app.setPartProps(pid,next);
@@ -655,7 +648,7 @@ struct SdsScope {
                         property("Edge","slope",{"Rising","Falling"});
                     }
                 } else baudMenu(proto,int(bench::setting(props,"serialBaud",9600,1,20000000)),true);
-                property("Trigger Setting","serialCondition",conditions(proto));
+                property("Trigger Setting","serialCondition",sds::triggerConditions(proto));
                 const auto cond=props["serialCondition"];
                 if (cond=="ID" || cond=="Remote" || cond=="ID + Data" || cond=="Address") {
                     const int maxId=proto=="CAN"?536870911:proto=="LIN"?63:127;

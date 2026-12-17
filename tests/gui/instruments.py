@@ -68,7 +68,7 @@ def exercise(s, root, model):
             time.sleep(.05)
         raise gui.ScenarioFailure("scope controls did not update the document")
 
-    def wheel(x, y, pushable=True):
+    def wheel(x, y):
         # The center crop excludes adjacent legends, status lights and LCD.
         r = 40 if model == "sdg1032x" else 22
         region = f"{2*r}x{r}+{x-r}+{y-r}"
@@ -88,15 +88,14 @@ def exercise(s, root, model):
         s._xdotool("click", "5")
         time.sleep(.25)
         wait_pixels(region, initial, True, "reverse detent did not restore angle")
-        if pushable:
-            s._xdotool("mousedown", "1")
-            try:
-                time.sleep(.18)
-                wait_pixels(region, initial, False, "no visible press")
-            finally:
-                s._xdotool("mouseup", "1")
-            time.sleep(.22)
-            wait_pixels(region, initial, True, "press rotated the knob")
+        s._xdotool("mousedown", "1")
+        try:
+            time.sleep(.18)
+            wait_pixels(region, initial, False, "no visible press")
+        finally:
+            s._xdotool("mouseup", "1")
+        time.sleep(.22)
+        wait_pixels(region, initial, True, "press rotated the knob")
 
     if model == "utp1306":
         for y, key in [(411, "voltage"), (504, "limit")]:
@@ -132,8 +131,27 @@ def exercise(s, root, model):
         props = readback()
         assert props["fine1"] == "Fine" and float(props["position1"]) == 0
         return
-    for x, y in [(856,372), (972,372), (856,502), (972,502), (1090,502)]:
-        wheel(x, y, False)
+    # CH1 and CH2 have independent vertical offsets and scale modes.
+    for channel, x in enumerate((856, 972), 1):
+        wheel(x, 372)
+        s._xdotool("click", "4")
+        time.sleep(.25)
+        assert float(readback()[f"pos{channel}"]) > 0
+        s.click((x, 372))
+        assert float(readback()[f"pos{channel}"]) == 0
+        wheel(x, 502)
+        props = readback()
+        assert props[f"fine{channel}"] == "Fine" and props[f"scale{channel}"] == "1V"
+        assert props[f"fine{3-channel}"] == "Coarse"
+        s.click((x, 502))
+        assert readback()[f"fine{channel}"] == "Coarse"
+    # Horizontal Scale and the existing magnifier share a single zoom state.
+    lamp = "36x14+904+231"
+    unlit = pixels(lamp)
+    wheel(1090, 502)
+    wait_pixels(lamp, unlit, False, "horizontal Scale did not enable Zoom")
+    s.click((1090, 502))
+    wait_pixels(lamp, unlit, True, "horizontal Scale did not exit Zoom")
     wheel(1174,432)
     wheel(826,238)
 

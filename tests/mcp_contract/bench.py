@@ -301,6 +301,64 @@ def four_channel_bench(call):
     print("PASS SDS824X HD four-channel acquisition, analysis, math, triggers, UART, I2C, SPI, CAN and LIN")
 
 
+def instrument_contract(call):
+    call("new_design")
+    invalid = [
+        ("multimeter", {"mode": "Power"}),
+        ("test_probe", {"color": "Orange"}),
+        ("tbs1052b", {"scale4": "1V"}),
+        ("sds824xhd", {"position1": "30"}),
+        ("utp1306", {"voltage": "5A"}),
+        ("utp1306", {"voltage": "5Vpp"}),
+        ("sds824xhd", {"serialProtocol": "SPI", "serialCondition": "Start"}),
+        ("sds824xhd", {"triggerType": "Serial", "serialProtocol": "I2C", "serialSecond": "CH1"}),
+        ("sds824xhd", {"triggerType": "Serial", "serialProtocol": "SPI", "serialCondition": "Data", "serialCS": "CH1"}),
+        ("utp1306", {"output": "On", "limit": "-1A"}),
+        ("sdg1032x", {"wave1": "Unknown"}),
+        ("sdg1032x", {"hz1": "99GHz"}),
+        ("sdg1032x", {"wave1": "Square", "hz1": "10MHz", "duty1": "5"}),
+        ("sdg1032x", {"arb2": "1,0,1.01"}),
+        ("sds824xhd", {"serialProtocol": "LIN", "serialId": "64"}),
+        ("tbs1052b", {"level": "301V"}),
+    ]
+    ids = {kind: call("add_part", type=kind)["id"] for kind in sorted({k for k, _ in invalid})}
+    before = call("bench_status")
+    for kind, part in ids.items():
+        controls = call("bench_status", detail="controls", part=part)["parts"][0]["controls"]
+        defaults = next(p["properties"] for p in before["parts"] if p["id"] == part)
+        info = call("get_part_info", type=kind)
+        definitions = {d["key"] for d in info["propertyDefinitions"]}
+        assert set(controls) == definitions, (kind, set(controls) ^ definitions)
+        assert set(controls) == set(defaults), (kind, set(controls) ^ set(defaults))
+        assert all(controls.values()), kind
+        print(kind, len(controls), "controls")
+        saved = call("set_part_properties", part=part, properties=defaults, summary=True)
+        assert saved["properties"] == defaults, kind
+    for kind, props in invalid:
+        for issue in (call("add_part", type=kind, properties=props, error=True),
+                      call("set_part_properties", part=ids[kind], properties=props, error=True)):
+            assert issue["code"] == "INVALID_ARGUMENTS", issue
+            assert issue["pointer"] == "/arguments/properties/" + next(reversed(props)), issue
+    assert call("bench_status") == before, "rejected edits leaked into the bench"
+
+    brief = call("bench_status", detail="summary")["parts"]
+    assert {p["id"] for p in brief} == set(ids.values())
+    assert all("properties" not in p for p in brief)
+    call("bench_status", detail="controls", error=True)
+    osc = ids["tbs1052b"]
+    row, = call("bench_status", detail="controls", part=osc)["parts"]
+    assert row["id"] == osc
+    for key in ("pos1", "pos2", "display1", "display2", "fine1", "fine2"):
+        assert isinstance(row["controls"][key], dict), key
+    props = {"pos1": "1.5", "display2": "Off"}
+    edited = call("set_part_properties", part=osc, properties=props, summary=True)
+    assert edited == {"id": osc, "type": "tbs1052b", "label": row["label"], "properties": props}
+    selected, = call("bench_status", part=row["label"], keys=["pos1"])["parts"]
+    assert selected["id"] == osc and selected["properties"] == {"pos1": "1.5"}
+    call("bench_status", part=osc, keys=["position1"], error=True)
+    print("PASS instrument discovery, compact reads and writes, atomic input rejection")
+
+
 def sds_triggers(call):
     call("load_example", name="SDS824X HD")
     def check(kind, expected, **extra):
@@ -314,6 +372,23 @@ def sds_triggers(call):
             out = call("read_scope", part="OSC1", limit=0)
             assert out["trigger"] == "complete" and 9900 <= out["total"] <= 10001, out
     check("Window", True)
+    # The demo feeds a DC supply into CH3 and a sine into CH1. Use the
+    # stopped record to compare arbitrary-pair math with the same page.
+    page = dict(part="OSC1", offset=27, limit=8)
+    full = call("read_scope", **page)
+    single = call("read_scope", **page, payload="source", source="CH3")
+    assert single["x"] == full["x"] and single["channels"] == {"CH3": full["channels"]["CH3"]}
+    a, b = (full["channels"][key]["volts"] for key in ("CH3", "CH1"))
+    assert len(a) == len(b) == 8
+    for mode in ("Add", "Subtract", "Multiply"):
+        result = call("read_scope", **page, analysis=mode, source="CH3", second="CH1", payload="analysis")
+        assert "channels" not in result and "x" not in result
+        values = result["analysis"]["values"]
+        assert len(values) == 8
+        for x, y, actual in zip(a, b, values):
+            assert abs(actual - {"Add": x+y, "Subtract": x-y, "Multiply": x*y}[mode]) < 1e-5
+    call("read_scope", **page, payload="analysis", error=True)
+    call("read_scope", **page, analysis="Add", source="CH3", second="Off", error=True)
     check("Window", False, lowerLevel="-2V", upperLevel="2V")
     check("Slope", True)
     check("Slope", False, pulseWidth="100us")
@@ -346,12 +421,13 @@ def standalone(exe, root):
             result = client.request("tools/call", {"name": tool, "arguments": args})
             assert result["isError"] == error, (tool, result)
             if error:
-                return
+                return result["structuredContent"]["issues"][0]
             data = result["structuredContent"]
             assert json.loads(result["content"][0]["text"]) == data
             assert not schema_errors(descriptors[tool]["outputSchema"], data), (tool, data)
             return data
 
+        instrument_contract(call)
         loaded_bench(call, root.parent/"loaded.pvt")
         four_channel_bench(call)
         sds_triggers(call)
@@ -368,6 +444,8 @@ def standalone(exe, root):
         call("control_scope", part=osc, action="stop")
         trace = call("read_scope", part=osc, limit=8)
         assert_trace(trace)
+        for channel in trace["channels"].values():
+            assert channel["visible"] and channel["positionDiv"] == 0
         assert trace["channelCount"] == 2 and set(trace["channels"]) == {"CH1", "CH2"}
         call("read_scope", part=osc, analysis="FFT", source="CH3", error=True)
         call("read_scope", part=osc, analysis="CH4-CH3", error=True)
@@ -399,6 +477,8 @@ def standalone(exe, root):
             assert dc["peakHz"] == 0 and abs(dc["peakDbV"]-6.02)<.01, dc
         fft = analyze("FFT",window="Hanning")
         assert abs(fft["peakHz"]-1000)<fft["binHz"] and abs(fft["peakDbV"]-3.01)<.2, fft
+        compact = call("read_scope", part=osc, analysis="FFT", window="Hanning", limit=8, payload="analysis")
+        assert compact["analysis"] == fft and "channels" not in compact and "x" not in compact
         assert fft["total"]==1025 and len(fft["dbV"])==8
         assert call("read_scope",part=osc,analysis="FFT",offset=4,limit=4)["analysis"]["dbV"]==fft["dbV"][4:]
         assert trace["noisePercent"] == 0
@@ -508,7 +588,11 @@ def live(exe, root):
             return success(run(exe, client, "--attach", [(tool, args)])[0])
 
         assert call("get_design")["title"] == "Instrument bench"
-        assert call("bench_status")["live"]
+        assert call("bench_status", detail="summary")["live"]
+        row, = call("bench_status", part="OSC1", detail="controls", keys=["pos2"])["parts"]
+        assert row["controls"] == {"pos2": {"min": -4, "max": 4, "unit": "div"}}
+        changed = call("set_part_properties", part="OSC1", properties={"fine2": "Fine"}, summary=True)
+        assert changed["properties"] == {"fine2": "Fine"}
         assert call("control_scope", part="OSC1", action="run")["live"]
         deadline = time.monotonic()+20
         while True:
@@ -519,11 +603,15 @@ def live(exe, root):
                 raise TimeoutError("No live scope trace")
             time.sleep(.1)
         assert_trace(trace)
+        for channel in trace["channels"].values():
+            assert channel["visible"] and channel["positionDiv"] == 0
         call("control_scope", part="OSC1", action="stop")
         one = call("read_scope", part="OSC1", limit=8)
         two = call("read_scope", part="OSC1", limit=8, analysis="Measure")
         assert abs(two["analysis"]["rmsV"]-2**.5)<.02
-        fft = call("read_scope", part="OSC1", limit=0, analysis="FFT")["analysis"]
+        result = call("read_scope", part="OSC1", limit=0, analysis="FFT", payload="analysis")
+        assert "channels" not in result and "x" not in result
+        fft = result["analysis"]
         assert abs(fft["peakHz"]-1000)<fft["binHz"]
         assert one["state"] == "stop" and one["channels"] == two["channels"]
         assert one["x"] == two["x"] and two["simulatedSeconds"] > one["simulatedSeconds"]

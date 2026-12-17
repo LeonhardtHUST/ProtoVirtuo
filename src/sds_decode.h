@@ -7,6 +7,14 @@
 #include <vector>
 
 namespace sds {
+inline std::vector<std::string> triggerConditions(const std::string& p) {
+    if (p=="I2C") return {"Start","Stop","Restart","No Ack","Address","Data"};
+    if (p=="SPI") return {"Data"};
+    if (p=="CAN") return {"Start","ID","Remote","ID + Data","Error"};
+    if (p=="LIN") return {"ID","ID + Data","Error"};
+    return {"Start","Stop","Data","Error"};
+}
+
 // SDS800X HD User Manual EN01A, sections 16.1–16.6.
 // Sources use zero-based scope channels. Frame positions share scopeX's
 // normalized time axis so traces and trigger-relative labels use one origin.

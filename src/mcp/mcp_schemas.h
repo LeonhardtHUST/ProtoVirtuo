@@ -373,7 +373,8 @@ inline const std::vector<ToolSpec>& toolSpecs() {
         add("set_part_properties",
             "Change properties of a part (value, colour, Pin outputs of a dev board, …) and/or its label. For a microcontroller board, "
             "properties.code sets its program (Arduino C++ sketch) which runs in the simulator.",
-            objectSchema({{"part", partRef}, {"properties", freeObject("Properties to set")},
+            objectSchema({{"part", partRef}, {"properties", freeObject("Settings. See bench_status detail=controls for instrument limits.")},
+                          {"summary",prop("boolean","Return identity and submitted properties only")},
                           {"label", prop("string", "New label")},
                           {"hidden_in", uniqueStringArray("Views to hide the part in (visual only), e.g. [\"breadboard\"]; [] shows it everywhere")},
                           {"locked", prop("boolean", "Lock so it can't be moved or deleted in the editor")}},
@@ -1103,11 +1104,11 @@ inline const std::vector<ToolSpec>& allToolSpecs() {
                        "Optional intermediate samples redraw a freehand path. PCB traces cannot be converted.",
                        objectSchema({{"wire",wireId},{"style",wireStyle},{"points",wireSamples()}},{"wire","style"}),
                        wire,{kDocumentWrite}});
-        const Json part = stringOrInteger("Part id or label from bench_status or get_design");
+        const Json part = stringOrInteger("Part id or label");
         all.push_back({"bench_status",
-            "Discover project views, breadboards, probes, instrument settings and connector nets. "
-            "Adjust settings with set_part_properties. Optionally inspect one board hole, its bus and its net.",
-            objectSchema({{"board", part}, {"hole", prop("string", "Hole id e.g. 1u15, P1_1 or J1R. Supply board too.")}}),
+            "List bench devices and nets. Start with summary. For one instrument use controls before set_part_properties.",
+            objectSchema({{"part",part},{"detail",enumProp("string","full (default), summary without settings, or controls for part",{"full","summary","controls"})},
+                          {"keys",uniqueStringArray("Only these properties or controls of part")},{"board", part}, {"hole", prop("string", "Hole id e.g. 1u15, P1_1 or J1R. Supply board too.")}}),
             strictOutput({{"mode", prop("string","breadboard or multi_view")}, {"live", prop("boolean","GUI clock")},
                           {"parts", arrayOf("object","Bench devices, settings, controls and contact nets")},
                           {"hole", prop("object","Hole coordinates in mils, internal group and project connections")}}),
@@ -1125,9 +1126,9 @@ inline const std::vector<ToolSpec>& allToolSpecs() {
                           {"target",prop("string","Contacted part.pin")},{"lead",prop("string","Probe lead pin id")}}),
             {kDocumentWrite}});
         all.push_back({"control_scope",
-            "Control Tektronix TBS1052B or SIGLENT SDS824X HD acquisition. Run or single starts simulation. Stop freezes the trace. "
-            "Force triggers an armed scope. In standalone mode, use step to advance without rearming. "
-            "In a GUI, poll read_scope instead. No settings are changed.",
+            "TBS1052B/SDS824X HD: run or single starts, stop freezes, force triggers. "
+            "Standalone step advances without rearming. "
+            "GUI: poll read_scope.",
             objectSchema({{"part",part},{"action",enumProp("string","Acquisition control",{"run","single","stop","force","step"})},
                           {"noisePercent",prop("number","Standalone run/single only. Sets all scopes in this session. RMS percent of one vertical division, 0 (default, off) to 5.")},
                           {"seconds",prop("number","Standalone advance, >0 to 2 seconds. Omit for GUI and stop.")}},{"part","action"}),
@@ -1136,11 +1137,10 @@ inline const std::vector<ToolSpec>& allToolSpecs() {
                           {"budgetLimited",prop("boolean","Continue with step to reach requested duration")}}),
             {kBenchControl | kLongCompute}});
         all.push_back({"read_scope",
-            "Read TBS1052B (CH1–CH2) or SDS824X HD (CH1–CH4) display samples and pre-decimation measurements. Call control_scope first. "
-            "Use stop before paging live records. Duplicate x values are peak pairs. A decrease means scan wrap.",
-            objectSchema({{"part",part},{"offset",prop("integer","First display point, zero-based")},
-                          {"analysis",enumProp("string","Measure includes a 34-type snapshot, optionally gated by cursor1/2. FFT, math and SDS824X HD serial frames use offset and limit. Serial decoding processes the whole trace before paging.",
-                              {"Measure","Time","Amplitude","FFT","CH1-CH2","CH2-CH1","CH1+CH2","CH1*CH2",
+            "After control_scope, use limit=0 for readings. Stop before paging live samples. Repeated x marks peak pairs, decreasing x scan wrap.",
+            objectSchema({{"part",part},{"payload",enumProp("string","full (default), source channel only, or analysis without traces",{"full","source","analysis"})},{"offset",prop("integer","First point (0-based)")},
+                          {"analysis",enumProp("string","Measure: 34 metrics, optional cursor gate. SDS: Add/Subtract/Multiply require source and second. Page FFT, math and serial frames.",
+                              {"Measure","Time","Amplitude","FFT","Add","Subtract","Multiply","CH1-CH2","CH2-CH1","CH1+CH2","CH1*CH2",
                                "CH3-CH4","CH4-CH3","CH3+CH4","CH3*CH4","UART","I2C","SPI","CAN","LIN"})},
                           {"second",enumProp("string","SDS source/second = UART RX/TX, I2C SCL/SDA, SPI CLK/MOSI or CAN H/L. Default CH2. Off disables TX, MOSI or CAN L. LIN uses source alone.",
                               {"CH1","CH2","CH3","CH4","Off"})},
@@ -1160,26 +1160,26 @@ inline const std::vector<ToolSpec>& allToolSpecs() {
                           {"timeout",prop("number","SPI Clock Timeout gap in seconds, default 4.5e-6")},
                           {"falling",prop("boolean","SPI sample on falling edge, default false")},
                           {"includeRW",prop("boolean","I2C only. Append R/W as the low address bit, default false")},
-                          {"source",enumProp("string","Analysis channel. Defaults to CH1, or CH3 for explicit CH3/CH4 math. "
-                              "CH3 or CH4 selects the second pair for delay, phase and math, including CH1/CH2 math aliases.",
+                          {"source",enumProp("string","Default CH1 (CH3 for explicit CH3/4 math). "
+                              "CH3/4 selects upper pair for delay, phase and legacy pair math.",
                               {"CH1","CH2","CH3","CH4"})},
                           {"cursor1",prop("number","Time screen fraction or Amplitude volts")},
                           {"cursor2",prop("number","Time screen fraction or Amplitude volts")},
                           {"window",enumProp("string","FFT window",{"Hanning","Flattop","Rectangular"})},
                           {"limit",prop("integer","0 for readings only, default 256, maximum 4096")}},{"part"}),
             strictOutput({{"part",prop("integer","Scope id")},{"live",prop("boolean","GUI clock")},
-                          {"channelCount",prop("integer","Physical input channels, 2 or 4")},
+                          {"channelCount",prop("integer","2 or 4 inputs")},
                           {"state",prop("string","idle, run, stop or single")},{"trigger",prop("string","Trigger status")},
-                          {"noisePercent",prop("number","Recorded RMS noise in percent of one vertical division, 0 if disabled")},
-                          {"delaySeconds",prop("number","Horizontal offset of screen center from trigger")},
+                          {"noisePercent",prop("number","RMS noise (% of div), 0 if off")},
+                          {"delaySeconds",prop("number","Screen center relative to trigger")},
                           {"averageCount",prop("integer","Completed acquisitions in the average")},
                           {"averageTarget",prop("integer","Acquisitions per average")},
                           {"acquire",prop("string","Sample, Peak Detect or Average")},{"secondsPerDiv",prop("number","Time base")},
                           {"simulatedSeconds",prop("number","Circuit clock")},{"offset",prop("integer","First display point")},
-                          {"total",prop("integer","Point count before paging, zero if no record")},
+                          {"total",prop("integer","Points before paging, 0 if idle")},
                           {"x",arrayOf("number","Normalized screen positions, 0 to 1")},
                           {"analysis",prop("object","Selected measurements, cursors, math values or FFT dBV bins and binHz. Serial frames have channel, start/end (screen fractions), startSeconds/endSeconds relative to trigger, data bytes and error. I2C adds address, read and ack (address first). SPI reports unsigned words per data channel. CAN and LIN return address (ID), CAN extended/remote/length/crc/ack and LIN checksum. total counts all decoded frames.")},
-                          {"channels",prop("object","CH1 through CH2 or CH4. Each record includes volts, voltsPerDiv, minV, maxV, meanV, vpp and optional frequencyHz. SDS also reports visible and positionDiv.")}}),
+                          {"channels",prop("object","Per channel: volts, voltsPerDiv, minV, maxV, meanV, vpp, visible, positionDiv, optional frequencyHz.")}}),
             {kNoEffects}});
         const auto portId = prop("integer", "Virtual part id from vep list");
         Json bindings = arrayOfSchema(objectSchema({

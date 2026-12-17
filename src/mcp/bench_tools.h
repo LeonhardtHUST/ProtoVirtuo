@@ -162,18 +162,21 @@ public:
             for (int i=offset; i<(int)source.size() && i-offset<limit; ++i) points.push(source[(size_t)i]);
             return points;
         };
-        out.set("x", slice(x->second));
+        const auto payload=args["payload"].str();
+        const auto op=args["analysis"].str();
+        const auto upperOp=secondPairMath(op);
+        const auto source=args["source"].str(upperOp.empty()?"CH1":"CH3");
+        if (payload!="analysis") out.set("x", slice(x->second));
         Json channels = Json::object();
-        for (int k=0;k<p.scopeChannels();++k) {
+        for (int k=0;payload!="analysis" && k<p.scopeChannels();++k) {
+            if (payload=="source" && source!="CH"+std::to_string(k+1)) continue;
             const auto& y = trace->second[k];
             if (y.empty() || y.size()!=x->second.size()) continue;
             Json channel = Json::object();
             const auto n = std::to_string(k+1);
             channel.set("voltsPerDiv",bench::voltsDiv(props,k));
-            if (p.scopeChannels()==4) {
-                channel.set("visible",p.prop("show"+n)!="Off");
-                channel.set("positionDiv",bench::position(props,k));
-            }
+            channel.set("visible",p.prop((p.scopeChannels()==4?"show":"display")+n)!="Off");
+            channel.set("positionDiv",bench::position(props,k));
             const auto& measurement = values->second[k];
             channel.set("minV", measurement.low);
             channel.set("maxV", measurement.high);
@@ -183,13 +186,10 @@ public:
             channel.set("volts", slice(y));
             channels.set("CH"+n,channel);
         }
-        out.set("channels",channels);
+        if (payload!="analysis") out.set("channels",channels);
         if (args.has("analysis")) {
             Json data = Json::object();
-            auto op = args["analysis"].str();
             data.set("type",op);
-            const auto upperOp = secondPairMath(op);
-            const auto source = args["source"].str(upperOp.empty()?"CH1":"CH3");
             const int k = source=="CH4"?3:source=="CH3"?2:source=="CH2"?1:0;
             const int base = k - k%2;
             data.set("source",source);
@@ -312,11 +312,25 @@ public:
                 }
                 data.set("snapshot",snapshot);
             } else {
-                const auto& operation = upperOp.empty()?op:upperOp;
-                auto math = status!=r->scopeStatus.end() && status->second.peak ?
-                    std::vector<float>{} : bench::mathTrace(pair(),operation);
+                // Compute only the requested page, even on a million-point record.
+                int left=base, right=base+1;
+                auto operation=upperOp.empty()?op:upperOp;
+                if (op=="Add" || op=="Subtract" || op=="Multiply") {
+                    left=k;
+                    const auto second=args["second"].str();
+                    right=second.back()-'1';
+                    data.set("second",second);
+                    operation=op=="Add"?"CH1+CH2":op=="Subtract"?"CH1-CH2":"CH1*CH2";
+                }
+                if (operation=="CH2-CH1") std::swap(left,right);
+                const auto& a=trace->second[left];
+                const auto& b=trace->second[right];
+                Json page=Json::array();
+                if (a.size()==b.size() && !(status!=r->scopeStatus.end() && status->second.peak))
+                    for (int i=offset;i<int(a.size()) && i-offset<limit;++i)
+                        page.push(operation=="CH1*CH2"?a[i]*b[i]:operation=="CH1+CH2"?a[i]+b[i]:a[i]-b[i]);
                 data.set("unit",operation=="CH1*CH2"?"VV":"V");
-                data.set("values",slice(math));
+                data.set("values",page);
             }
             out.set("analysis",data);
         }

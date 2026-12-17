@@ -50,6 +50,38 @@ def sample(exe, root, mode, baseline=False):
     return catalog, values, metrics
 
 
+def bench_sample(exe, root, baseline=False):
+    h = Harness(str(Path(exe).resolve()), root)
+    h.rpc("initialize", {"protocolVersion": PROTOCOL})
+    h.tool("load_example", {"name": "SDS824X HD"})
+    calls = {"status": h.tool("bench_status", {})}
+    if not baseline:
+        calls["brief"] = h.tool("bench_status", {"detail": "summary"})
+    scope = {"part": "OSC1"}
+    h.tool("control_scope", dict(scope, action="run", seconds=.005))
+    fft = dict(scope, limit=64, analysis="FFT")
+    calls["trace"] = h.tool("read_scope", scope)
+    calls["readings"] = h.tool("read_scope", dict(scope, limit=0))
+    calls["fft"] = h.tool("read_scope", fft)
+    if not baseline:
+        calls["channel"] = h.tool("read_scope", dict(scope, source="CH1", payload="source"))
+        calls["analysis"] = h.tool("read_scope", dict(fft, payload="analysis"))
+    replies, _ = h.run()
+    metrics, values = {}, {}
+    for label, key in calls.items():
+        result = replies[key]["result"]
+        assert not result.get("isError"), result
+        metrics[label] = [b["text"] for b in result["content"]]
+        values[label] = result["structuredContent"]
+        assert json.loads(metrics[label][0]) == values[label]
+    assert values["trace"]["total"] > 0
+    if not baseline:
+        assert values["analysis"]["analysis"] == values["fft"]["analysis"]
+        assert values["channel"]["channels"] == {"CH1": values["trace"]["channels"]["CH1"]}
+        assert values["channel"]["x"] == values["trace"]["x"]
+    return metrics
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("exe")
@@ -73,6 +105,11 @@ def main():
         if args.baseline:
             old, _, metrics = sample(args.baseline, root / "old", None, True)
             report("baseline", metrics)
+            report("bench baseline", bench_sample(args.baseline, root / "bench-old", True))
+        bench = report("bench", bench_sample(args.exe, root / "bench"))
+        assert bench["brief"] < .5 * bench["status"]
+        assert bench["channel"] < (.7 if args.tokens else .8) * bench["trace"]
+        assert bench["analysis"] < .5 * bench["fft"]
         full, values, metrics = sample(args.exe, root / "default", None)
         if args.baseline:
             assert [t["name"] for t in old] == [t["name"] for t in full]

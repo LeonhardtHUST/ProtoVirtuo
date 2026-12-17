@@ -7,7 +7,8 @@
 - [在浏览器中试用](https://LeonhardtHUST.github.io/ProtoVirtuo/app/)
 - [项目文档与截图](https://LeonhardtHUST.github.io/ProtoVirtuo/)
 - [桌面版下载（Releases）](https://github.com/LeonhardtHUST/ProtoVirtuo/releases)
-- [1.2.0 实验台操作指南](docs/BENCH_WORKSPACE.md) / [虚电连接手册](docs/VIRTUAL_ELECTRICAL_PROTOCOL.md) / [Python SDK 示例](sdk/vep/README.md)
+- [1.3.0 仪器能力与调用成本](docs/MCP_INSTRUMENT_AUDIT.md) / [示波器指南](docs/TBS1052B.md)
+- [实验台操作指南](docs/BENCH_WORKSPACE.md) / [虚电连接手册](docs/VIRTUAL_ELECTRICAL_PROTOCOL.md) / [Python SDK 示例](sdk/vep/README.md)
 - [构建指南](docs/BUILDING.md) / [Pages 指南](docs/PAGES.md)
 
 [LeonhardtHUST/ProtoVirtuo](https://github.com/LeonhardtHUST/ProtoVirtuo) 源自 Nesara Hippla 的 [designElectronics](https://github.com/rORrEtboLt/designElectronics)，ProtoVirtuo 整体采用 GPL-3.0-only。作者和第三方组件信息见 [CREDITS.md](CREDITS.md)、[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

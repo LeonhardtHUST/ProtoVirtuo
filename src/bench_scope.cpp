@@ -195,12 +195,24 @@ struct TekScope {
             }
         } else if (hot) ticks=f.ui.wheelSteps("tek.dial."+std::to_string(id),hit);
         double angle=rotors[id].turn(ticks*bench::revolution/28,drag!=id && !f.ui.reduceMotion);
-        // Only horizontal Position, Level and Multipurpose have push actions.
-        bool pushable=id==4 || id==6 || id==7;
-        f.knob(x,y,r,angle,hot || drag==id,pushable && drag==id && !gesture.moved);
+        f.knob(x,y,r,angle,hot || drag==id,drag==id && !gesture.moved);
         return {ticks,press};
     }
+    void toggleZoom() {
+        magnify=!magnify;
+        menu.open(magnify?"Zoom":"");
+    }
     void turnScale(int id,Rotation d) {
+        // Simulator shortcuts share the channel menu and magnifier state.
+        if (d.press) {
+            if (id==2) toggleZoom();
+            else {
+                const auto key=id?"fine2":"fine1";
+                set(key,props[key]=="Fine"?"Coarse":"Fine");
+                note(std::string(id?"CH2":"CH1")+" Volts/Div "+props[key]);
+            }
+            return;
+        }
         if (!d.ticks) return;
         autorange=0;
         double v = id==2?span/10:scale(id), lo=id==2?5e-9:.002, hi=id==2?50:5;
@@ -220,9 +232,7 @@ struct TekScope {
         if (press(585,154,"Help")) menu.open("Help");
         if (press(627,154,"Run / Stop",stopped?rgba(255,126,102):F::lime))
             run(stopped?Mode::Run:Mode::Stop);
-        if (press(501,178,"",magnify?F::lime:F::plastic)) {
-            magnify=!magnify; menu.open(magnify?"Zoom":"");
-        }
+        if (press(501,178,"",magnify?F::lime:F::plastic)) toggleZoom();
         f.disc(500,177,2.5,F::ink); f.disc(500,177,1.8,F::plastic);
         f.mark(502,179,505,181,1,F::ink);
         if (press(543,178,"Save",F::plastic,"Recall")) menu.open("Save/Recall");
@@ -256,15 +266,16 @@ struct TekScope {
         for (int k=0;k<2;++k) {
             float x=k?526:468;
             if (f.button(x,275,22,13,k?"2":"1",visible(k)?(k?F::cyan:F::yellow):F::plastic,"",8)) channel(k);
-            auto pos=dial(f,k,x,245,11,"Position");
-            if (pos.ticks) set(k?"pos2":"pos1",num(std::clamp(position(k)+.1*pos.ticks,-4.,4.),2));
-            turnScale(k,dial(f,k+2,x,310,16,"Volts/div"));
+            auto pos=dial(f,k,x,245,11,"Position / Push to Set Zero");
+            if (pos.ticks || pos.press)
+                set(k?"pos2":"pos1",num(pos.press?0:std::clamp(position(k)+.1*pos.ticks,-4.,4.),2));
+            turnScale(k,dial(f,k+2,x,310,16,"Volts/div / Push for Coarse or Fine"));
         }
         auto h=dial(f,4,585,245,11,"Position / Push to Set Zero");
         if ((h.ticks || h.press) && !scan)
             set("delay",formatSI(h.press?0:std::clamp(delay+h.ticks*span/100,-span/2,span/2),"s"));
         if (press(585,275,"Acquire")) menu.open("Acquire");
-        turnScale(2,dial(f,5,585,310,16,"Sec/div"));
+        turnScale(2,dial(f,5,585,310,16,"Sec/div / Push to Toggle Zoom"));
         Rect hit=f.rect(612,237,30,16);
         triggerView=f.in.down && hit.contains(f.in.pressPos) && SDL_GetTicks()-f.in.pressTime>1500;
         if (press(627,245,"Menu") && SDL_GetTicks()-f.in.pressTime<=1500) {

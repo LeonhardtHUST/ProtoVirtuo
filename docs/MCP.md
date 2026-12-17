@@ -138,10 +138,23 @@ After an uncertain write, inspect status before taking another step. `VEP_TICK`,
 
 ## Instruments and physical wiring
 
-Call `bench_status` to see the current mode, instruments, probes, settings and
-pin nets. Use `get_part_info` with the returned type to discover property choices.
-Use `set_part_properties` to edit them. The generator stores open-circuit values,
-so setting its display load to 50 Ω does not connect a resistor.
+Start with `bench_status {"detail":"summary"}` for labels, nets and acquisition
+state. Omit `detail` to include settings and placement. For example, to change a
+generator frequency and check the stored value, use the following calls in order.
+
+| Tool | Arguments |
+| --- | --- |
+| `bench_status` | `{"part":"AWG1","detail":"controls","keys":["hz1","wave1"]}` |
+| `set_part_properties` | `{"part":"AWG1","properties":{"hz1":"1kHz"},"summary":true}` |
+| `bench_status` | `{"part":"AWG1","keys":["hz1"]}` |
+
+Omit `keys` for all controls on one device. Use `get_part_info` for pin IDs and
+property labels before placement. Unknown settings, invalid choices and values
+outside the reported bounds fail the entire instrument edit. Bounds can depend on
+other settings in the same edit. Use SI units or bare numbers in the reported
+unit. Read back the signal to verify the result. The generator stores open-circuit
+values, so setting its display load to 50 Ω does not connect a resistor.
+See the [instrument audit and token measurements](MCP_INSTRUMENT_AUDIT.md).
 
 | Tool | Example arguments | Effect |
 | --- | --- | --- |
@@ -157,6 +170,14 @@ with `set_part_properties`, then call `control_scope` with
 `{"part":"OSC1","action":"run"}`. Poll `read_scope` until `total` is positive.
 CH1 should read about 1 kHz and 4 Vpp, CH2 about 2 V DC. A missing
 `frequencyHz` means the acquired data did not yield a frequency.
+
+For a single trace use `read_scope {"part":"OSC1","payload":"source","source":"CH1"}`.
+For a spectrum without channel arrays use
+`read_scope {"part":"OSC1","payload":"analysis","analysis":"FFT","limit":64}`.
+The same payload works for measurements, cursors, math and serial decoding.
+On the SDS824X HD, `{"part":"OSC1","payload":"analysis","analysis":"Subtract","source":"CH3","second":"CH1","limit":32}`
+returns CH3 minus CH1. `Add` and `Multiply` also accept two distinct inputs.
+Omitting `payload` retains the full response.
 
 In an attached window, the GUI advances the simulation. Stop the scope before
 paging a trace to keep the samples consistent. Each `x` is a fraction of the
