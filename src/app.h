@@ -497,6 +497,7 @@ public:
     Uint64 agentStartTicks = 0;
     std::string agentKind = "claude", agentCustomCommand, agentInput;
     bool drawerAI = false;
+    bool aiMcpTab = false;  // AI panel shows the MCP tab instead of the chat
     size_t agentSeen = 0;  // messages already scrolled to
     bool agentWasRunning = false;
     int agentStartRev = 0;
@@ -513,6 +514,7 @@ public:
     std::vector<ChatMsg> agentMessages(bool& running, bool& detected, std::map<std::string, std::string>& paths);
     std::string standaloneMcpConfig() const;
     void drawAIPanel(Rect r);
+    void drawAIPMcpPanel(Rect r, bool ready, bool running);
     void drawRightTabs(Rect r, float y);
 
     // ---- web.cpp: browser build + embeddable viewer ----

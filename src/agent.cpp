@@ -22,6 +22,7 @@
 #include <thread>
 
 #include "app.h"
+#include "agent_launch.h"
 #include "appdata.h"
 #include "document_session.h"
 #include "i18n.h"
@@ -216,6 +217,7 @@ void App::detectAgents() {
         }
         std::map<std::string, std::string> found;
         std::string pathVar;
+        std::vector<std::string> whereLines;
         size_t a = 0;
         while (a < out.size()) {
             size_t e = out.find('\n', a);
@@ -224,11 +226,18 @@ void App::detectAgents() {
             while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
             a = e + 1;
             if (line.rfind("PATH=", 0) == 0) { pathVar = line.substr(5); continue; }
+#ifdef _WIN32
+            whereLines.push_back(line);
+#else
             for (const char* id : {"claude", "codex", "gemini"}) {
                 std::string base = line.substr(line.find_last_of("/\\") + 1);
                 if (base == id || base == std::string(id) + ".exe" || base == std::string(id) + ".cmd") found.emplace(id, line);
             }
+#endif
         }
+#ifdef _WIN32
+        found = pv::agent_launch::chooseWindowsAgents(whereLines);
+#endif
         // common install locations (in case the shell profile didn't load)
         const char* home = SDL_getenv("HOME");
         std::string h = home ? home : "";
@@ -701,9 +710,35 @@ void App::startAgent(const std::string& prompt) {
         }
         if (args.empty()) { st.add(ChatMsg::R_ERROR, tr("agent.need_command")); return; }
     }
+#ifdef _WIN32
+    pv::agent_launch::Command direct;
+    if (pv::agent_launch::isWindowsBatchPath(args[0])) {
+        bool readOk = false;
+        std::string shim = readTextFile(args[0], &readOk);
+        pv::agent_launch::FileExists exists = [](const std::string& p) {
+            SDL_PathInfo info;
+            return SDL_GetPathInfo(p.c_str(), &info) && info.type == SDL_PATHTYPE_FILE;
+        };
+        std::string why;
+        if (!readOk || !pv::agent_launch::parseWindowsShim(args[0], shim, st.loginPath, exists, direct, &why)) {
+            SDL_Log("agent shim %s: %s", args[0].c_str(), readOk ? why.c_str() : "cannot read shim");
+            st.add(ChatMsg::R_ERROR, trf("agent.shim_error", {args[0]}));
+            return;
+        }
+        std::vector<std::string> resolved;
+        resolved.push_back(direct.program);
+        resolved.insert(resolved.end(), direct.args.begin(), direct.args.end());
+        resolved.insert(resolved.end(), args.begin() + 1, args.end());
+        args.swap(resolved);
+    }
+#endif
     // environment: the login shell's PATH so node-based CLIs find node
     SDL_Environment* env = SDL_CreateEnvironment(true);
     if (!st.loginPath.empty()) SDL_SetEnvironmentVariable(env, "PATH", st.loginPath.c_str(), true);
+#ifdef _WIN32
+    for (const auto& kv : direct.env)
+        SDL_SetEnvironmentVariable(env, kv.first.c_str(), kv.second.c_str(), true);
+#endif
     std::vector<const char*> argv;
     for (auto& a : args) argv.push_back(a.c_str());
     argv.push_back(nullptr);

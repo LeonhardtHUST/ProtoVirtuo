@@ -16,7 +16,7 @@ ProtoVirtuo 是一款免费的电路设计与仿真工具。你可以在桌面�
 
 ## 下载
 
-**1.3.1** 修复了拖动元件时误从下方的面包板孔引线的问题。元件自身的引脚和露出的板孔仍可接线。详见[实验台操作指南](docs/BENCH_WORKSPACE.md)。
+**1.4.0** 在 AI 面板中新增 MCP 标签页，可复制手动配置，或发送引导提示词临时为当前对话启用 MCP；同时修复 Windows 下 pnpm/npm 安装的 AI 助手启动失败。详见 [MCP 指南](docs/MCP.md)。
 
 [macOS](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/ProtoVirtuo-macOS.zip) / [Windows x64](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/ProtoVirtuo-Windows-x64.zip) / [Linux x86_64](https://github.com/LeonhardtHUST/ProtoVirtuo/releases/latest/download/ProtoVirtuo-Linux-x86_64.tar.gz)
 

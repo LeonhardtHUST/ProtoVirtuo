@@ -392,10 +392,30 @@ void App::drawAIPanel(Rect r) {
         ui.wrappedText(Rect(x, y, w, 0), tr("ai.unsupported"), th.textDim, 13.5f * s);
         return;
     }
+
+    // ---- chat / MCP mode switch ----
+    {
+        Rect group(x, y - 4 * s, w, 30 * s);
+        g.fillRoundRect(group, 9 * s, th.panel2);
+        float half = (group.w - 4 * s) / 2;
+        for (int i = 0; i < 2; i++) {
+            Rect tab(group.x + 2 * s + i * half, group.y + 2 * s, half, group.h - 4 * s);
+            bool on = aiMcpTab == (i == 1);
+            if (ui.button(i == 0 ? "ai-mode-chat" : "ai-mode-mcp", tab, tr(i == 0 ? "ai.tab.chat" : "ai.tab.mcp"), BTN_TAB, on))
+                aiMcpTab = i == 1;
+        }
+    }
+    y += 34 * s;
+
     if (!agent) detectAgents();
     bool running = false, detected = false;
     std::map<std::string, std::string> paths;
     std::vector<ChatMsg> msgs = agentMessages(running, detected, paths);
+    bool ready = agentKind == "custom" ? !agentCustomCommand.empty() : paths.count(agentKind) > 0;
+    if (aiMcpTab) {
+        drawAIPMcpPanel(Rect(x, y, w, std::max(80 * s, r.b() - pad - y)), ready, running);
+        return;
+    }
     // the agent just finished and changed the design: show everything it built
     if (agentWasRunning && !running && agentStartRev != doc.revision) for (auto& c : cam) c.valid = false;
     if (running && !agentWasRunning) agentStartRev = doc.revision;
@@ -423,8 +443,6 @@ void App::drawAIPanel(Rect r) {
         trf("ai.specs.title", {std::to_string(pass), std::to_string(doc.specs.size())});
     if (ui.button("ai-specs", {x, y, w, 27*s}, specLabel, BTN_NORMAL, false, !readOnly)) openSpecSheet();
     y += 34*s;
-
-    bool ready = agentKind == "custom" ? !agentCustomCommand.empty() : paths.count(agentKind) > 0;
 
     // ---- setup notes when the chosen agent is missing ----
     if (agentKind == "custom") {
@@ -701,9 +719,99 @@ void App::drawAIPanel(Rect r) {
         }
     }
     Rect mcp(x+2*btnW, fy, btnW, footH);
-    if (ui.button("ai-mcp", mcp, "MCP", BTN_FLAT)) {
-        SDL_SetClipboardText(standaloneMcpConfig().c_str());
+    if (ui.button("ai-mcp", mcp, "MCP", BTN_FLAT)) aiMcpTab = true;
+    ui.tooltip(mcp, tr("ai.mcp_copy"));
+}
+
+void App::drawAIPMcpPanel(Rect view, bool ready, bool running) {
+    float s = ui.s;
+    auto& th = ui.th;
+    const std::string prompt = tr("ai.mcp_guided_prompt");
+    const std::string config = standaloneMcpConfig();
+    const bool customNoMcp = agentKind == "custom" && agentCustomCommand.find("{mcp_config}") == std::string::npos;
+    const bool canSend = ready && !running && !customNoMcp;
+
+    float px = 13 * s, bodyPx = 12.5f * s, promptPx = 12.5f * s, codePx = 11.5f * s;
+    float cardPad = 12 * s, innerW = view.w - 2 * cardPad;
+    float titleH = 20 * s, btnH = 30 * s;
+    float introH = ui.wrappedText(Rect(0, 0, view.w, 0), tr("ai.mcp_intro"), th.textDim, px, false);
+    float gBodyH = ui.wrappedText(Rect(0, 0, innerW, 0), trf("ai.mcp_guided_body", {agentName(agentKind)}), th.textDim, bodyPx, false);
+    float gPromptH = ui.wrappedText(Rect(0, 0, innerW - 16 * s, 0), prompt, th.text, promptPx, false);
+    float gPromptBoxH = gPromptH + 16 * s;
+    float customHintH = customNoMcp ? ui.wrappedText(Rect(0, 0, innerW, 0), tr("ai.mcp_custom_hint"), th.textDim, bodyPx, false) + 6 * s : 0;
+    float gCardH = cardPad + titleH + 4 * s + gBodyH + 8 * s + gPromptBoxH + 10 * s + btnH + customHintH + cardPad;
+
+    std::vector<std::string> codeLines = wrapText(g, config, codePx, innerW - 16 * s, FONT_MONO);
+    float codeLh = codePx * 1.35f;
+    float mBodyH = ui.wrappedText(Rect(0, 0, innerW, 0), tr("ai.mcp_manual_body"), th.textDim, bodyPx, false);
+    float mCodeBoxH = codeLines.size() * codeLh + 16 * s;
+    float mCardH = cardPad + titleH + 4 * s + mBodyH + 8 * s + mCodeBoxH + 10 * s + btnH + cardPad;
+
+    float contentH = introH + 12 * s + gCardH + 12 * s + mCardH + 4 * s;
+    float oy = ui.beginScroll("ai-mcp-page", view, contentH);
+    float top = view.y + oy;
+    float cy = 0;
+    auto at = [&](float x0, float y0, float w0, float h0) { return Rect(view.x + x0, top + y0, w0, h0); };
+
+    ui.wrappedText(Rect(view.x, top + cy, view.w, 0), tr("ai.mcp_intro"), th.textDim, px);
+    cy += introH + 12 * s;
+
+    // ---- guided prompt: attach MCP to the active chat for one run ----
+    Rect gCard = at(0, cy, view.w, gCardH);
+    g.fillRoundRect(gCard, 10 * s, th.panel2);
+    g.strokeRoundRect(gCard, 10 * s, std::max(1.f, s), withAlpha(th.border, 180));
+    float ix = cardPad, ty = cy + cardPad;
+    g.text({view.x + ix, top + ty + titleH / 2}, tr("ai.mcp_guided_title"), 14 * s, th.text, 0);
+    ty += titleH + 4 * s;
+    ui.wrappedText(Rect(view.x + ix, top + ty, innerW, 0),
+                   trf("ai.mcp_guided_body", {agentName(agentKind)}), th.textDim, bodyPx);
+    ty += gBodyH + 8 * s;
+    Rect promptBox = at(ix, ty, innerW, gPromptBoxH);
+    g.fillRoundRect(promptBox, 8 * s, th.field);
+    g.strokeRoundRect(promptBox, 8 * s, std::max(1.f, s), withAlpha(th.border, 160));
+    ui.wrappedText(Rect(promptBox.x + 8 * s, promptBox.y + 8 * s, innerW - 16 * s, 0), prompt, th.text, promptPx);
+    ty += gPromptBoxH + 10 * s;
+    float sendW = (innerW - 8 * s) * 0.55f;
+    Rect sendRect = at(ix, ty, sendW, btnH);
+    Rect copyPromptRect = at(ix + sendW + 8 * s, ty, innerW - sendW - 8 * s, btnH);
+    if (ui.button("ai-mcp-send", sendRect, tr("ai.mcp_send_chat"), BTN_PRIMARY, false, canSend)) {
+        aiMcpTab = false;
+        startAgent(prompt);
+    }
+    std::string sendTip = !ready ? tr("ai.mcp_need_agent") : running ? tr("ai.mcp_busy")
+                         : customNoMcp ? tr("ai.mcp_custom_hint") : tr("ai.mcp_send_tip");
+    ui.tooltip(sendRect, sendTip);
+    if (ui.button("ai-mcp-copy-prompt", copyPromptRect, tr("ai.mcp_copy_prompt"), BTN_NORMAL)) {
+        SDL_SetClipboardText(prompt.c_str());
+        ui.toast(tr("ai.copied"));
+    }
+    ty += btnH;
+    if (customNoMcp) {
+        ty += 6 * s;
+        ui.wrappedText(Rect(view.x + ix, top + ty, innerW, 0), tr("ai.mcp_custom_hint"), th.textDim, bodyPx);
+    }
+    cy += gCardH + 12 * s;
+
+    // ---- manual configuration for other MCP clients ----
+    Rect mCard = at(0, cy, view.w, mCardH);
+    g.fillRoundRect(mCard, 10 * s, th.panel2);
+    g.strokeRoundRect(mCard, 10 * s, std::max(1.f, s), withAlpha(th.border, 180));
+    ix = cardPad;
+    ty = cy + cardPad;
+    g.text({view.x + ix, top + ty + titleH / 2}, tr("ai.mcp_manual_title"), 14 * s, th.text, 0);
+    ty += titleH + 4 * s;
+    ui.wrappedText(Rect(view.x + ix, top + ty, innerW, 0), tr("ai.mcp_manual_body"), th.textDim, bodyPx);
+    ty += mBodyH + 8 * s;
+    Rect codeBox = at(ix, ty, innerW, mCodeBoxH);
+    g.fillRoundRect(codeBox, 8 * s, th.field);
+    g.strokeRoundRect(codeBox, 8 * s, std::max(1.f, s), withAlpha(th.border, 160));
+    for (size_t i = 0; i < codeLines.size(); i++)
+        g.text({codeBox.x + 8 * s, codeBox.y + 8 * s + codeLh * ((float)i + 0.5f)}, codeLines[i], codePx, th.text, 0, FONT_MONO);
+    ty += mCodeBoxH + 10 * s;
+    Rect copyConfigRect = at(ix, ty, innerW, btnH);
+    if (ui.button("ai-mcp-copy-config", copyConfigRect, tr("ai.mcp_copy_config"), BTN_NORMAL)) {
+        SDL_SetClipboardText(config.c_str());
         ui.toast(tr("toast.mcp_copied"));
     }
-    ui.tooltip(mcp, tr("ai.mcp_copy"));
+    ui.endScroll();
 }

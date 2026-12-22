@@ -1,10 +1,10 @@
-## 修复面包板上的误接线
+## 在 AI 面板中接入 MCP，并修复 Windows 启动
 
-拖动虚电端子、虚电二端口网络或普通元件时，原先可能从下方的面包板孔拉出一根导线。现在，鼠标悬停、按下和接线吸附都会考虑元件的叠放顺序。元件遮住的板孔和下层引脚不会抢走鼠标操作。
+AI 面板新增 **MCP** 标签页。它可以显示并复制供 Claude Desktop、Cursor 等客户端使用的手动配置；也可以把引导提示词直接发送到当前 AI 对话，在本次运行中临时接入 ProtoVirtuo 的 MCP 工具，不修改命令行工具的全局配置。Claude Code 会话会继续当前对话。
 
-从元件自身的引脚仍可正常引线。透过万用表两根表笔引线之间的空隙，也可以连接露出的板孔。已有工程的接线和仿真规则保持不变。
+修复 Windows 上通过 pnpm 或 npm 安装的 Claude Code、Codex 启动失败并提示“不是有效的 Win32 应用程序”的问题。应用现在会跳过无扩展名的 shell 启动脚本，解析 `.cmd`/`.bat` 包装脚本并直接启动原生程序或 Node 脚本，同时保留启动参数和 `NODE_PATH`。
 
-详见[实验台操作指南](https://github.com/LeonhardtHUST/ProtoVirtuo/blob/v1.3.1/docs/BENCH_WORKSPACE.md)。
+详见 [MCP 指南](https://github.com/LeonhardtHUST/ProtoVirtuo/blob/v1.4.0/docs/MCP.md)。
 
 ## 下载与兼容性
 

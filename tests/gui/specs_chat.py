@@ -25,12 +25,15 @@ def fake_agent(root):
     # developer's login shell and locally installed agents.
     agent = root / "claude"
     agent.write_text('''#!/usr/bin/python3
-import json, time
+import json, sys, time
 from pathlib import Path
 root = Path(__file__).parent
+with (root / "runs.jsonl").open("a") as f:
+    f.write(json.dumps(sys.argv) + "\\n")
 root.joinpath("started").touch()
 def emit(items):
     print(json.dumps({"type":"assistant","message":{"content": items}}), flush=True)
+print(json.dumps({"type":"system","subtype":"init","session_id":"sess-test"}), flush=True)
 emit([{"type":"text","text":"Synthetic α 测试"}])
 emit([{"type":"tool_use","name":"mcp__ProtoVirtuo__"+name,"input":{}}
       for name in ["measure","look","tidy_wires"]])
@@ -191,10 +194,10 @@ def exercise(s, client):
     s.key("Return")
     wait_for((s.run_dir / "started").exists, "stand-in did not start")
     time.sleep(1.3)
-    group = pixels("235x46+987+250")
+    group = pixels("235x46+987+284")
     shot("08-tools")
-    s.click((1050, 287))
-    assert pixels("235x46+987+250") != group, "tool group did not expand"
+    s.click((1050, 321))
+    assert pixels("235x46+987+284") != group, "tool group did not expand"
     shot("09-expanded")
     s.key("ctrl+a")
     s.key("ctrl+c")
@@ -203,7 +206,7 @@ def exercise(s, client):
     s.key("Escape")
     mark("more")
     def rows():
-        return pixels("245x115+975+204")
+        return pixels("245x115+975+238")
 
     bottom = rows()
     shot("10-bottom")
@@ -223,6 +226,36 @@ def exercise(s, client):
     assert "last row 29" in transcript and "more row 0" in transcript, transcript[:180]
     assert "测"*400 in transcript
     print("PASS tool expansion, UTF-8 selection and transcript copy", flush=True)
+    runs = s.run_dir / "runs.jsonl"
+    first_run = json.loads(runs.read_text().splitlines()[0])
+    assert "--mcp-config" in first_run and "--strict-mcp-config" in first_run, first_run
+    assert "--resume" not in first_run, first_run
+
+    # MCP tab: copy the guided prompt and manual config, then send the prompt to
+    # the active session with the temporary per-run MCP config attached.
+    time.sleep(0.8)
+    s.click((1190, 100), settle=0.6)
+    shot("14-mcp")
+    s.click((1195, 460), settle=0.4)
+    prompt = copied()
+    assert "get_design" in prompt and "ProtoVirtuo MCP" in prompt, prompt
+    s._xdotool("mousemove", "--window", s.window_id, "1115", "350", "click", "--repeat", "12", "5")
+    time.sleep(0.6)
+    shot("15-mcp-manual")
+    s.click((1115, 560), settle=0.4)
+    config = copied()
+    assert '"mcpServers"' in config and '"--mcp"' in config, config
+    s._xdotool("mousemove", "--window", s.window_id, "1115", "350", "click", "--repeat", "12", "4")
+    time.sleep(0.6)
+    s.click((1048, 460), settle=0.5)
+    wait_for(lambda: len(runs.read_text().splitlines()) >= 2, "guided prompt did not start the active session")
+    second_run = json.loads(runs.read_text().splitlines()[1])
+    assert "--resume" in second_run and "sess-test" in second_run, second_run
+    assert "--mcp-config" in second_run and "--strict-mcp-config" in second_run, second_run
+    assert any("get_design" in a for a in second_run), second_run
+    time.sleep(0.8)
+    shot("16-mcp-sent")
+    print("PASS MCP tab manual config and guided temporary MCP prompt", flush=True)
     return saved
 
 

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 # Preserve the original Apple bundle identifier for upgrades and preferences.
-project(ProtoVirtuo VERSION 1.3.1 LANGUAGES C CXX)
+project(ProtoVirtuo VERSION 1.4.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -97,6 +97,7 @@ set(DE_SOURCES
   src/net.cpp
   src/live.cpp
   src/agent.cpp
+  src/agent_launch.cpp
   src/panels_ai.cpp
   src/panels_specs.cpp
   src/partdata.cpp
@@ -314,6 +315,14 @@ if(NOT CMAKE_CROSSCOMPILING)
     add_executable(pv_json_roundtrip_test tests/json/roundtrip.cpp src/json.cpp)
     target_include_directories(pv_json_roundtrip_test PRIVATE src)
     add_test(NAME pv_json_roundtrip COMMAND pv_json_roundtrip_test)
+
+    add_executable(pv_agent_launch_test tests/agent/launch.cpp src/agent_launch.cpp)
+    target_include_directories(pv_agent_launch_test PRIVATE src)
+    if(MSVC)
+      target_compile_options(pv_agent_launch_test PRIVATE /utf-8)
+    endif()
+    add_test(NAME pv_agent_launch COMMAND pv_agent_launch_test)
+    set_tests_properties(pv_agent_launch PROPERTIES TIMEOUT 30)
 
     find_package(Threads REQUIRED)
     add_executable(pv_resource_test tests/resources/resources.cpp src/json.cpp ${DE_PV_RESOURCE_SOURCES})

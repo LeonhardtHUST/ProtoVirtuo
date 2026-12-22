@@ -37,7 +37,9 @@ The built-in tools run locally. The optional VEP gateway is a separate process.
 
 The in-app AI tab needs none of this: it starts
 `ProtoVirtuo --mcp --connect <port> --token <token>` itself and talks to the
-same bridge.
+same bridge. Its **MCP** tab shows the manual configuration above for other
+clients and a guided prompt that sends an active AI chat through the same
+temporary, per-run MCP setup without changing the CLI's global configuration.
 
 ## Setup
 

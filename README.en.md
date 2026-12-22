@@ -17,7 +17,7 @@ ProtoVirtuo is a free, open-source circuit designer and simulator. Build a circu
 
 ## Download
 
-**Version 1.3.1** fixes accidental wires from hidden breadboard holes when you drag a component. Its pins and any exposed holes remain available for wiring. See the [bench guide](docs/BENCH_WORKSPACE.md) (Chinese).
+**Version 1.4.0** adds an **MCP** tab to the AI panel for copying manual setup or sending a guided prompt that temporarily enables MCP for the active chat. It also fixes AI assistant launch failures on Windows when Claude Code or Codex is installed by pnpm or npm. See the [MCP guide](docs/MCP.md).
 
 | macOS 11+ (Apple Silicon & Intel) | Windows 10/11 (64-bit) | Linux x86_64 |
 | --- | --- | --- |
