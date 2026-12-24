@@ -208,3 +208,7 @@ Both fonts ship alongside the executable in `assets/fonts/`, together with their
 The original fonts contain about 21,000 Chinese characters each and would add 40 MB to every download. ProtoVirtuo uses only a few thousand. The `tools/subset_fonts.py` script builds smaller versions with Latin, Greek, punctuation, arrows, box drawing, kana and every character in `i18n/*.json` and the C++ sources. It preserves glyph outlines and hinting.
 
 On desktop, system fonts such as Microsoft YaHei, PingFang or Noto CJK supply missing characters, including traditional Chinese characters and rare names. The web build has no system font fallback. Build it with `--set gbk` for broader coverage.
+
+## Licence for author-owned contributions
+
+Original software and associated materials owned by LeonhardtHUST adopt [LyPL-NA v1](LICENSE-LyPL.md); see [NOTICE-LyPL.md](NOTICE-LyPL.md) for scope and separately licensed material. The [existing GPLv3 licence](LICENSE) remains applicable where required for the combined distribution; upstream and third-party licences and earlier grants are unchanged.

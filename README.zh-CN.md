@@ -14,3 +14,7 @@
 [LeonhardtHUST/ProtoVirtuo](https://github.com/LeonhardtHUST/ProtoVirtuo) 源自 Nesara Hippla 的 [designElectronics](https://github.com/rORrEtboLt/designElectronics)，ProtoVirtuo 整体采用 GPL-3.0-only。作者和第三方组件信息见 [CREDITS.md](CREDITS.md)、[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 中文说明介绍了如何构建桌面版、连接 MCP 助手、在面包板上接线、绘制原理图和制作 PCB。还可以查阅仿真限制、界面字号（12、14、16、18、20）、元件引脚与丝印显示、快捷键及贡献方式。
+
+## 自有新增部分的许可
+
+自有程序代码及相关材料采用 [LyPL-NA v1](LICENSE-LyPL.md)，适用范围及单独许可材料见 [NOTICE-LyPL.md](NOTICE-LyPL.md)。 组合作品仍按其适用的 [GPLv3](LICENSE) 条款分发，上游及第三方授权和此前的有效授权保留。

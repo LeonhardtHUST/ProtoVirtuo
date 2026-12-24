@@ -150,3 +150,7 @@ ProtoVirtuo 使用 C++17 和 SDL3 开发，内置 Arduino 草图解释器和 AI 
 
 - Sarasa Gothic SC：Renzhi Li（Belleve Invis），SIL OFL 1.1。
 - JetBrains Maple Mono：Space Time，基于 JetBrains Mono 与 Maple Mono，SIL OFL 1.1。
+
+## 自有新增部分的许可
+
+自有程序代码及相关材料采用 [LyPL-NA v1](LICENSE-LyPL.md)，适用范围及单独许可材料见 [NOTICE-LyPL.md](NOTICE-LyPL.md)。 组合作品仍按其适用的 [GPLv3](LICENSE) 条款分发，上游及第三方授权和此前的有效授权保留。
